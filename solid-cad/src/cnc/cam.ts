@@ -357,6 +357,14 @@ export interface CamOptions {
   origin: Origin;
   /** cortar também contornos abertos (gravação) */
   openPaths: boolean;
+  /** furos circulares: fresar o contorno, furar (G81) ou furar com descarga de aparas (G83) */
+  drill: "mill" | "drill" | "peck";
+  /** diâmetro máximo dos furos a furar com broca (mm) */
+  drillMax: number;
+  /** ciclos fixos G81/G83 (Mach3, LinuxCNC…); desligado = movimentos simples (GRBL) */
+  cycles: boolean;
+  /** passo lateral do desbaste de bolsos, fração do diâmetro da fresa */
+  stepover: number;
   name?: string;
 }
 
@@ -381,6 +389,10 @@ export const DEFAULT_CAM: CamOptions = {
   climb: false,
   origin: "min",
   openPaths: false,
+  drill: "mill",
+  drillMax: 10,
+  cycles: false,
+  stepover: 0.45,
 };
 
 export const MACHINES: [Machine, string][] = [
@@ -405,20 +417,85 @@ export interface Toolpath {
   contour: number;
   pts: Vec2[];
   closed: boolean;
-  kind: "outer" | "hole" | "open";
+  kind: "outer" | "hole" | "open" | "drill" | "pocket";
   warn?: string;
+  /** profundidade própria (bolsos e furos), mm */
+  depth?: number;
+  /** bolsos: linhas de desbaste e contornos de acabamento (fechados repetem o 1.º ponto) */
+  polys?: Vec2[][];
+  /** furos: diâmetro */
+  d?: number;
+}
+
+export interface PocketInput {
+  depth: number;
+  contours: Contour[];
+}
+
+/** O contorno é um círculo? (arcos com o mesmo centro e raio) */
+export function circleOf(c: Contour): { c: Vec2; r: number } | null {
+  if (!c.closed || !c.chain.segs.length || c.chain.segs.some((s) => s.kind !== "arc")) return null;
+  const a = c.chain.segs[0] as Extract<Seg, { kind: "arc" }>;
+  for (const s of c.chain.segs as Extract<Seg, { kind: "arc" }>[]) if (!near(s.c, a.c, 1e-3) || Math.abs(s.r - a.r) > 1e-3) return null;
+  return { c: a.c, r: a.r };
+}
+
+/** Desbaste de um bolso em ziguezague (com ilhas) + contornos de acabamento, já compensados. */
+export function pocketPaths(region: Contour[], tool: number, stepover: number): { polys: Vec2[][]; warn?: string } {
+  const r = tool / 2;
+  const closed = region.filter((c) => c.closed);
+  const outers = closed.filter((c) => c.depth % 2 === 0);
+  const polys: Vec2[][] = [];
+  let warn: string | undefined;
+  for (const o of outers) {
+    const islands = closed.filter((c) => c.depth === o.depth + 1 && inside(c.pts[0], o.pts));
+    const B = offsetPolygon(o.pts, -r);
+    if (area(B) * area(o.pts) <= 0 || Math.abs(area(B)) < 1e-6 || !clearanceOk(o.pts, B, r)) {
+      warn = "A fresa não cabe no bolso (ou em parte dele)";
+      continue;
+    }
+    const isl = islands.map((i) => offsetPolygon(i.pts, r));
+    const all = [B, ...isl];
+    const ys = B.map((p) => p[1]);
+    const y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const step = Math.max(0.05, tool * stepover);
+    let flip = false;
+    for (let y = y0 + Math.min(step / 2, (y1 - y0) / 2); y < y1; y += step) {
+      const xs: number[] = [];
+      for (const poly of all)
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length];
+          if (a[1] > y !== b[1] > y) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+        }
+      xs.sort((p, q) => p - q);
+      const segs: Vec2[][] = [];
+      for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 1e-6) segs.push([[xs[i], y], [xs[i + 1], y]]);
+      if (flip) segs.reverse().forEach((sg) => sg.reverse());
+      polys.push(...segs);
+      flip = !flip;
+    }
+    polys.push([...B, B[0]], ...isl.map((i) => [...i, i[0]]));
+  }
+  return { polys, warn };
 }
 
 /** Trajetórias do centro da ferramenta, na ordem de corte (furos primeiro, depois os exteriores). */
-export function toolpaths(cs: Contour[], o: CamOptions): Toolpath[] {
+export function toolpaths(cs: Contour[], o: CamOptions, pockets: PocketInput[] = []): Toolpath[] {
   const r = o.tool / 2;
   const tps: Toolpath[] = [];
+  const drills: Toolpath[] = [];
+  const mill = o.machine === "router";
   for (const c of cs) {
     if (!c.closed) {
       if (o.openPaths) tps.push({ contour: c.id, pts: c.pts, closed: false, kind: "open" });
       continue;
     }
     const hole = c.depth % 2 === 1;
+    const circ = hole && mill && o.drill !== "mill" ? circleOf(c) : null;
+    if (circ && 2 * circ.r <= o.drillMax + 1e-6) {
+      drills.push({ contour: c.id, pts: [circ.c], closed: false, kind: "drill", d: 2 * circ.r, depth: o.depth });
+      continue;
+    }
     let pts = c.pts;
     let warn: string | undefined;
     if (o.side === "part" && r > 0) {
@@ -449,7 +526,27 @@ export function toolpaths(cs: Contour[], o: CamOptions): Toolpath[] {
     pos = best.pts[0];
   }
   // abertos (gravação) primeiro de tudo
-  return [...ordered.filter((t) => t.kind === "open"), ...ordered.filter((t) => t.kind !== "open")];
+  // furos pela ordem do vizinho mais próximo
+  const drillOrder: Toolpath[] = [];
+  let at: Vec2 = [0, 0];
+  const left = drills.slice();
+  while (left.length) {
+    left.sort((a, b) => len(sub(a.pts[0], at)) - len(sub(b.pts[0], at)));
+    const d = left.shift()!;
+    drillOrder.push(d);
+    at = d.pts[0];
+  }
+  const pocketTps: Toolpath[] = mill
+    ? pockets
+        .slice()
+        .sort((a, b) => a.depth - b.depth)
+        .map((pk) => {
+          const pp = pocketPaths(pk.contours, o.tool, o.stepover);
+          return { contour: -1, pts: pp.polys[0]?.slice(0, 1) ?? [[0, 0]], closed: false, kind: "pocket" as const, depth: Math.min(pk.depth, o.depth), polys: pp.polys, warn: pp.warn };
+        })
+        .filter((t) => t.polys!.length || t.warn)
+    : [];
+  return [...ordered.filter((t) => t.kind === "open"), ...drillOrder, ...pocketTps, ...ordered.filter((t) => t.kind !== "open")];
 }
 
 /** Deslocamento para a origem escolhida. */
@@ -495,7 +592,52 @@ export function gcode(tps: Toolpath[], o: CamOptions, shift: Vec2): GcodeResult 
   L.push("G21 G90 G17 G94");
   if (mill) L.push(`G0 Z${f3(o.safeZ)}`, `M3 S${Math.round(o.rpm)}`, "G4 P2");
   else if (o.machine === "laser") L.push("M4 S0");
+  const levelsTo = (depth: number) => {
+    const out: number[] = [];
+    for (let z = -Math.min(o.stepdown, depth); ; z -= o.stepdown) {
+      out.push(Math.max(z, -depth));
+      if (z <= -depth + 1e-9) break;
+    }
+    return out;
+  };
   for (const tp of tps) {
+    if (tp.kind === "drill") {
+      const p = tp.pts[0];
+      const dz = tp.depth ?? o.depth;
+      L.push(`(Furo Ø${f3(tp.d ?? 0)}: ${o.drill === "peck" ? "furação com descarga" : "furação"})`);
+      rapid += len(sub(p, here));
+      L.push(`G0 ${P(p)}`);
+      if (o.cycles) {
+        L.push(o.drill === "peck" ? `G98 G83 ${P(p)} Z${f3(-dz)} R1 Q${f3(o.stepdown)} F${Math.round(o.plunge)}` : `G98 G81 ${P(p)} Z${f3(-dz)} R1 F${Math.round(o.plunge)}`, "G80");
+      } else {
+        L.push("G0 Z1");
+        for (const z of o.drill === "peck" ? levelsTo(dz) : [-dz]) L.push(`G1 Z${f3(z)} F${Math.round(o.plunge)}`, "G0 Z1");
+      }
+      L.push(`G0 Z${f3(o.safeZ)}`);
+      plungeLen += dz * (o.drill === "peck" ? 2 : 1);
+      here = p;
+      continue;
+    }
+    if (tp.kind === "pocket") {
+      if (tp.warn) warnings.push(`Bolso a ${f3(tp.depth ?? 0)} mm: ${tp.warn}`);
+      if (!tp.polys?.length) continue;
+      L.push(`(Bolso / rebaixo: profundidade ${f3(tp.depth ?? 0)} mm)`);
+      for (const z of levelsTo(tp.depth ?? o.depth)) {
+        for (const poly of tp.polys) {
+          L.push("G0 Z1");
+          rapid += len(sub(poly[0], here));
+          L.push(`G0 ${P(poly[0])}`, `G1 Z${f3(z)} F${Math.round(o.plunge)}`);
+          plungeLen += 1 - z;
+          for (let i = 1; i < poly.length; i++) {
+            L.push(`G1 ${P(poly[i])}${i === 1 ? ` F${Math.round(o.feed)}` : ""}`);
+            cut += len(sub(poly[i], poly[i - 1]));
+          }
+          here = poly[poly.length - 1];
+        }
+      }
+      L.push(`G0 Z${f3(o.safeZ)}`);
+      continue;
+    }
     if (tp.warn) warnings.push(`Contorno ${tp.contour + 1}: ${tp.warn}`);
     const pts = tp.closed ? [...tp.pts, tp.pts[0]] : tp.pts;
     L.push(`(Contorno ${tp.contour + 1}: ${tp.kind === "outer" ? "exterior" : tp.kind === "hole" ? "furo" : "aberto"})`);
@@ -505,11 +647,7 @@ export function gcode(tps: Toolpath[], o: CamOptions, shift: Vec2): GcodeResult 
     if (mill) {
       const tabs = tp.kind === "outer" ? tabIntervals(total, o.tabs, o.tabWidth + o.tool) : [];
       const tabTop = -(o.depth - Math.min(o.tabHeight, o.depth));
-      const levels: number[] = [];
-      for (let z = -Math.min(o.stepdown, o.depth); ; z -= o.stepdown) {
-        levels.push(Math.max(z, -o.depth));
-        if (z <= -o.depth + 1e-9) break;
-      }
+      const levels = levelsTo(o.depth);
       L.push(`G1 Z0 F${Math.round(o.plunge)}`);
       for (const z of levels) {
         L.push(`G1 Z${f3(z)} F${Math.round(o.plunge)}`);
@@ -657,4 +795,101 @@ export function cutSvg(cs: Contour[], shift: Vec2): string {
     return `<path d="M${c.pts.map(tx).join(" L")}${c.closed ? " Z" : ""}" fill="none" stroke="${col}" stroke-width="0.1"/>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${f3(W)}mm" height="${f3(H)}mm" viewBox="0 0 ${f3(W)} ${f3(H)}">${paths.join("")}</svg>\n`;
+}
+
+// ------------------------------------------------------------ encaixe (nesting) de várias peças numa chapa
+
+/** Contornos → caminhos SVG (y para baixo), para voltar a entrar no painel CNC. */
+export function contoursToPaths(cs: Contour[]): string[] {
+  return cs.map((c) => {
+    const segs = c.chain.segs;
+    const fy = (p: Vec2) => `${f3(p[0])} ${f3(-p[1])}`;
+    let d = `M ${fy(segs[0].a)}`;
+    for (const s of segs) {
+      if (s.kind === "line") d += ` L ${fy(s.b)}`;
+      else {
+        const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
+        let sw = Math.atan2(s.b[1] - s.c[1], s.b[0] - s.c[0]) - a0;
+        if (s.ccw) while (sw <= 1e-9) sw += 2 * Math.PI;
+        else while (sw >= -1e-9) sw -= 2 * Math.PI;
+        if (Math.abs(sw) > Math.PI + 1e-9) {
+          // arco maior do que meia volta: em duas metades
+          const am = a0 + sw / 2;
+          const m: Vec2 = [s.c[0] + s.r * Math.cos(am), s.c[1] + s.r * Math.sin(am)];
+          d += ` A ${f3(s.r)} ${f3(s.r)} 0 0 ${s.ccw ? 0 : 1} ${fy(m)} A ${f3(s.r)} ${f3(s.r)} 0 0 ${s.ccw ? 0 : 1} ${fy(s.b)}`;
+        } else d += ` A ${f3(s.r)} ${f3(s.r)} 0 0 ${s.ccw ? 0 : 1} ${fy(s.b)}`;
+      }
+    }
+    return d + (c.closed ? " Z" : "");
+  });
+}
+
+/** Roda 90° (opcional) e desloca um conjunto de contornos. */
+export function transformContours(cs: Contour[], rot90: boolean, dx: number, dy: number, idBase = 0): Contour[] {
+  const T = (p: Vec2): Vec2 => (rot90 ? [-p[1] + dx, p[0] + dy] : [p[0] + dx, p[1] + dy]);
+  return cs.map((c, i) => {
+    const segs: Seg[] = c.chain.segs.map((s) => (s.kind === "line" ? { kind: "line", a: T(s.a), b: T(s.b) } : { ...s, a: T(s.a), b: T(s.b), c: T(s.c) }));
+    return { ...c, id: idBase + i, chain: { segs, closed: c.chain.closed }, pts: c.pts.map(T) };
+  });
+}
+
+export interface NestItem {
+  name: string;
+  contours: Contour[];
+  qty: number;
+}
+
+export interface NestResult {
+  placed: { name: string; x: number; y: number; w: number; h: number; rot: boolean }[];
+  contours: Contour[];
+  unplaced: string[];
+  /** aproveitamento da chapa (área das peças / área usada da chapa) */
+  usage: number;
+  usedHeight: number;
+}
+
+/** Encaixe por prateleiras (caixas envolventes), com rotação de 90° quando ajuda. */
+export function nest(items: NestItem[], W: number, H: number, gap: number): NestResult {
+  type Inst = { item: NestItem; w: number; h: number; x0: number; y0: number; area: number };
+  const inst: Inst[] = [];
+  for (const it of items) {
+    const outer = it.contours.filter((c) => c.closed && c.depth === 0);
+    if (!outer.length) continue;
+    const [[x0, y0], [x1, y1]] = bounds(it.contours);
+    const area = outer.reduce((s, c) => s + c.area, 0) - it.contours.filter((c) => c.closed && c.depth === 1).reduce((s, c) => s + c.area, 0);
+    for (let k = 0; k < Math.max(0, Math.round(it.qty)); k++) inst.push({ item: it, w: x1 - x0, h: y1 - y0, x0, y0, area });
+  }
+  // orientação: lado maior na horizontal (prateleiras baixas), se couber
+  const orient = (i: Inst) => {
+    const rot = i.h > i.w && i.h <= W && i.w <= H;
+    return { rot, w: rot ? i.h : i.w, h: rot ? i.w : i.h };
+  };
+  inst.sort((a, b) => orient(b).h - orient(a).h || orient(b).w - orient(a).w);
+  const placed: NestResult["placed"] = [];
+  const contours: Contour[] = [];
+  const unplaced: string[] = [];
+  let x = gap, y = gap, shelfH = 0, used = 0;
+  for (const i of inst) {
+    let { rot, w, h } = orient(i);
+    if (w > W - 2 * gap && h <= W - 2 * gap && w <= H - 2 * gap) [rot, w, h] = [!rot, h, w];
+    if (x + w > W - gap + 1e-9) {
+      x = gap;
+      y += shelfH + gap;
+      shelfH = 0;
+    }
+    if (w > W - 2 * gap + 1e-9 || y + h > H - gap + 1e-9) {
+      unplaced.push(i.item.name);
+      continue;
+    }
+    // canto inferior esquerdo da caixa da peça em (x, y)
+    const dx = rot ? x + (i.y0 + i.h) : x - i.x0;
+    const dy = rot ? y - i.x0 : y - i.y0;
+    contours.push(...transformContours(i.item.contours, rot, dx, dy, contours.length));
+    placed.push({ name: i.item.name, x, y, w, h, rot });
+    used += i.area;
+    x += w + gap;
+    shelfH = Math.max(shelfH, h);
+  }
+  const usedHeight = placed.length ? Math.max(...placed.map((p) => p.y + p.h)) + gap : 0;
+  return { placed, contours, unplaced, usage: usedHeight ? used / (W * usedHeight) : 0, usedHeight };
 }

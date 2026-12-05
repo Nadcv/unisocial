@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import opencascade from "replicad-opencascadejs";
 import * as R from "replicad";
-import { DEFAULT_CAM, area, contoursFromPaths, dxf, gcode, offsetPolygon, originShift, parsePaths, tabIntervals, toolpaths, cutSvg, type CamOptions } from "../src/cnc/cam.ts";
+import { DEFAULT_CAM, area, bounds, contoursFromPaths, dxf, gcode, offsetPolygon, originShift, parsePaths, tabIntervals, toolpaths, cutSvg, type CamOptions } from "../src/cnc/cam.ts";
 import { profileOf } from "../src/kernel/profile.ts";
 
 const require = createRequire(import.meta.url);
@@ -128,4 +128,74 @@ test("perfil no kernel: chanfros não criam contornos a mais", async () => {
   assert.ok(Math.abs(outer.area - 6000) < 1, String(outer.area));
   const hole = cs.find((c) => c.depth === 1)!;
   assert.ok(Math.abs(hole.area - Math.PI * 100) < 1, String(hole.area));
+});
+
+test("furação: furos circulares até Ø máx. com G81/G83 ou movimentos simples", async () => {
+  const { circleOf } = await import("../src/cnc/cam.ts");
+  const cs = contoursFromPaths(PATHS);
+  const circ = cs.find((c) => circleOf(c))!;
+  assert.ok(Math.abs(circleOf(circ)!.r - 10) < 1e-9);
+  const o: CamOptions = { ...DEFAULT_CAM, drill: "peck", drillMax: 20, depth: 6, stepdown: 2 };
+  const tps = toolpaths(cs, o);
+  assert.equal(tps.filter((t) => t.kind === "drill").length, 1);
+  assert.equal(tps.filter((t) => t.kind === "hole").length, 1, "o furo retangular continua fresado");
+  const g = gcode(tps, o, [0, 0]).code;
+  assert.ok(g.includes("(Furo Ø20: furação com descarga)"));
+  assert.ok(!g.includes("G83"));
+  const g2 = gcode(tps, { ...o, cycles: true }, [0, 0]).code;
+  assert.match(g2, /G98 G83 X20 Y0 Z-6 R1 Q2 F300/);
+  // abaixo do diâmetro máximo não fura
+  assert.equal(toolpaths(cs, { ...o, drillMax: 8 }).filter((t) => t.kind === "drill").length, 0);
+});
+
+test("bolsos: desbaste em ziguezague com ilha e acabamento", async () => {
+  const { pocketPaths } = await import("../src/cnc/cam.ts");
+  // bolso 40 × 20 com ilha 10 × 6 ao centro
+  const region = contoursFromPaths(["M -20 -10 L 20 -10 L 20 10 L -20 10 Z", "M -5 -3 L 5 -3 L 5 3 L -5 3 Z"]);
+  const pp = pocketPaths(region, 4, 0.45);
+  assert.ok(!pp.warn);
+  const raster = pp.polys.filter((p) => p.length === 2);
+  assert.ok(raster.length > 8);
+  // nenhum segmento entra na ilha alargada (|x| < 7 e |y| < 5)
+  for (const [a, b] of raster) if (Math.abs(a[1]) < 5 - 1e-6) assert.ok(!(Math.min(a[0], b[0]) < -7 + 1e-6 && Math.max(a[0], b[0]) > 7 - 1e-6) || false, "atravessa a ilha");
+  assert.equal(pp.polys.filter((p) => p.length > 2).length, 2, "acabamento: parede e ilha");
+  const tps = toolpaths(contoursFromPaths(PATHS), { ...DEFAULT_CAM, depth: 6 }, [{ depth: 3, contours: region }]);
+  assert.equal(tps.filter((t) => t.kind === "pocket").length, 1);
+  const g = gcode(tps, { ...DEFAULT_CAM, depth: 6 }, [0, 0]).code;
+  assert.ok(g.indexOf("(Bolso") < g.indexOf("exterior)"), "bolso antes do recorte exterior");
+  assert.ok(pocketPaths(region, 30, 0.45).warn);
+});
+
+test("encaixe de várias peças numa chapa", async () => {
+  const { nest, contoursToPaths } = await import("../src/cnc/cam.ts");
+  const plate = contoursFromPaths(PATHS);
+  // ida e volta pelos caminhos SVG mantém as áreas
+  const back = contoursFromPaths(contoursToPaths(plate));
+  assert.deepEqual(back.map((c) => Math.round(c.area)).sort(), plate.map((c) => Math.round(c.area)).sort());
+  const r = nest([{ name: "Chapa", contours: plate, qty: 5 }], 250, 200, 5);
+  assert.equal(r.placed.length, 5);
+  assert.equal(r.unplaced.length, 0);
+  assert.equal(r.contours.length, 15);
+  const [[x0, y0], [x1, y1]] = bounds(r.contours);
+  assert.ok(x0 >= 5 - 1e-6 && y0 >= 5 - 1e-6 && x1 <= 245 + 1e-6 && y1 <= 195 + 1e-6);
+  // sem sobreposições das caixas
+  for (let i = 0; i < r.placed.length; i++)
+    for (let j = i + 1; j < r.placed.length; j++) {
+      const a = r.placed[i], b = r.placed[j];
+      assert.ok(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6);
+    }
+  const tall = nest([{ name: "Chapa", contours: plate, qty: 1 }], 70, 120, 2);
+  assert.equal(tall.placed.length, 1);
+  assert.ok(tall.placed[0].rot, "roda 90° para caber");
+  assert.equal(nest([{ name: "Chapa", contours: plate, qty: 20 }], 250, 200, 5).unplaced.length > 0, true);
+});
+
+test("perfil no kernel: deteta o fundo de um bolso", () => {
+  let shape = R.makeBox([-50, -30, 0], [50, 30, 10]) as R.Shape3D;
+  shape = shape.cut(R.makeBox([-20, -10, 6], [20, 10, 11])) as R.Shape3D;
+  const pr = profileOf(shape, "front");
+  assert.equal(pr.pockets?.length, 1);
+  assert.ok(Math.abs(pr.pockets![0].depth - 4) < 1e-6);
+  const cs = contoursFromPaths(pr.pockets![0].paths);
+  assert.ok(Math.abs(cs[0].area - 800) < 1e-6);
 });

@@ -59,6 +59,8 @@ export type Request =
 /** Contorno de corte: secção da peça a meia espessura, vista segundo "dir" (caminhos SVG, y para baixo). */
 export interface ProfileReply {
   paths: string[];
+  /** fundos de bolsos / rebaixos (faces viradas para a ferramenta abaixo do topo) */
+  pockets?: { depth: number; paths: string[] }[];
   /** espessura da peça na direção de vista (mm) */
   thickness: number;
   /** true = secção exata; false = projeção simples (a secção falhou) */

@@ -31,7 +31,7 @@ import { openLibrary } from "../library/LibraryPanel.ts";
 import { saveUserLib } from "../library/userlib.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
-import { openCnc } from "../cnc/CncPanel.ts";
+import { openCnc, openNesting } from "../cnc/CncPanel.ts";
 import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
 
 type Sel =
@@ -691,7 +691,10 @@ export class PartMode implements Mode {
         id: "cnc",
         label: "CNC",
         groups: [
-          [b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte (ou planificação da chapa dobrada), trajetórias e exportação de G-code, DXF e SVG" })],
+          [
+            b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte (ou planificação da chapa dobrada), bolsos, furação, trajetórias e exportação de G-code, DXF e SVG" }),
+            b("component", "Encaixar numa chapa", () => openNesting(this.ctx), { disabled: busy, title: "Várias peças (e quantidades) numa chapa: um só G-code / DXF" }),
+          ],
           [
             b("sheet", "Nova chapa dobrada", () => newSheetPart(this.ctx), { disabled: busy, title: "Peça de chapa com abas e dobras (parâmetros: abas, espessura, raio, fator K, furos)" }),
             b("bendTable", "Tabela de dobras", () => bendTable(this.part), { disabled: busy || !sheetOf(this.part), title: "Cotas para a quinadeira e desenvolvimento" }),

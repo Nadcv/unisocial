@@ -83,10 +83,26 @@ export function profileOf(shape: R.AnyShape, dir: ViewDir, at = 0.5): ProfileRep
     });
     if (faces.length) {
       const paths = edgePaths(faces.flatMap((f) => f.edges), dir);
-      if (paths.length) return { paths, thickness, section: true };
+      if (paths.length) return { paths, thickness, section: true, pockets: pocketsOf(shape as R.Shape3D, dir, axis, want, near, far) };
     }
   } catch {
     /* recorre à projeção */
   }
   return { paths: flat(R.drawProjection(shape, camera).visible), thickness, section: false };
+}
+
+/** Faces planas viradas para a ferramenta entre o topo e o fundo: fundos de bolsos e rebaixos. */
+function pocketsOf(shape: R.Shape3D, dir: ViewDir, axis: number, want: number[], near: number, far: number): { depth: number; paths: string[] }[] {
+  const by = new Map<number, R.Face[]>();
+  const tol = 0.01;
+  for (const f of shape.faces) {
+    if (f.geomType !== "PLANE") continue;
+    const n = f.normalAt();
+    if (n.x * want[0] + n.y * want[1] + n.z * want[2] < 0.999) continue;
+    const pos = (f.boundingBox.bounds as [number[], number[]])[0][axis];
+    if (Math.abs(pos - near) < tol || Math.abs(pos - far) < tol) continue;
+    const depth = Math.round(Math.abs(near - pos) * 1000) / 1000;
+    by.set(depth, [...(by.get(depth) ?? []), f]);
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([depth, fs]) => ({ depth, paths: edgePaths(fs.flatMap((f) => f.edges), dir) }));
 }
