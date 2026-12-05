@@ -17,6 +17,7 @@ import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
 import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
+import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
@@ -699,6 +700,7 @@ class App implements AppCtx {
           "Abrir projeto de exemplo",
         ),
         h("button", { class: "btn", onclick: () => (document.querySelector(".modal-back")?.remove(), this.templateDialog()) }, "Projeto a partir de modelo"),
+        h("button", { class: "btn", onclick: () => (document.querySelector(".modal-back")?.remove(), void checkNow()) }, "Procurar atualizações"),
         h(
           "button",
           {
@@ -759,6 +761,8 @@ if (!localStorage.getItem("solidcad.visited")) {
   localStorage.setItem("solidcad.visited", "1");
   if (app.store.parts.length === 1 && app.store.parts[0].features.length === 0) app.store.replace(exampleProject());
 }
+
+startUpdater();
 
 // aplicação instalável e a funcionar sem internet (só na versão compilada)
 if (import.meta.env.PROD && "serviceWorker" in navigator && location.protocol !== "file:")

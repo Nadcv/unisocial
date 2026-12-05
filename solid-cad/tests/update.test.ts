@@ -54,3 +54,15 @@ test("só se apagam ficheiros antigos dentro das pastas do programa", () => {
   assert.ok(!removable("notas.txt"));
   assert.ok(!removable("Desenhos/peca.step"));
 });
+
+import { extractToken } from "../scripts/atualizacao-lib.mjs";
+
+test("chave: aceita ficheiro com BOM, espaços, linhas a mais e texto à volta", () => {
+  const k = "github_pat_" + "A1b2C3d4E5f6G7h8I9j0_" + "x".repeat(40);
+  assert.equal(extractToken(k), k);
+  assert.equal(extractToken("﻿  " + k + "  \r\n"), k);
+  assert.equal(extractToken("A minha chave:\r\n" + k + "\r\nvalidade 90 dias"), k);
+  assert.equal(extractToken("ghp_" + "a".repeat(36)), "ghp_" + "a".repeat(36));
+  assert.equal(extractToken("\n  abc123  \n"), "abc123");
+  assert.equal(extractToken(""), "");
+});

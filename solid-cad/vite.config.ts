@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 const VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
@@ -66,6 +68,54 @@ function modelProxy(): Plugin {
   };
 }
 
+/**
+ * /api/versao      (GET)  — há versão nova no GitHub? (corre scripts/iniciar.mjs --verificar)
+ * /api/atualizar   (POST) — instala-a (scripts/iniciar.mjs --apenas-atualizar --sim) e devolve o texto do atualizador.
+ * Só no servidor local do programa; o pedido tem de vir da própria página.
+ */
+function updater(): Plugin {
+  let running = false;
+  const runScript = (flags: string[]) =>
+    new Promise<string>((resolve) => {
+      const child = spawn(process.execPath, ["scripts/iniciar.mjs", ...flags], { cwd: fileURLToPath(new URL(".", import.meta.url)), stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (out += d));
+      child.on("close", () => resolve(out));
+      child.on("error", (e) => resolve(String(e)));
+    });
+  const send = (res: ServerResponse, code: number, body: unknown) => {
+    res.statusCode = code;
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.end(JSON.stringify(body));
+  };
+  const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const url = req.url ?? "";
+    if (!url.startsWith("/api/versao") && !url.startsWith("/api/atualizar")) return next();
+    const host = String(req.headers.host ?? "").replace(/:\d+$/, "");
+    if (host !== "localhost" && host !== "127.0.0.1") return send(res, 403, { error: "só no computador local" });
+    if (url.startsWith("/api/versao")) {
+      void runScript(["--verificar"]).then((out) => {
+        const line = out.trim().split("\n").pop() ?? "";
+        try {
+          send(res, 200, JSON.parse(line));
+        } catch {
+          send(res, 200, { error: out.trim().slice(0, 300) || "sem resposta do atualizador" });
+        }
+      });
+      return;
+    }
+    if (req.method !== "POST" || req.headers["x-solidcad"] !== "1") return send(res, 405, { error: "pedido inválido" });
+    if (running) return send(res, 409, { error: "já está a atualizar" });
+    running = true;
+    void runScript(["--apenas-atualizar", "--sim"]).then((out) => {
+      running = false;
+      send(res, 200, { log: out.trim() });
+    });
+  };
+  return { name: "solidcad-updater", apply: "serve", configureServer: (s) => void s.middlewares.use(mw) };
+}
+
 /** Lista de todos os ficheiros da versão compilada, para o service worker os guardar logo ao instalar. */
 function precacheList(): Plugin {
   return {
@@ -80,8 +130,9 @@ function precacheList(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [modelProxy(), precacheList()],
+  plugins: [modelProxy(), updater(), precacheList()],
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
+  server: { watch: { ignored: ["**/Versoes_anteriores/**", "**/atualizacoes.log"] } },
   optimizeDeps: { exclude: ["replicad-opencascadejs"] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },

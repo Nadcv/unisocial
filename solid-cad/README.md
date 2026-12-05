@@ -67,7 +67,8 @@ O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num
 * **Chave de acesso** (o repositório é privado): GitHub → Settings → Developer settings → Fine-grained tokens →
   Generate new token; Repository access: *Only select repositories* → `solid-cad`; Permissions → Contents:
   **Read-only**. Guarde a chave num ficheiro `.github_token` na pasta do programa (fica fora dos dados e não é
-  substituída pelas atualizações). Sem chave o programa abre, mas não encontra versões.
+  substituída pelas atualizações). Também serve `.github_token.txt` (o Bloco de Notas acrescenta `.txt` sem se ver) e o ficheiro pode ter outras linhas: é usada a linha com `github_pat_…`. Sem chave o programa abre, mas não encontra versões, e a janela preta diz porquê.
+* **Dentro do programa**: alguns segundos depois de abrir, se houver versão nova aparece uma barra amarela com **Atualizar agora** (instala sem fechar a janela). Em **Ajuda → Procurar atualizações** vê-se a versão instalada e, se não der, o motivo.
 * Outro repositório/ramo: crie `atualizacao.json` com `{ "repo": "dono/nome", "ramo": "main", "pasta": "" }`
   (`"pasta"` é a subpasta do programa no repositório; `"ativo": false` desliga a procura).
 

@@ -65,7 +65,19 @@ export function relPath(tarPath, subdir) {
 }
 
 /** Ficheiros e pastas que são dados ou instalação local: o atualizador nunca lhes toca. */
-export const KEEP = ["node_modules", "dist", "_atualizacao", "Versoes_anteriores", ".github_token", "atualizacao.json", "atualizacoes.log", "Projetos"];
+/** Nomes aceites para o ficheiro da chave (o Bloco de Notas acrescenta .txt sem se ver). */
+export const TOKEN_FILES = [".github_token", ".github_token.txt", "github_token.txt", "github_token"];
+
+/** Tira a chave do texto do ficheiro, mesmo com outras linhas ou espaços à volta. */
+export function extractToken(text) {
+  const t = String(text ?? "").replace(/^\uFEFF/, "");
+  const m = t.match(/\b(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/);
+  if (m) return m[1];
+  const line = t.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !/\s/.test(l));
+  return line ?? "";
+}
+
+export const KEEP = ["node_modules", "dist", "_atualizacao", "Versoes_anteriores", ...TOKEN_FILES, "atualizacao.json", "atualizacoes.log", "Projetos"];
 
 export const isKept = (rel) => KEEP.includes(rel.split("/")[0]);
 

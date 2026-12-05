@@ -1760,3 +1760,20 @@ textarea {
   font-size: 13px;
 }
 .rot-panel label { display: flex; align-items: center; gap: 4px; }
+
+.update-banner {
+  position: fixed;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff8e1;
+  border: 1px solid #f0c36d;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  padding: 8px 12px;
+  font-size: 13px;
+}

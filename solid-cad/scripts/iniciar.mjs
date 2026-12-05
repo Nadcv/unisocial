@@ -6,6 +6,8 @@
 //   node scripts/iniciar.mjs --sem-atualizar
 //   node scripts/iniciar.mjs --sim           instala a versão nova sem perguntar
 //   node scripts/iniciar.mjs --navegador     abre num separador do navegador em vez de janela própria
+//   node scripts/iniciar.mjs --verificar     só diz (em JSON) se há versão nova; usado pelo botão do programa
+//   node scripts/iniciar.mjs --apenas-atualizar --sim   instala a versão nova e sai (botão Atualizar do programa)
 //
 // Configuração opcional em atualizacao.json: { "repo": "dono/nome", "ramo": "main", "pasta": "", "ativo": true }
 // Repositório privado: chave de acesso só de leitura em .github_token (nunca é enviada para outro sítio).
@@ -18,7 +20,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { isKept, removable, newer, parseVersion, readTar, relPath } from "./atualizacao-lib.mjs";
+import { extractToken, isKept, removable, newer, parseVersion, readTar, relPath, TOKEN_FILES } from "./atualizacao-lib.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API = "https://api.github.com";
@@ -44,11 +46,13 @@ function config() {
 
 const localVersion = () => JSON.parse(fs.readFileSync(path.join(APP, "package.json"), "utf8")).version;
 const token = () => {
-  try {
-    return fs.readFileSync(path.join(APP, ".github_token"), "utf8").trim();
-  } catch {
-    return "";
+  for (const f of TOKEN_FILES) {
+    try {
+      const t = extractToken(fs.readFileSync(path.join(APP, f), "utf8"));
+      if (t) return t;
+    } catch {}
   }
+  return "";
 };
 
 async function gh(url, accept = "application/vnd.github+json", timeoutMs = 15000) {
@@ -181,7 +185,12 @@ async function checkUpdate() {
   try {
     rel = await latest(cfg);
   } catch (e) {
-    say(`  (não foi possível verificar: ${e.message})`);
+    const why = e.message === "NAO_ENCONTRADO" ? "repositório não encontrado: falta a chave .github_token ou não tem acesso" : e.message;
+    log(`não foi possível verificar atualizações: ${why}`);
+    say(`\n  !! Não foi possível procurar versão nova: ${why}`);
+    if (!token()) say("  !! Não há chave de acesso: ponha o ficheiro .github_token (com a chave github_pat_…) nesta pasta.");
+    say("");
+    if (process.stdin.isTTY) await new Promise((r) => setTimeout(r, 5000)); // tempo para ler
     return false;
   }
   const cur = localVersion();
@@ -238,6 +247,19 @@ if (major < 20) {
   process.exit(1);
 }
 
+if (args.includes("--verificar")) {
+  const cfg = config(), cur = localVersion();
+  let out;
+  try {
+    const rel = await latest(cfg);
+    out = { local: cur, remote: rel.version, newer: newer(rel.version, cur), notes: rel.notes, token: !!token() };
+  } catch (e) {
+    out = { local: cur, error: e.message === "NAO_ENCONTRADO" ? "repositório não encontrado (falta a chave .github_token ou não tem acesso)" : e.message, token: !!token() };
+  }
+  console.log(JSON.stringify(out));
+  process.exit(0);
+}
+
 let reinstall = args.includes("--voltar") ? await rollback() : await checkUpdate();
 if (!fs.existsSync(path.join(APP, "node_modules"))) {
   say("A instalar o SolidCAD pela primeira vez, aguarde (alguns minutos)…");
@@ -247,6 +269,7 @@ if (reinstall && !run("npm install --no-fund --no-audit")) {
   say("A instalação das bibliotecas falhou. Verifique a ligação à internet e volte a abrir.");
   process.exit(1);
 }
+if (args.includes("--apenas-atualizar")) process.exit(0);
 const PORT = 5173;
 const URL_APP = `http://localhost:${PORT}/`;
 
