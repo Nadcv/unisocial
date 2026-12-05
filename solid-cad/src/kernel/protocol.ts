@@ -52,6 +52,7 @@ export type Request =
   | { type: "export"; format: "step" | "stl"; items: PlacedPart[] }
   | { type: "project"; items: PlacedPart[]; views: ViewRequest[] }
   | { type: "checkStep"; data: string }
+  | { type: "splitStep"; data: string; maxParts: number }
   | { type: "interference"; items: (PlacedPart & { key: string })[]; minVolume: number };
 
 export interface Interference {
@@ -62,3 +63,12 @@ export interface Interference {
 
 export type Envelope = { id: number } & Request;
 export type Reply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
+
+/** Um sólido separado de um ficheiro STEP (coordenadas originais do ficheiro). */
+export interface StepSolid {
+  step: string;
+  /** caixa envolvente [min, max] em mm */
+  bbox: [Vec3, Vec3];
+  /** número de sólidos juntos nesta peça (peças pequenas agrupadas) */
+  count: number;
+}

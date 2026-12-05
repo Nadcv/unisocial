@@ -81,6 +81,7 @@ const P = {
   num: (key: string, label: T3, def: number, unit = "mm", min = 1, max = 100000, step = 10): ParamDef => ({ key, label, kind: "number", def, unit, min, max, step }),
   int: (key: string, label: T3, def: number, min: number, max: number): ParamDef => ({ key, label, kind: "number", def, min, max, step: 1, unit: "" }),
   text: (key: string, label: T3, def = ""): ParamDef => ({ key, label, kind: "text", def }),
+  select: (key: string, label: T3, def: string, options: [string, T3][]): ParamDef => ({ key, label, kind: "select", def, options }),
 };
 
 const L = {
@@ -128,6 +129,7 @@ export const LIBRARY: LibDef[] = [
     web: t3("grupo condensador carroçado modelo 3D", "housed condensing unit 3D model", "unidad condensadora carrozada modelo 3D"),
     params: [
       P.text("ref", t3("Referência da unidade", "Unit code", "Referencia de la unidad")),
+      P.text("code", t3("Código do fabricante", "Manufacturer code", "Código del fabricante")),
       P.text("comp", t3("Compressor", "Compressor", "Compresor")),
       P.num("W", L.W, 1100),
       P.num("H", L.H, 800),
@@ -405,6 +407,30 @@ export const LIBRARY: LibDef[] = [
     mass: () => 0.4,
   },
   {
+    id: "pressure_transmitter",
+    cat: "controls",
+    name: t3("Transmissor de pressão", "Pressure transmitter", "Transmisor de presión"),
+    desc: t3("Sensor de pressão em inox com ficha (ex.: 0–32 bar alta, −1–12 bar baixa); rosca 1/4\" flare em baixo.", "Stainless pressure sensor with plug (e.g. 0–32 bar high side, −1–12 bar low side); 1/4\" flare thread at the bottom.", "Sensor de presión inoxidable con conector (p. ej. 0–32 bar alta, −1–12 bar baja); rosca 1/4\" flare abajo."),
+    keywords: "transmissor pressao sensor transdutor transducer pressure transmitter dst akS 32 bar 12 bar 118u",
+    web: t3("transmissor de pressão refrigeração", "refrigeration pressure transmitter", "transmisor de presión refrigeración"),
+    params: [P.text("code", t3("Código do fabricante", "Manufacturer code", "Código del fabricante")), P.text("range", t3("Gama", "Range", "Rango"), "0–32 bar")],
+    ports: () => [port("p", "Ligação", [0, -25, 0], [0, -1, 0], '1/4"', 25), eport("plug", "Ficha", [0, 105, 0], [0, 1, 0], 10, 6)],
+    color: "#b9bec4",
+    mass: () => 0.1,
+  },
+  {
+    id: "pressure_switch_cartridge",
+    cat: "controls",
+    name: t3("Pressostato de cartucho (alta/baixa)", "Cartridge pressure switch (high/low)", "Presostato de cartucho (alta/baja)"),
+    desc: t3("Pressostato compacto não ajustável com cabo; corpo de latão com rosca 1/4\" flare fêmea.", "Compact non-adjustable switch with cable; brass body, 1/4\" female flare.", "Presostato compacto no ajustable con cable; cuerpo de latón, 1/4\" flare hembra."),
+    keywords: "pressostato cartucho cartridge pressure switch acb alta baixa high low presostato 118u",
+    web: t3("pressostato de cartucho", "cartridge pressure switch", "presostato de cartucho"),
+    params: [P.text("code", t3("Código do fabricante", "Manufacturer code", "Código del fabricante")), P.select("side", t3("Lado", "Side", "Lado"), "high", [["high", t3("Alta pressão", "High pressure", "Alta presión")], ["low", t3("Baixa pressão", "Low pressure", "Baja presión")]])],
+    ports: () => [port("p", "Ligação", [0, -20, 0], [0, -1, 0], '1/4"', 20), eport("cable", "Cabo", [0, 75, 0], [0, 1, 0], 10, 6)],
+    color: "#1f2124",
+    mass: () => 0.08,
+  },
+  {
     id: "elbow90",
     cat: "fittings",
     name: t3("Curva 90°", "90° elbow", "Codo 90°"),
@@ -649,6 +675,18 @@ export const LIBRARY: LibDef[] = [
     mass: () => 0.35,
   },
   {
+    id: "capacitor",
+    cat: "electrical",
+    name: t3("Condensador elétrico (capacitor)", "Run / start capacitor", "Condensador eléctrico (capacitor)"),
+    desc: t3("Condensador de marcha/arranque de compressor ou ventilador monofásico, com terminais Faston no topo.", "Run/start capacitor for single-phase compressor or fan, Faston terminals on top.", "Condensador de marcha/arranque para compresor o ventilador monofásico, terminales Faston arriba."),
+    keywords: "condensador eletrico capacitor capacitador condensateur uf microfarad arranque marcha start run monofasico 118u",
+    web: t3("condensador elétrico compressor µF", "compressor run capacitor µF", "condensador marcha compresor µF"),
+    params: [P.text("code", t3("Código do fabricante", "Manufacturer code", "Código del fabricante")), P.num("uF", t3("Capacidade", "Capacitance", "Capacidad"), 3.5, "µF", 0.5, 200, 0.5), P.select("shape", t3("Formato", "Shape", "Forma"), "box", [["box", t3("Retangular (Faston)", "Rectangular (Faston)", "Rectangular (Faston)")], ["cyl", t3("Cilíndrico (com fios)", "Cylindrical (with leads)", "Cilíndrico (con cables)")]]), P.num("W", L.W, 50, "mm", 10, 200, 1), P.num("H", L.H, 35, "mm", 10, 200, 1), P.num("D", L.Depth, 27, "mm", 10, 200, 1)],
+    ports: (p) => [eport("term", "Terminais", [0, num(p, "H") + 25, 0], [0, 1, 0], 10, 6)],
+    color: "#2b2d3a",
+    mass: (p) => 0.02 + (num(p, "W") * num(p, "H") * num(p, "D")) / 1e6 * 1.2,
+  },
+  {
     id: "thermal_relay",
     cat: "electrical",
     name: t3("Relé térmico / disjuntor-motor", "Thermal overload / motor breaker", "Relé térmico / guardamotor"),
@@ -772,6 +810,7 @@ export const WEB_SOURCES: WebSource[] = [
   { id: "3dcc", name: "3D ContentCentral", kind: KIND_LIB, url: (q) => `https://www.3dcontentcentral.com/Search.aspx?arg=${encodeURIComponent(q)}` },
   { id: "grabcad", name: "GrabCAD", kind: KIND_LIB, url: (q) => `https://grabcad.com/library?query=${encodeURIComponent(q)}` },
   { id: "partcommunity", name: "PARTcommunity (CADENAS)", kind: KIND_LIB, url: google("partcommunity.com") },
+  { id: "danfoss-store", name: "Loja Danfoss (store.danfoss.com)", kind: KIND_MAKER, url: google("store.danfoss.com") },
   { id: "danfoss", name: "Danfoss", kind: KIND_MAKER, url: google("danfoss.com") },
   { id: "copeland", name: "Copeland", kind: KIND_MAKER, url: google("copeland.com") },
   { id: "bitzer", name: "Bitzer", kind: KIND_MAKER, url: google("bitzer.de") },

@@ -7,6 +7,37 @@ import { uid } from "./math.ts";
 type Listener = () => void;
 
 const STORAGE_KEY = "solidcad.project.v1";
+const SAVED_AT = "solidcad.savedAt";
+
+// cópia em IndexedDB: sem o limite de ~5 MB do localStorage (modelos STEP de fabricantes são grandes)
+function idb(): Promise<IDBDatabase> {
+  return new Promise((ok, ko) => {
+    const r = indexedDB.open("solidcad-project", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ko(r.error);
+  });
+}
+async function idbPut(value: unknown) {
+  const db = await idb();
+  await new Promise<void>((ok, ko) => {
+    const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(value, "project");
+    tx.oncomplete = () => ok();
+    tx.onerror = () => ko(tx.error);
+  });
+  db.close();
+}
+async function idbGet<T>(): Promise<T | undefined> {
+  const db = await idb();
+  const v = await new Promise<T | undefined>((ok, ko) => {
+    const r = db.transaction("kv").objectStore("kv").get("project");
+    r.onsuccess = () => ok(r.result as T | undefined);
+    r.onerror = () => ko(r.error);
+  });
+  db.close();
+  return v;
+}
 
 export const MATERIALS = [
   { name: "Aço carbono", density: 7.85, color: "#9aa4ad" },
@@ -80,13 +111,46 @@ export class Store {
   private emit() {
     for (const l of this.listeners) l();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => {
+    this.saveTimer = window.setTimeout(() => this.save(), 400);
+  }
+
+  /** Grava no localStorage (se couber) e sempre no IndexedDB. */
+  save() {
+    const at = Date.now();
+    const json = JSON.stringify(this.project);
+    try {
+      localStorage.setItem(STORAGE_KEY, json);
+      localStorage.setItem(SAVED_AT, String(at));
+    } catch {
+      // grande demais para o localStorage: fica só no IndexedDB
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.project));
-      } catch (e) {
-        console.warn("autosave falhou (projeto grande demais para o localStorage?)", e);
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(SAVED_AT, "0");
+      } catch {
+        /* ignorar */
       }
-    }, 400);
+    }
+    if (typeof indexedDB !== "undefined") idbPut({ at, json }).catch((e) => console.warn("gravação em IndexedDB falhou", e));
+  }
+
+  /** No arranque: se a cópia do IndexedDB for mais recente (projeto grande), usa-a. */
+  async restore(): Promise<boolean> {
+    if (typeof indexedDB === "undefined") return false;
+    try {
+      const rec = await idbGet<{ at: number; json: string }>();
+      const lsAt = Number(localStorage.getItem(SAVED_AT) || 0);
+      if (!rec || rec.at <= lsAt) return false;
+      const p = JSON.parse(rec.json) as Project;
+      if (p.version !== 1 || !Array.isArray(p.docs) || !p.docs.length) return false;
+      if (!p.docs.some((d) => d.id === p.activeId)) p.activeId = p.docs[0].id;
+      this.project = p;
+      this.undoStack = [];
+      this.redoStack = [];
+      for (const l of this.listeners) l();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   get active(): AnyDoc {

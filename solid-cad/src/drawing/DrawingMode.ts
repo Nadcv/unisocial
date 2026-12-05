@@ -389,6 +389,10 @@ export class DrawingMode implements Mode {
       const rows = bomRows(asm, get, () => undefined).map((r) => [String(r.n), r.name, DISCIPLINE_LABEL[r.discipline], fmt(r.qty), r.unit, r.massKg == null ? "" : n1(r.massKg)]);
       return { title: `LISTA DE MATERIAIS — ${asm.name}`, head: ["N.º", "Designação", "Disciplina", "Qtd.", "Un.", "Massa (kg)"], widths: [9, 62, 26, 12, 16, 16], rows };
     }
+    if (t.kind === "spares") {
+      const rows = (asm.spares ?? []).map((x, i) => [String(i + 1), x.code, x.name, fmt(x.qty), asm.components.find((c) => c.id === x.componentId)?.name ?? ""]);
+      return { title: `PEÇAS DE SUBSTITUIÇÃO — ${asm.name}`, head: ["N.º", "Código", "Descrição", "Qtd.", "Componente"], widths: [9, 22, 90, 11, 45], rows };
+    }
     const rows = cableRows(asm, get).map((c) => [`C${c.n}`, c.type, c.from, c.to, fmt(c.lengthM)]);
     return { title: `LISTA DE CABOS — ${asm.name}`, head: ["Cabo", "Tipo", "Origem", "Destino", "Compr. (m)"], widths: [10, 30, 45, 45, 16], rows };
   }
@@ -766,7 +770,7 @@ export class DrawingMode implements Mode {
         groups: [
           [b("views3", "3 vistas padrão", () => this.standardViews()), b("modelView", "Vista de modelo", () => this.modelViewDialog(), { active: this.tool === "place" })],
           [b("dimension", "Cota", () => this.setTool(this.tool === "dim" ? "select" : "dim"), { active: this.tool === "dim" }), b("dimension", "Cotas automáticas", () => this.autoDims()), b("note", "Nota", () => this.setTool("note"), { active: this.tool === "note" })],
-          [b("bendTable", "Tabela de dobragem", () => this.addTable("bend")), b("mass", "Lista de materiais", () => this.addTable("bom")), b("tube", "Lista de cabos", () => this.addTable("cables"))],
+          [b("bendTable", "Tabela de dobragem", () => this.addTable("bend")), b("mass", "Lista de materiais", () => this.addTable("bom")), b("tube", "Lista de cabos", () => this.addTable("cables")), b("valve", "Peças de substituição", () => this.addTable("spares"))],
           [b("fit", "Ajustar folha", () => this.fitSheet())],
           [b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print())],
         ],
@@ -807,7 +811,7 @@ export class DrawingMode implements Mode {
       body.append(
         group(
           "Tabela",
-          selectField("Tipo", selTable.kind, [["bend", "Tabela de dobragem"], ["bom", "Lista de materiais"], ["cables", "Lista de cabos"]] as [DrawingTable["kind"], string][], (v) => this.update((x) => (x.tables!.find((q) => q.id === selTable.id)!.kind = v))),
+          selectField("Tipo", selTable.kind, [["bend", "Tabela de dobragem"], ["bom", "Lista de materiais"], ["cables", "Lista de cabos"], ["spares", "Peças de substituição"]] as [DrawingTable["kind"], string][], (v) => this.update((x) => (x.tables!.find((q) => q.id === selTable.id)!.kind = v))),
           selectField("Montagem", selTable.sourceId, this.ctx.store.project.docs.filter((x) => x.kind === "assembly").map((x) => [x.id, x.name] as [string, string]), (v) => this.update((x) => (x.tables!.find((q) => q.id === selTable.id)!.sourceId = v))),
           h("button", { class: "btn danger", onclick: () => this.onKey(new KeyboardEvent("keydown", { key: "Delete" })) }, "Eliminar tabela"),
         ),

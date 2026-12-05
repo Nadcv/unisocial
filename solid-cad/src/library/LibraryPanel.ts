@@ -43,13 +43,33 @@ const UI = {
   langLabel: t3("Língua", "Language", "Idioma"),
   imported: t3("Modelo guardado na biblioteca", "Model saved to the library", "Modelo guardado en la biblioteca"),
   close: t3("Fechar", "Close", "Cerrar"),
+  asAssembly: t3("Abrir como montagem editável", "Open as editable assembly", "Abrir como ensamblaje editable"),
+  asAssemblyTip: t3(
+    "Separa o modelo nos seus componentes (compressor, ventilador, quadro, condensador elétrico…) para os poder mover, esconder, eliminar ou substituir e ligar tubos.",
+    "Splits the model into its components (compressor, fan, panel, capacitor…) so you can move, hide, delete or replace them and connect pipes.",
+    "Separa el modelo en sus componentes (compresor, ventilador, cuadro, condensador…) para poder moverlos, ocultarlos, eliminarlos o sustituirlos y conectar tubos.",
+  ),
+  splitting: t3("A separar os componentes do modelo…", "Splitting the model into components…", "Separando los componentes del modelo…"),
+  small: t3("peças pequenas", "small parts", "piezas pequeñas"),
+  edit: t3("Editar nome e código", "Edit name and code", "Editar nombre y código"),
+  nameQ: t3("Nome do modelo:", "Model name:", "Nombre del modelo:"),
+  codeQ: t3("Código / referência do fabricante (ex.: 114X4244 ou OP-MPXM046MLP00G):", "Manufacturer code / reference (e.g. 114X4244 or OP-MPXM046MLP00G):", "Código / referencia del fabricante (p. ej. 114X4244 u OP-MPXM046MLP00G):"),
+  maker: t3(
+    "Grupos e peças de fabricantes: abra a página do produto (ex.: loja Danfoss → Visuals / Downloads → CAD 3D STEP), copie o endereço do botão de transferência e cole-o acima, ou descarregue e arraste o ficheiro. Depois use «Abrir como montagem editável».",
+    "Manufacturer units and parts: open the product page (e.g. Danfoss store → Visuals / Downloads → 3D CAD STEP), copy the download button's address and paste it above, or download and drop the file. Then use “Open as editable assembly”.",
+    "Unidades y piezas de fabricantes: abra la página del producto (p. ej. tienda Danfoss → Visuals / Downloads → CAD 3D STEP), copie la dirección del botón de descarga y péguela arriba, o descargue y arrastre el archivo. Después use «Abrir como ensamblaje editable».",
+  ),
 };
+
+const PALETTE = ["#d7dade", "#5b6470", "#3c4048", "#9aa4ad", "#c27a3e", "#2f6fd2", "#e4e6e8", "#7a8590", "#4f7d5c", "#b23b3b"];
 
 export interface LibraryOptions {
   kernel: Kernel;
   /** id da montagem onde inserir (as peças ficam "embutidas") ou null para criar uma peça solta */
   assemblyId: string | null;
   onInsert: (part: PartDoc) => void;
+  /** inserir um modelo STEP separado nos seus componentes (montagem editável) */
+  onInsertMany?: (parts: PartDoc[], name: string) => void;
   /** separador inicial */
   tab?: "catalog" | "mine" | "web";
   query?: string;
@@ -88,6 +108,43 @@ export function openLibrary(opts: LibraryOptions) {
     opts.onInsert(part);
     close();
   };
+
+  async function insertSplit(e: UserLibEntry) {
+    if (!opts.onInsertMany) return insert(userLibPart(e, opts.assemblyId ?? undefined));
+    toast(L("splitting"));
+    let solids;
+    try {
+      solids = await opts.kernel.splitStep(e.step, 80);
+    } catch (err) {
+      return toast((err as Error).message, "error");
+    }
+    const owner = opts.assemblyId ?? undefined;
+    const parts: PartDoc[] = solids.map((so, i) => {
+      const d = [0, 1, 2].map((k) => Math.round(so.bbox[1][k] - so.bbox[0][k]));
+      const name = so.count > 1 ? `${e.name} — ${L("small")} (${so.count})` : `${e.name} — ${i + 1} (${d.join("×")})`;
+      return {
+        id: "part_" + Math.random().toString(36).slice(2, 10),
+        kind: "part",
+        name,
+        features: [{ id: "imp" + i, type: "import", name: "Modelo importado", format: "step", data: so.step }],
+        material: { name: e.manufacturer || e.reference || "Conforme fabricante", density: 7.85, color: so.count > 1 ? "#8a929b" : PALETTE[i % PALETTE.length] },
+        ports: [],
+        embedded: owner,
+      } as PartDoc;
+    });
+    // ligações definidas no modelo inteiro: ficam na peça que as contém (ou na mais próxima)
+    for (const port of e.ports) {
+      let best = 0, bd = Infinity;
+      solids.forEach((so, i) => {
+        const c = [0, 1, 2].map((k) => Math.max(so.bbox[0][k] - port.pos[k], 0, port.pos[k] - so.bbox[1][k]));
+        const dd = Math.hypot(c[0], c[1], c[2]);
+        if (dd < bd) (bd = dd), (best = i);
+      });
+      parts[best].ports!.push(structuredClone(port));
+    }
+    opts.onInsertMany(parts, e.reference ? `${e.name} (${e.reference})` : e.name);
+    close();
+  }
 
   async function importModels(list: { name: string; text: string }[], source: string) {
     for (const m of list) {
@@ -318,7 +375,7 @@ export function openLibrary(opts: LibraryOptions) {
           {
             class: "btn",
             onclick: () => {
-              webQuery = String(params.ref ?? "").trim() || d.web[lang];
+              webQuery = String(params.code ?? "").trim() || String(params.ref ?? "").trim() || d.web[lang];
               tab = "web";
               render();
             },
@@ -391,9 +448,26 @@ export function openLibrary(opts: LibraryOptions) {
             "span",
             { style: "flex:1" },
             h("b", {}, e.name),
-            h("small", {}, `${e.ports.length} ${L("ports").toLowerCase()} · ${(e.step.length / 1024).toFixed(0)} KB${e.source ? " · " + e.source.slice(0, 60) : ""}`),
+            h("small", {}, `${e.reference ? e.reference + " · " : ""}${e.ports.length} ${L("ports").toLowerCase()} · ${(e.step.length / 1024).toFixed(0)} KB${e.source ? " · " + e.source.slice(0, 60) : ""}`),
           ),
-          h("button", { class: "btn primary", onclick: () => insert(userLibPart(e, opts.assemblyId ?? undefined)) }, opts.assemblyId ? L("insertAsm") : L("insertPart")),
+          h("button", { class: "btn primary", title: L("asAssemblyTip"), onclick: () => insertSplit(e) }, icon("assembly", 16), L("asAssembly")),
+          h("button", { class: "btn", onclick: () => insert(userLibPart(e, opts.assemblyId ?? undefined)) }, opts.assemblyId ? L("insertAsm") : L("insertPart")),
+          h(
+            "button",
+            {
+              class: "btn",
+              title: L("edit"),
+              onclick: async () => {
+                const name = prompt(L("nameQ"), e.name);
+                if (name === null) return;
+                const ref = prompt(L("codeQ"), e.reference ?? "");
+                if (ref === null) return;
+                await saveUserLib({ ...e, name: name.trim() || e.name, reference: ref.trim() || undefined });
+                refreshMine();
+              },
+            },
+            icon("note", 16),
+          ),
           h(
             "button",
             {
@@ -408,7 +482,7 @@ export function openLibrary(opts: LibraryOptions) {
           ),
         ),
       );
-    return h("div", { class: "lib-mine-wrap" }, drop, h("p", { class: "muted" }, L("definePorts")), items);
+    return h("div", { class: "lib-mine-wrap" }, drop, h("p", { class: "msg info" }, L("maker")), h("p", { class: "muted" }, L("definePorts")), items);
   }
 
   // ---------------------------------------------------------------- internet

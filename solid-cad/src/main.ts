@@ -43,13 +43,7 @@ class App implements AppCtx {
     this.store.subscribe(() => this.onStore());
     this.onStore();
     window.addEventListener("keydown", (e) => this.onKey(e));
-    window.addEventListener("beforeunload", () => {
-      try {
-        localStorage.setItem("solidcad.project.v1", JSON.stringify(this.store.project));
-      } catch {
-        /* ignorar */
-      }
-    });
+    window.addEventListener("beforeunload", () => this.store.save());
   }
 
   // ------------------------------------------------------------ layout
@@ -345,6 +339,18 @@ class App implements AppCtx {
           p.docs.push(part);
           p.activeId = part.id;
         }),
+      onInsertMany: (parts, name) => {
+        const asm = newAssembly(name);
+        parts.forEach((part, i) => {
+          part.embedded = asm.id;
+          asm.components.push({ id: "c_" + Math.random().toString(36).slice(2, 8), partId: part.id, name: `${part.name}<1>`, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, fixed: i === 0 });
+        });
+        this.store.update((p) => {
+          p.docs.push(...parts, asm);
+          p.activeId = asm.id;
+        });
+        toast(`${name}: ${parts.length} componentes. Clique com o botão direito num componente para mover, esconder, substituir ou eliminar.`, "ok");
+      },
     });
   }
 
@@ -589,6 +595,9 @@ window.addEventListener("drop", (e) => {
   app.library({ tab: "mine", files: Array.from(e.dataTransfer.files) });
 });
 (window as any).solidcad = app;
+
+// projetos grandes (modelos STEP de fabricantes) ficam no IndexedDB
+app.store.restore();
 
 // primeira visita: abrir o exemplo para haver algo para ver
 if (!localStorage.getItem("solidcad.visited")) {

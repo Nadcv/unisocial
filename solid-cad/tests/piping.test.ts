@@ -100,3 +100,28 @@ test("exemplo do grupo condensador: todos os tubos e cabos dobráveis, listas co
   assert.ok(bom.some((r) => r.discipline === "electrical"));
   assert.equal(cableRows(asm, get).length, 4);
 });
+
+test("STEP com vários sólidos separa-se em peças (os pequenos ficam juntos)", async () => {
+  const { splitStep } = await import("../src/kernel/build.ts");
+  const parts = [R.makeBox([0, 0, 0], [500, 300, 200]), R.makeBox([600, 0, 0], [700, 100, 100]), R.makeCylinder(5, 20, [0, 0, 300]), R.makeCylinder(4, 20, [50, 0, 300])];
+  const step = await (R.makeCompound(parts as any) as any).blobSTEP().text();
+  const out = await splitStep(step, 2);
+  assert.equal(out.length, 3);
+  assert.equal(out[0].count, 1);
+  assert.equal(out[2].count, 2);
+  assert.ok(Math.abs(out[0].bbox[1][0] - 500) < 1e-3, "o maior primeiro, em coordenadas originais");
+  const again = await R.importSTEP(new Blob([out[1].step]));
+  assert.ok(Math.abs(again.boundingBox.bounds[0][0] - 600) < 1e-3);
+});
+
+test("lista de peças colada: código e descrição por linha, ou colunas do Excel", async () => {
+  const { parseSpares, SPARES_CONDENSING_UNIT } = await import("../src/piping/spares.ts");
+  const { libDef } = await import("../src/library/catalog.ts");
+  const r = parseSpares("118U3481\tHélice do ventilador\t2\n118U3823 — Motor do ventilador 68 W\n\n084N0003 Sonda AKS 11");
+  assert.deepEqual(r, [
+    { code: "118U3481", name: "Hélice do ventilador", qty: 2 },
+    { code: "118U3823", name: "Motor do ventilador 68 W", qty: 1 },
+    { code: "084N0003", name: "Sonda AKS 11", qty: 1 },
+  ]);
+  for (const t of SPARES_CONDENSING_UNIT) if (t.lib) assert.ok(libDef(t.lib), t.lib);
+});

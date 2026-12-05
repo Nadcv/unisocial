@@ -1,4 +1,4 @@
-import type { BuildReply, Interference, PlacedPart, Reply, Request, ViewReply, ViewRequest } from "./protocol.ts";
+import type { BuildReply, Interference, StepSolid, PlacedPart, Reply, Request, ViewReply, ViewRequest } from "./protocol.ts";
 import type { PartDoc } from "../core/types.ts";
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
@@ -54,6 +54,11 @@ export class Kernel {
 
   interference(items: (PlacedPart & { key: string })[], minVolume = 1): Promise<Interference[]> {
     return this.call({ type: "interference", items: items.map((i) => ({ ...i, part: stripForWorker(i.part) })), minVolume }) as Promise<Interference[]>;
+  }
+
+  /** Separa um STEP nos seus sólidos; os mais pequenos além de maxParts ficam juntos numa só peça. */
+  splitStep(data: string, maxParts = 60): Promise<StepSolid[]> {
+    return this.call({ type: "splitStep", data, maxParts }) as Promise<StepSolid[]>;
   }
 
   checkStep(data: string): Promise<number> {

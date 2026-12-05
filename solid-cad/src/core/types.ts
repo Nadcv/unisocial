@@ -345,6 +345,17 @@ export interface AssemblyDoc {
   components: Component[];
   mates: Mate[];
   tubes?: Tube[];
+  /** peças de substituição (códigos do fabricante) */
+  spares?: SparePart[];
+}
+
+/** Peça de substituição: código do fabricante, descrição, quantidade e componente 3D associado. */
+export interface SparePart {
+  id: string;
+  code: string;
+  name: string;
+  qty: number;
+  componentId?: string;
 }
 
 /** Extremidade de um tubo: ligação de um componente ou ponto livre. */
@@ -404,7 +415,7 @@ export interface DrawingView {
 /** Tabela na folha: tabela de dobragem ou lista de materiais de uma montagem. */
 export interface DrawingTable {
   id: string;
-  kind: "bend" | "bom" | "cables";
+  kind: "bend" | "bom" | "cables" | "spares";
   sourceId: string;
   x: number;
   y: number;

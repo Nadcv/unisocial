@@ -109,16 +109,43 @@ export async function modelsFromFile(name: string, buf: ArrayBuffer): Promise<Fo
   return [{ name, text }];
 }
 
-/** Descarrega um modelo de um endereço. Muitos sites não deixam (CORS): nesse caso, o utilizador descarrega e arrasta o ficheiro. */
+const NOT_FILE =
+  "O endereço abre uma página e não o ficheiro. Na página do fabricante use o botão de transferência do modelo CAD/3D (STEP), copie o endereço desse botão (botão direito → copiar endereço da ligação) e cole-o aqui — ou descarregue o ficheiro e arraste-o para esta janela.";
+
+const looksLikeHtml = (buf: ArrayBuffer) => /^\s*<(!doctype|html|head|body)/i.test(new TextDecoder().decode(buf.slice(0, 200)));
+
+/**
+ * Descarrega um modelo de um endereço: primeiro diretamente; se o site não deixar (CORS),
+ * através do servidor local do SolidCAD (/api/fetch-model). Aceita STEP, STP ou ZIP.
+ */
 export async function modelsFromUrl(url: string): Promise<FoundModel[]> {
-  let res: Response;
+  let u: URL;
   try {
-    res = await fetch(url, { mode: "cors" });
+    u = new URL(url.trim());
   } catch {
-    throw new Error("O site não permite descarregar diretamente a partir do navegador. Descarregue o ficheiro e arraste-o para esta janela.");
+    throw new Error("Endereço inválido.");
   }
-  if (!res.ok) throw new Error(`O site respondeu ${res.status}.`);
-  const buf = await res.arrayBuffer();
-  const name = decodeURIComponent(new URL(url).pathname.split("/").pop() || "modelo.step");
+  let buf: ArrayBuffer | null = null;
+  let name = decodeURIComponent(u.pathname.split("/").pop() || "modelo.step");
+  try {
+    const r = await fetch(u, { mode: "cors" });
+    if (r.ok) buf = await r.arrayBuffer();
+  } catch {
+    /* bloqueado pelo site (CORS): tentar pelo servidor */
+  }
+  if (!buf) {
+    let r: Response;
+    try {
+      r = await fetch(new URL(`api/fetch-model?url=${encodeURIComponent(u.href)}`, location.href));
+    } catch {
+      throw new Error("O site não permite descarregar diretamente a partir do navegador. Descarregue o ficheiro e arraste-o para esta janela.");
+    }
+    if (!r.headers.get("x-solidcad-proxy"))
+      throw new Error("O site não permite descarregar diretamente a partir do navegador e esta instalação não tem o serviço de transferência (use npm run dev / npm run preview). Descarregue o ficheiro e arraste-o para esta janela.");
+    if (!r.ok) throw new Error(await r.text());
+    name = decodeURIComponent(r.headers.get("x-file-name") || name);
+    buf = await r.arrayBuffer();
+  }
+  if (looksLikeHtml(buf)) throw new Error(NOT_FILE);
   return modelsFromFile(name, buf);
 }

@@ -434,6 +434,27 @@ const BUILDERS: Record<string, Builder> = {
     const W = n(p, "W");
     return [box([-W / 2, 0, 0], [W / 2, 85, 60]), box([-W / 2 + 3, 20, 60], [W / 2 - 3, 65, 80]), box([-W / 2 - 2, 35, -7.5], [W / 2 + 2, 50, 0])];
   },
+  pressure_transmitter: (_p, ports) => [
+    cyl(9, [0, -10, 0], [0, 12, 0]),
+    hexPrism(22, 0, 12),
+    cyl(12, [0, 12, 0], [0, 70, 0]),
+    cyl(10, [0, 70, 0], [0, 95, 0]),
+    box([-8, 80, -10], [8, 95, -6]),
+    ...stubs(ports),
+  ],
+  pressure_switch_cartridge: (_p, ports) => [cyl(8, [0, -8, 0], [0, 2, 0]), hexPrism(19, 2, 10), cyl(14, [0, 10, 0], [0, 50, 0]), cyl(5, [-5, 50, 0], [-5, 65, 0]), cyl(5, [5, 50, 0], [5, 65, 0]), ...stubs(ports)],
+  capacitor: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
+    if (p.shape === "cyl") {
+      const r = Math.min(W, D) / 2;
+      return [cyl(r, [0, 0, 0], [0, H, 0]), cyl(r * 0.5, [0, H, 0], [0, H + 6, 0]), cyl(1.5, [-r * 0.25, H + 6, 0], [-r * 0.25, H + 20, 0]), cyl(1.5, [r * 0.25, H + 6, 0], [r * 0.25, H + 20, 0]), cyl(4, [0, 0, 0], [0, -12, 0]), ...stubs(ports)];
+    }
+    const out: S[] = [box([-W / 2, 0, -D / 2], [W / 2, H, D / 2]), box([-W / 2 + 2, H, -D / 2 + 2], [W / 2 - 2, H + 2, D / 2 - 2])];
+    for (const x of [-W / 2 + 8, W / 2 - 8]) out.push(box([x - 3.2, H + 2, -0.4], [x + 3.2, H + 12, 0.4]));
+    out.push(cyl(4, [0, H / 2, -D / 2], [0, H / 2, -D / 2 - 12]));
+    out.push(...stubs(ports));
+    return out;
+  },
   thermal_relay: () => [box([-22.5, 0, 0], [22.5, 70, 60]), box([-19, 15, 60], [19, 55, 75]), cyl(8, [0, 35, 75], [0, 35, 80])],
   controller: (_p, ports) => [box([-38, -18, 0], [38, 18, 8]), box([-35.5, -14, -70], [35.5, 14, 0]), box([-30, -6, 8], [10, 10, 9]), ...stubs(ports)],
   junction_box: (p, ports) => {

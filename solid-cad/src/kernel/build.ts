@@ -410,3 +410,22 @@ export function edgeInfo(oc: any, e: R.Edge): EdgeInfo {
   }
   return info;
 }
+
+/** Separa um ficheiro STEP nos seus sólidos (os maiores primeiro); os que passam de maxParts ficam juntos numa peça. */
+export async function splitStep(data: string, maxParts: number): Promise<{ step: string; bbox: [Vec3, Vec3]; count: number }[]> {
+  const s = await R.importSTEP(new Blob([data]));
+  let solids: Shape3D[] = (s as unknown as { solids: Shape3D[] }).solids ?? [];
+  if (!solids.length) solids = [s as Shape3D];
+  const size = (x: Shape3D) => {
+    const [a, b] = x.boundingBox.bounds as [Vec3, Vec3];
+    return Math.max(b[0] - a[0], 1e-3) * Math.max(b[1] - a[1], 1e-3) * Math.max(b[2] - a[2], 1e-3);
+  };
+  const sorted = solids.map((x) => ({ x, v: size(x) })).sort((a, b) => b.v - a.v);
+  const keep = sorted.slice(0, Math.max(1, maxParts));
+  const rest = sorted.slice(keep.length);
+  const out: { step: string; bbox: [Vec3, Vec3]; count: number }[] = [];
+  const pack = async (shape: Shape3D, count: number) => out.push({ step: await shape.blobSTEP().text(), bbox: shape.boundingBox.bounds as [Vec3, Vec3], count });
+  for (const k of keep) await pack(k.x, 1);
+  if (rest.length) await pack(R.makeCompound(rest.map((r) => r.x)) as unknown as Shape3D, rest.length);
+  return out;
+}

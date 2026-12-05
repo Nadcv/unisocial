@@ -5,7 +5,7 @@
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
-import { buildPart, edgeInfo, faceGeom } from "./build.ts";
+import { buildPart, edgeInfo, faceGeom, splitStep } from "./build.ts";
 import { CAMERAS } from "./cameras.ts";
 import type { BuildReply, Envelope, MeshData, PlacedPart, Reply, ViewReply, ViewRequest } from "./protocol.ts";
 import type { PartDoc, Transform, Vec3 } from "../core/types.ts";
@@ -199,6 +199,8 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
       for (const x of shapes) x.s.delete();
       return { result: out };
     }
+    case "splitStep":
+      return { result: await splitStep(msg.data, msg.maxParts) };
     case "checkStep": {
       const s = await R.importSTEP(new Blob([msg.data]));
       const n = s.faces.length;

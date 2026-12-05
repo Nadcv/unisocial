@@ -14,7 +14,9 @@ import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, worldPort, 
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
-import { libFeatureOf } from "../library/parts.ts";
+import { getLang, libFeatureOf, libraryPart } from "../library/parts.ts";
+import { defaultParams, libDef } from "../library/catalog.ts";
+import { SPARES_CONDENSING_UNIT, parseSpares } from "../piping/spares.ts";
 
 const MATE_LABEL: Record<MateType, string> = {
   coincident: "Coincidente",
@@ -375,7 +377,7 @@ export class AssemblyMode implements Mode {
             b("move", "Mover componente", () => this.startMove("translate"), { disabled: !one, active: this.moving?.mode === "translate" }),
             b("rotate", "Rodar componente", () => this.startMove("rotate"), { disabled: !one, active: this.moving?.mode === "rotate" }),
           ],
-          [b("mass", "Lista de materiais", () => this.bom()), b("drawing", "Criar desenho", () => (this.ctx as any).drawingFor?.(this.asmId))],
+          [b("mass", "Lista de materiais", () => this.bom()), b("valve", "Peças de substituição", () => this.sparesDialog()), b("drawing", "Criar desenho", () => (this.ctx as any).drawingFor?.(this.asmId))],
         ],
       },
       {
@@ -781,6 +783,139 @@ export class AssemblyMode implements Mode {
     ]);
   }
 
+  // ------------------------------------------------------------ peças de substituição
+
+  private sparesDialog() {
+    const body = h("div", { class: "spares" });
+    const asmId = this.asmId;
+    const upd = (fn: (a: AssemblyDoc) => void) => {
+      this.ctx.store.update((p) => {
+        const a = p.docs.find((d) => d.id === asmId) as AssemblyDoc;
+        a.spares ??= [];
+        fn(a);
+      });
+      render();
+    };
+    const libFor = (code: string) => SPARES_CONDENSING_UNIT.find((t) => t.code === code);
+    const insertGeneric = (spareId: string) => {
+      const sp = (this.asm.spares ?? []).find((x) => x.id === spareId);
+      const t = sp && libFor(sp.code);
+      const def = t?.lib ? libDef(t.lib) : undefined;
+      if (!sp || !def) return toast("Não há componente genérico para esta peça: importe o STEP do fabricante (Biblioteca → A minha biblioteca).");
+      const params = { ...defaultParams(def), ...(t!.params ?? {}) };
+      if (def.params.some((k) => k.key === "code")) params.code = sp.code;
+      const part = libraryPart(def, params, getLang(), asmId);
+      part.name = `${sp.name} (${sp.code})`;
+      const comp: Component = { id: uid("c"), partId: part.id, name: `${part.name}<1>`, transform: { position: this.nextComponentPosition(), rotation: [0, 0, 0] }, fixed: false };
+      this.ctx.store.update((p) => {
+        p.docs.push(part);
+        const a = p.docs.find((d) => d.id === asmId) as AssemblyDoc;
+        a.components.push(comp);
+        const x = a.spares?.find((q) => q.id === spareId);
+        if (x) x.componentId = comp.id;
+      });
+      render();
+      this.sel = [comp.id];
+      this.renderLeft();
+    };
+    const render = () => {
+      body.innerHTML = "";
+      const spares = this.asm.spares ?? [];
+      const comps: [string, string][] = [["", "—"], ...this.asm.components.map((c) => [c.id, c.name] as [string, string])];
+      const table = h("table", { class: "datatable" });
+      table.append(h("tr", {}, ...["Código", "Descrição", "Qtd.", "Componente 3D", ""].map((t) => h("th", {}, t))));
+      for (const sp of spares) {
+        const inp = (val: string, key: "code" | "name", w: string) =>
+          h("input", {
+            type: "text",
+            value: val,
+            style: `width:${w}`,
+            onchange: (e: Event) => upd((a) => (a.spares!.find((q) => q.id === sp.id)![key] = (e.target as HTMLInputElement).value.trim())),
+            onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+          });
+        const qty = h("input", {
+          type: "number",
+          value: String(sp.qty),
+          min: 0,
+          step: 1,
+          style: "width:56px",
+          onchange: (e: Event) => upd((a) => (a.spares!.find((q) => q.id === sp.id)!.qty = Math.max(0, Number((e.target as HTMLInputElement).value) || 0))),
+          onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+        });
+        const sel = h(
+          "select",
+          { onchange: (e: Event) => upd((a) => (a.spares!.find((q) => q.id === sp.id)!.componentId = (e.target as HTMLSelectElement).value || undefined)), style: "max-width:220px" },
+          comps.map(([v, l]) => h("option", { value: v, selected: (sp.componentId ?? "") === v }, l)),
+        );
+        const hasGeneric = !!libFor(sp.code)?.lib;
+        table.append(
+          h(
+            "tr",
+            {},
+            h("td", {}, inp(sp.code, "code", "100px")),
+            h("td", {}, inp(sp.name, "name", "340px")),
+            h("td", {}, qty),
+            h("td", {}, sel),
+            h(
+              "td",
+              { style: "white-space:nowrap" },
+              h("button", { class: "btn mini", title: "Mostrar no modelo", disabled: !sp.componentId, onclick: () => sp.componentId && this.setSel([sp.componentId]) }, icon("eye", 14)),
+              h("button", { class: "btn mini", title: "Procurar este código na internet (modelo 3D STEP)", onclick: () => openLibrary({ kernel: this.ctx.kernel, assemblyId: asmId, tab: "web", query: sp.code, onInsert: () => {} }) }, icon("globe", 14)),
+              h("button", { class: "btn mini", title: hasGeneric ? "Inserir componente genérico da biblioteca" : "Sem componente genérico — importe o STEP", disabled: !hasGeneric || !!sp.componentId, onclick: () => insertGeneric(sp.id) }, icon("component", 14)),
+              h("button", { class: "btn mini", title: "Eliminar linha", onclick: () => upd((a) => (a.spares = a.spares!.filter((q) => q.id !== sp.id))) }, icon("trash", 14)),
+            ),
+          ),
+        );
+      }
+      if (!spares.length) body.append(msg("info", "Ainda não há peças. Acrescente linhas, cole uma lista (código e descrição por linha) ou carregue a lista do grupo condensador carroçado."));
+      body.append(h("div", { class: "wide-table" }, table));
+      body.append(
+        h(
+          "div",
+          { class: "btnrow", style: "margin-top:8px" },
+          h("button", { class: "btn", onclick: () => upd((a) => a.spares!.push({ id: uid("sp"), code: "", name: "", qty: 1 })) }, "+ Linha"),
+          h(
+            "button",
+            {
+              class: "btn",
+              onclick: () => {
+                const ta = h("textarea", { rows: 10, style: "width:520px;font-family:monospace", placeholder: "118U3481\tHélice do ventilador\n118U3823 — Motor do ventilador 68 W", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLTextAreaElement;
+                modal("Colar lista de peças", h("div", {}, h("p", { class: "muted", style: "margin-top:0" }, "Uma peça por linha: código e descrição (separados por espaço, tabulação, ; ou —). Pode colar diretamente do Excel (código, descrição, quantidade)."), ta), [
+                  { label: "Cancelar" },
+                  { label: "Acrescentar", primary: true, action: () => upd((a) => a.spares!.push(...parseSpares(ta.value).map((x) => ({ id: uid("sp"), ...x })))) },
+                ]);
+              },
+            },
+            "Colar lista…",
+          ),
+          h(
+            "button",
+            {
+              class: "btn",
+              title: "As peças das imagens da loja do fabricante (hélice, grelha, motor, pressostatos, transmissores, sondas, condensadores elétricos, válvula, visor…)",
+              onclick: () =>
+                upd((a) => {
+                  const have = new Set(a.spares!.map((x) => x.code));
+                  for (const t of SPARES_CONDENSING_UNIT) if (!have.has(t.code)) a.spares!.push({ id: uid("sp"), code: t.code, name: t.name, qty: 1 });
+                }),
+            },
+            "Carregar lista do grupo carroçado",
+          ),
+          h(
+            "button",
+            {
+              class: "btn",
+              onclick: () => download(`${this.asm.name} - peças de substituição.csv`, "\ufeff" + csv([["Código", "Descrição", "Qtd.", "Componente"], ...(this.asm.spares ?? []).map((x) => [x.code, x.name, x.qty, this.asm.components.find((c) => c.id === x.componentId)?.name ?? ""])]), "text/csv"),
+            },
+            "Exportar CSV",
+          ),
+        ),
+      );
+    };
+    render();
+    modal(`Peças de substituição — ${this.asm.name}`, body, [{ label: "Fechar", primary: true }]);
+  }
+
   private cableList() {
     const rows = cableRows(this.asm, (id) => this.ctx.store.doc(id));
     if (!rows.length) return toast("Ainda não há cabos. Use Tubagem e cabos → Cabo elétrico e clique nas ligações elétricas (amarelas).");
@@ -886,6 +1021,18 @@ export class AssemblyMode implements Mode {
         this.sel = [comp.id];
         this.renderLeft();
         toast(`${part.name} inserido. Use Mover/Rodar ou relações para o posicionar.`, "ok");
+      },
+      onInsertMany: (parts, name) => {
+        const position = this.asm.components.length ? this.nextComponentPosition() : ([0, 0, 0] as Vec3);
+        const first = this.asm.components.length === 0;
+        const comps: Component[] = parts.map((part, i) => ({ id: uid("c"), partId: part.id, name: `${part.name}<1>`, transform: { position: [...position] as Vec3, rotation: [0, 0, 0] }, fixed: first && i === 0 }));
+        this.ctx.store.update((pr) => {
+          pr.docs.push(...parts);
+          (pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc).components.push(...comps);
+        });
+        this.sel = comps.map((c) => c.id);
+        this.renderLeft();
+        toast(`${name}: ${parts.length} componentes inseridos.`, "ok");
       },
     });
   }
