@@ -10,7 +10,7 @@ import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
 import { mateError, solveMates } from "./mates.ts";
 import { CABLE_SIZES, TUBE_LINES, TUBE_SIZES, cableSize, sizeForOd, tubeSize } from "../piping/catalog.ts";
-import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, worldPort, type Box } from "../piping/route.ts";
+import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransform, worldPort, type Box } from "../piping/route.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
@@ -63,6 +63,8 @@ export class AssemblyMode implements Mode {
   private shownKeys = new Map<string, string>(); // compId -> chave da malha mostrada
   private tubePM: TubePM | null = null;
   private showPorts = false;
+  /** Encaixar ligações: null = desligado; {} = à espera da 1.ª ligação; {cid,pid} = à espera do destino */
+  private snap: { cid?: string; pid?: string } | null = null;
   private ptProxy = new THREE.Object3D();
   private draftTimer = 0;
 
@@ -250,6 +252,7 @@ export class AssemblyMode implements Mode {
   private click(x: number, y: number, additive: boolean) {
     const vp = this.ctx.vp;
     if (this.tubePM) return this.tubeClick(x, y);
+    if (this.snap) return this.snapClick(x, y);
     if (this.showPorts && !this.pm) {
       const pk = pickPort(vp, x, y);
       if (pk) {
@@ -339,6 +342,10 @@ export class AssemblyMode implements Mode {
       }
       return false;
     }
+    if (e.key === "Escape" && this.snap) {
+      this.toggleSnap(false);
+      return true;
+    }
     if (e.key === "Escape") {
       if (this.pm) this.pm = null;
       this.stopMove();
@@ -388,6 +395,13 @@ export class AssemblyMode implements Mode {
           [
             b("autoRoute", "Traçado automático", () => this.autoRouteSelected(), { title: "Refaz o percurso ortogonal dos tubos/cabos selecionados (ou de todos)" }),
             b("port", "Mostrar ligações", () => ((this.showPorts = !this.showPorts), this.updateMarkers(), this.ctx.refreshRibbon()), { active: this.showPorts || !!this.tubePM }),
+          ],
+          [
+            b("mate", "Encaixar ligações", () => this.toggleSnap(!this.snap), {
+              active: !!this.snap,
+              title: "Montar com acessórios: clique na ligação da peça a mover (curva, tê, redução, tubo reto) e depois na ligação onde a encaixar",
+            }),
+            b("library", "Tubo reto", () => this.insertStraightPipe(), { title: "Inserir um troço reto de tubo de cobre (medida e comprimento)" }),
           ],
           [b("bendTable", "Tabela de dobragem", () => this.bendTables(selTube && !isCable(selTube) ? [selTube] : undefined)), b("mass", "Lista de cabos", () => this.cableList())],
           [b("interference", "Verificar interferências", () => this.interference())],
@@ -1072,9 +1086,96 @@ export class AssemblyMode implements Mode {
 
   // ------------------------------------------------------------ ligações (marcadores)
 
+  // ------------------------------------------------------------ encaixar ligações (acessórios)
+
+  private toggleSnap(on: boolean) {
+    if (on && this.tubePM) this.cancelTube();
+    this.snap = on ? {} : null;
+    this.stopMove();
+    this.updateMarkers();
+    this.ctx.refreshRibbon();
+    this.ctx.hint(on ? "Encaixar: clique na ligação da peça a mover (curva, tê, redução, tubo reto…). Esc termina." : "");
+  }
+
+  private snapClick(x: number, y: number) {
+    const snap = this.snap!;
+    const pk = pickPort(this.ctx.vp, x, y);
+    if (!pk) return toast("Clique numa ligação (círculo verde).");
+    const [cid, pid] = pk.key.split("/");
+    if (!snap.cid) {
+      const c = this.asm.components.find((k) => k.id === cid);
+      if (c?.fixed) return toast(`${c.name} está fixo: escolha primeiro a ligação da peça que se vai mover.`, "error");
+      this.snap = { cid, pid };
+      this.updateMarkers();
+      this.ctx.hint("Agora clique na ligação onde a encaixar. Esc cancela.");
+      return;
+    }
+    if (cid === snap.cid) {
+      this.snap = { cid, pid };
+      this.updateMarkers();
+      return;
+    }
+    const get = (id: string) => this.ctx.store.doc<PartDoc>(id);
+    const target = worldPort(this.asm, get, cid, pid);
+    const c = this.asm.components.find((k) => k.id === snap.cid);
+    const port = c && portsOfPart(get(c.partId)).find((q) => q.id === snap.pid);
+    if (!target || !c || !port) return this.toggleSnap(true);
+    const tPort = portsOfPart(get(this.asm.components.find((k) => k.id === cid)?.partId ?? "")).find((q) => q.id === pid);
+    if (tPort && port.kind !== tPort.kind) return toast("Não se liga um tubo a uma ligação elétrica.", "error");
+    if (tPort && Math.abs(tPort.od - port.od) > 0.5) toast(`Atenção: medidas diferentes (Ø${fmt(port.od, 2)} e Ø${fmt(tPort.od, 2)}); use uma redução.`);
+    const t = snapTransform(c.transform, port, target);
+    this.update((d) => {
+      const k = d.components.find((q) => q.id === c.id);
+      if (k) k.transform = t;
+    });
+    this.snap = {};
+    this.setSel([c.id]);
+    this.updateMarkers();
+    this.ctx.hint("Encaixado. Para rodar à volta do tubo use Rodar componente. Clique noutra ligação para continuar, Esc termina.");
+  }
+
+  private insertStraightPipe() {
+    const def = libDef("pipe_straight");
+    if (!def) return;
+    const last = this.lastPipe ?? { size: '5/8"', L: 100 };
+    const v = { ...last };
+    const body = h(
+      "div",
+      {},
+      selectField("Medida", v.size, TUBE_SIZES.map((t) => [t.key, t.label] as [string, string]), (x) => (v.size = x)),
+      numField("Comprimento", v.L, (x) => (v.L = x), { unit: "mm", min: 5, step: 10 }),
+      h("p", { class: "hint" }, "Depois clique na ligação onde encaixar a ponta A (curva, tê, redução, componente…)."),
+    );
+    modal("Tubo reto de cobre", body, [
+      { label: "Cancelar" },
+      {
+        label: "Inserir e encaixar",
+        primary: true,
+        action: () => {
+          if (!(v.L >= 5)) return (toast("Comprimento inválido.", "error"), false);
+          this.lastPipe = { ...v };
+          const asmId = this.asmId;
+          const part = libraryPart(def, { ...defaultParams(def), size: v.size, L: v.L }, getLang(), asmId);
+          part.name = `Tubo ${v.size} × ${fmt(v.L, 1)} mm`;
+          const comp: Component = { id: uid("c"), partId: part.id, name: `${part.name}<1>`, transform: { position: this.nextComponentPosition(), rotation: [0, 0, 0] }, fixed: false };
+          this.ctx.store.update((p) => {
+            p.docs.push(part);
+            (p.docs.find((d) => d.id === asmId) as AssemblyDoc).components.push(comp);
+          });
+          this.toggleSnap(true);
+          this.snap = { cid: comp.id, pid: "a" };
+          this.setSel([comp.id]);
+          this.updateMarkers();
+          this.ctx.hint("Tubo inserido. Clique na ligação onde encaixar a ponta A (ou na ponta B do tubo para encaixar por esse lado). Esc termina.");
+        },
+      },
+    ]);
+  }
+  private lastPipe: { size: string; L: number } | null = null;
+
   private updateMarkers() {
     const vp = this.ctx.vp;
-    if (!this.showPorts && !this.tubePM) {
+    if (!this.showPorts && !this.tubePM && !this.snap) {
       clearPortMarkers(vp);
       setRouteOverlay(vp, [], []);
       return;
@@ -1093,11 +1194,11 @@ export class AssemblyMode implements Mode {
         const wp = worldPort(asm, get, c.id, p.id);
         if (!wp) continue;
         const key = `${c.id}/${p.id}`;
-        const isEnd = this.tubePM && [this.tubePM.draft.start, this.tubePM.draft.end].some((e) => e.componentId === c.id && e.portId === p.id);
+        const isEnd = (this.snap?.cid === c.id && this.snap.pid === p.id) || this.tubePM && [this.tubePM.draft.start, this.tubePM.draft.end].some((e) => e.componentId === c.id && e.portId === p.id);
         markers.push({ key, pos: wp.pos, dir: wp.dir, od: p.od, color: isEnd ? "#ff8a00" : used.has(key) ? "#8a949e" : elec ? "#f2b705" : "#2fbf71", label: `${p.name}${elec ? "" : " Ø" + fmt(p.od, 2)}` });
       }
     }
-    setPortMarkers(vp, markers, !!this.tubePM || this.showPorts);
+    setPortMarkers(vp, markers, !!this.tubePM || this.showPorts || !!this.snap);
     this.updateOverlay();
   }
 

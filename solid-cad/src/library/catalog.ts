@@ -431,6 +431,25 @@ export const LIBRARY: LibDef[] = [
     mass: () => 0.08,
   },
   {
+    id: "pipe_straight",
+    cat: "fittings",
+    name: t3("Tubo reto de cobre", "Straight copper pipe", "Tubo recto de cobre"),
+    desc: t3("Troço reto de tubo de cobre com o comprimento que quiser, para montar com curvas, tês e reduções (Encaixar ligações).", "Straight copper pipe of any length, to assemble with elbows, tees and reducers (Snap connections).", "Tramo recto de tubo de cobre de cualquier longitud, para montar con codos, tes y reducciones."),
+    keywords: "tubo reto curto troço cobre pipe straight short copper tubo recto tramo",
+    web: t3("tubo cobre refrigeração", "copper pipe refrigeration", "tubo cobre refrigeración"),
+    params: [P.size("size", L.size, '5/8"'), P.num("L", L.Len, 100, "mm", 5, 6000, 10)],
+    ports: (p) => {
+      const Lx = Math.max(5, Number(p.L) || 100);
+      return [port("a", "Ponta A", [0, 0, 0], [-1, 0, 0], p.size, 0), port("b", "Ponta B", [Lx, 0, 0], [1, 0, 0], p.size, 0)];
+    },
+    color: "#c27a3e",
+    mass: (p) => {
+      const s = tubeSize(String(p.size));
+      const o = s?.od ?? od(String(p.size)), w = s?.wall ?? 1;
+      return (Math.PI * (o * o - (o - 2 * w) ** 2) / 4) * (Number(p.L) || 100) * 8.94e-6;
+    },
+  },
+  {
     id: "elbow90",
     cat: "fittings",
     name: t3("Curva 90°", "90° elbow", "Codo 90°"),

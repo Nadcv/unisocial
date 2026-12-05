@@ -7,6 +7,7 @@ import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
 import { libDef, od, type LibPort, type Params } from "../library/catalog.ts";
+import { tubeSize } from "../piping/catalog.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
 
 type S = R.Shape3D;
@@ -329,6 +330,11 @@ const BUILDERS: Record<string, Builder> = {
     return [revolveX([[-half, 0], [-half, o / 2 + 5], [-half * 0.4, o * 0.8 + 6], [half * 0.4, o * 0.8 + 6], [half, o / 2 + 5], [half, 0]]), ...stubs(ports)];
   },
   pressure_switch: (_p, ports) => [box([-30, 0, -25], [30, 95, 25]), cyl(10, [0, 95, 0], [0, 108, 0]), box([-12, 30, 25], [12, 60, 32]), ...stubs(ports)],
+  pipe_straight: (p, ports) => {
+    const o = od(p.size as string), s = tubeSize(String(p.size)), w = s?.wall ?? Math.max(0.6, o * 0.06);
+    const [a, b] = ports.map((q) => q.pos);
+    return [cyl(o / 2, a, b).cut(cyl(o / 2 - w, sub(a, [1, 0, 0]), add(b, [1, 0, 0]))) as S];
+  },
   elbow90: (p, ports) => {
     const o = od(p.size as string);
     const a = ports[0].pos, b = ports[1].pos;

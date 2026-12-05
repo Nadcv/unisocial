@@ -125,3 +125,27 @@ test("lista de peças colada: código e descrição por linha, ou colunas do Exc
   ]);
   for (const t of SPARES_CONDENSING_UNIT) if (t.lib) assert.ok(libDef(t.lib), t.lib);
 });
+
+test("encaixar ligações: a curva fica na ponta do tubo, virada para ele", async () => {
+  const { snapTransform, worldPort } = await import("../src/piping/route.ts");
+  const { libDef, defaultParams } = await import("../src/library/catalog.ts");
+  const { libraryPart } = await import("../src/library/parts.ts");
+  const pipe = libraryPart(libDef("pipe_straight")!, { ...defaultParams(libDef("pipe_straight")!), size: '5/8"', L: 200 }, "pt");
+  const elbow = libraryPart(libDef("elbow90")!, defaultParams(libDef("elbow90")!), "pt");
+  const asm: any = {
+    id: "a", kind: "assembly", name: "A", mates: [],
+    components: [
+      { id: "p", partId: pipe.id, name: "p", transform: { position: [10, 20, 30], rotation: [0, 0, 90] }, fixed: true },
+      { id: "e", partId: elbow.id, name: "e", transform: { position: [500, 0, 0], rotation: [30, 10, 0] } },
+    ],
+  };
+  const get = (id: string) => [pipe, elbow].find((p) => p.id === id);
+  const target = worldPort(asm, get, "p", "b")!;
+  assert.deepEqual(target.pos.map((v: number) => Math.round(v)), [10, 220, 30]); // tubo rodado 90° em Z: ponta B em +Y
+  asm.components[1].transform = snapTransform(asm.components[1].transform, elbow.ports!.find((q) => q.id === "a")!, target);
+  const got = worldPort(asm, get, "e", "a")!;
+  for (let i = 0; i < 3; i++) {
+    assert.ok(Math.abs(got.pos[i] - target.pos[i]) < 0.01, "mesma posição");
+    assert.ok(Math.abs(got.dir[i] + target.dir[i]) < 1e-3, "direções opostas");
+  }
+});

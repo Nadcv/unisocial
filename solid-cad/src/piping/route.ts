@@ -2,8 +2,8 @@
 // dobragem (comprimento / ângulo / rotação, como nas curvadoras) e traçado automático.
 // Puro (sem three.js nem OpenCascade): usado pela interface, pelo kernel e pelos testes.
 
-import type { AssemblyDoc, PartDoc, Port, Tube, TubeEnd, Vec3 } from "../core/types.ts";
-import { add, cross, dist, dot, eulerToMat, matMulVec, norm, scale, sub } from "../core/math.ts";
+import type { AssemblyDoc, PartDoc, Port, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
+import { add, cross, dist, dot, eulerToMat, matMul, matMulVec, matToEuler, norm, rotationBetween, scale, sub } from "../core/math.ts";
 
 export type PathSeg =
   | { kind: "line"; a: Vec3; b: Vec3; length: number }
@@ -298,3 +298,14 @@ export const tubeMass = (od: number, wall: number, lengthMm: number, density = 8
   return (area * lengthMm * density) / 1e6;
 };
 
+
+/** Encaixar: nova posição de um componente para que a sua ligação `port` (local) fique em cima da ligação
+ *  `target` (mundo), virada para ela (direções opostas). Roda o mínimo necessário. */
+export function snapTransform(t: Transform, port: Pick<Port, "pos" | "dir">, target: Pick<WorldPort, "pos" | "dir">): Transform {
+  const R0 = eulerToMat(t.rotation);
+  const d0 = norm(matMulVec(R0, port.dir));
+  const R1 = matMul(rotationBetween(d0, scale(norm(target.dir), -1)), R0);
+  const p = sub(target.pos, matMulVec(R1, port.pos));
+  const r = (v: number, k = 1e4) => Math.round(v * k) / k;
+  return { position: p.map((v) => r(v)) as Vec3, rotation: matToEuler(R1).map((v) => r(v)) as Vec3 };
+}
