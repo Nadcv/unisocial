@@ -6,8 +6,9 @@ import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
 import { buildPart, edgeInfo, faceGeom } from "./build.ts";
+import { CAMERAS } from "./cameras.ts";
 import type { BuildReply, Envelope, MeshData, PlacedPart, Reply, ViewReply, ViewRequest } from "./protocol.ts";
-import type { PartDoc, Transform, Vec3, ViewDir } from "../core/types.ts";
+import type { PartDoc, Transform, Vec3 } from "../core/types.ts";
 
 let oc: any = null;
 let ready: Promise<void> | null = null;
@@ -115,15 +116,6 @@ async function compoundOf(items: PlacedPart[]): Promise<R.AnyShape | null> {
   return shapes.length === 1 ? shapes[0] : R.makeCompound(shapes);
 }
 
-const CAMERAS: Record<ViewDir, { dir: Vec3; x: Vec3 }> = {
-  front: { dir: [0, 0, -1], x: [1, 0, 0] },
-  back: { dir: [0, 0, 1], x: [-1, 0, 0] },
-  top: { dir: [0, -1, 0], x: [1, 0, 0] },
-  bottom: { dir: [0, 1, 0], x: [1, 0, 0] },
-  right: { dir: [-1, 0, 0], x: [0, 0, -1] },
-  left: { dir: [1, 0, 0], x: [0, 0, 1] },
-  iso: { dir: [-1, -1, -1], x: [1, 0, -1] },
-};
 
 function project(shape: R.AnyShape, v: ViewRequest): ViewReply {
   const cam = CAMERAS[v.dir];
@@ -181,6 +173,31 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
       const shape = await compoundOf(msg.items);
       if (!shape) return { result: msg.views.map(() => ({ visible: [], hidden: [], bounds: null })) };
       return { result: msg.views.map((v) => project(shape, v)) };
+    }
+    case "interference": {
+      const shapes: { key: string; s: R.Shape3D; bb: [Vec3, Vec3] }[] = [];
+      for (const it of msg.items) {
+        const { shape } = await getPart(it.part);
+        if (!shape) continue;
+        const s = placed(shape, it.transform);
+        shapes.push({ key: it.key, s, bb: s.boundingBox.bounds as [Vec3, Vec3] });
+      }
+      const out: { a: string; b: string; volume: number }[] = [];
+      const overlap = (a: [Vec3, Vec3], b: [Vec3, Vec3]) => [0, 1, 2].every((k) => a[0][k] < b[1][k] && b[0][k] < a[1][k]);
+      for (let i = 0; i < shapes.length; i++)
+        for (let j = i + 1; j < shapes.length; j++) {
+          if (!overlap(shapes[i].bb, shapes[j].bb)) continue;
+          try {
+            const common = shapes[i].s.clone().intersect(shapes[j].s.clone());
+            const v = R.measureShapeVolumeProperties(common).volume;
+            common.delete();
+            if (v > msg.minVolume) out.push({ a: shapes[i].key, b: shapes[j].key, volume: v });
+          } catch {
+            /* geometria que o kernel não consegue intersetar: ignorar */
+          }
+        }
+      for (const x of shapes) x.s.delete();
+      return { result: out };
     }
     case "checkStep": {
       const s = await R.importSTEP(new Blob([msg.data]));

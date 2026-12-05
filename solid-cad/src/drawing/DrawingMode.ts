@@ -1,6 +1,8 @@
 // Modo Desenho: folha com vistas projetadas (linhas visíveis/ocultas), cotas e legenda.
 
-import type { AssemblyDoc, DrawingDim, DrawingDoc, DrawingView, PartDoc, SheetSize, Vec2, ViewDir } from "../core/types.ts";
+import type { AssemblyDoc, DrawingDim, DrawingDoc, DrawingTable, PartDoc, DrawingView, SheetSize, Vec2, ViewDir } from "../core/types.ts";
+import { projectPoint } from "../kernel/cameras.ts";
+import { DISCIPLINE_LABEL, bomRows, cableRows, isCable, placedItems, tubeInfo } from "../piping/assemblyItems.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import type { PlacedPart, ViewReply } from "../kernel/protocol.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
@@ -110,17 +112,13 @@ export class DrawingMode implements Mode {
     const src = this.ctx.store.doc(sourceId);
     if (!src) return null;
     if (src.kind === "part") return [{ part: src }];
-    if (src.kind === "assembly")
-      return (src as AssemblyDoc).components
-        .filter((c) => !c.hidden)
-        .map((c) => ({ part: this.ctx.store.doc<PartDoc>(c.partId)!, transform: c.transform }))
-        .filter((i) => i.part);
+    if (src.kind === "assembly") return placedItems(src as AssemblyDoc, (id) => this.ctx.store.doc(id)).map(({ part, transform }) => ({ part, transform }));
     return null;
   }
 
   private viewGeo(v: DrawingView): ViewGeo {
     const items = this.sourceItems(v.sourceId);
-    const key = JSON.stringify([v.dir, v.showHidden, items?.map((i) => [i.part.features, i.part.rollback, i.transform])]);
+    const key = JSON.stringify([v.dir, v.showHidden, items?.map((i) => [i.part.id, i.part.features, i.part.rollback, i.transform])]);
     let g = this.geo.get(v.id);
     if (g && g.key === key) return g;
     g = { key, reply: g?.reply ?? null, vertices: g?.vertices ?? [] };
@@ -245,6 +243,8 @@ export class DrawingMode implements Mode {
     // marcas de centragem
     out.push(`<path d="M${W / 2} 0V10M${W / 2} ${H}v-10M0 ${H / 2}H10M${W} ${H / 2}h-10" stroke="#000" stroke-width="0.35"/>`);
     for (const v of d.views) out.push(this.viewSVG(v, interactive));
+    for (const v of d.views) if (v.tubeLabels) out.push(this.tubeLabelsSVG(v));
+    for (const t of d.tables ?? []) out.push(this.tableSVG(t, interactive));
     for (const dim of d.dims) out.push(this.dimSVG(dim, interactive));
     for (const n of d.notes) {
       const sel = interactive && this.sel === n.id;
@@ -324,6 +324,118 @@ export class DrawingMode implements Mode {
     const label = `${v.label ?? DIR_LABEL[v.dir]}${v.dir === "iso" ? "" : ""}  (${scaleLabel(v.scale)})`;
     out.push(`<text x="${v.x}" y="${box.y + box.h + 4}" font-size="2.8" font-family="Arial, sans-serif" text-anchor="middle" fill="#333" style="pointer-events:none">${esc(label)}</text>`);
     return out.join("");
+  }
+
+  // ------------------------------------------------------------ tubagem: etiquetas e tabelas
+
+  private asm(id: string): AssemblyDoc | null {
+    const a = this.ctx.store.doc(id);
+    return a?.kind === "assembly" ? (a as AssemblyDoc) : null;
+  }
+
+  /** Numeração T1/C1 dos tubos e cabos, a meio do troço reto mais comprido. */
+  private tubeLabelsSVG(v: DrawingView): string {
+    const asm = this.asm(v.sourceId);
+    if (!asm || !this.viewTransform(v)) return "";
+    const out: string[] = [];
+    let np = 0, nc = 0;
+    for (const t of asm.tubes ?? []) {
+      const cab = isCable(t);
+      const label = cab ? `C${++nc}` : `T${++np}`;
+      if (t.hidden) continue;
+      const info = tubeInfo(asm, (id) => this.ctx.store.doc(id), t);
+      const path = info.path;
+      if (!path || path.length < 2) continue;
+      let best = 0, bl = -1;
+      for (let i = 0; i + 1 < path.length; i++) {
+        const a = projectPoint(v.dir, path[i]), b = projectPoint(v.dir, path[i + 1]);
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l > bl) (bl = l), (best = i);
+      }
+      const a = projectPoint(v.dir, path[best]), b = projectPoint(v.dir, path[best + 1]);
+      const m = this.toSheet(v, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      const q: Vec2 = [m[0] + 5, m[1] - 5];
+      const w = label.length * 1.9 + 2.4;
+      const col = cab ? "#a07800" : "#a0522d";
+      out.push(
+        `<g style="pointer-events:none" font-family="Arial, sans-serif"><path d="M${m[0]} ${m[1]}L${q[0]} ${q[1]}" stroke="${col}" stroke-width="0.25"/><circle cx="${m[0]}" cy="${m[1]}" r="0.5" fill="${col}"/>` +
+          `<rect x="${q[0]}" y="${q[1] - 2.2}" width="${w}" height="4" rx="${cab ? 0 : 2}" fill="#fff" stroke="${col}" stroke-width="0.3"/>` +
+          `<text x="${q[0] + w / 2}" y="${q[1] + 0.9}" font-size="2.6" text-anchor="middle" fill="${col}">${label}</text></g>`,
+      );
+    }
+    return out.join("");
+  }
+
+  private tableData(t: DrawingTable): { title: string; head: string[]; widths: number[]; rows: string[][] } | null {
+    const asm = this.asm(t.sourceId);
+    if (!asm) return null;
+    const get = (id: string) => this.ctx.store.doc(id);
+    const n1 = (x: number) => fmt(Math.round(x * 10) / 10);
+    if (t.kind === "bend") {
+      const rows: string[][] = [];
+      let np = 0;
+      for (const tb of asm.tubes ?? []) {
+        if (isCable(tb)) continue;
+        np++;
+        const g = tubeInfo(asm, get, tb).geom;
+        if (!g) continue;
+        g.bends.forEach((b, i) => rows.push([i ? "" : `T${np}`, i ? "" : tb.size, String(b.n), n1(b.straight), n1(b.angle) + "°", n1(b.rotation) + "°", n1(b.radius), i ? "" : n1(g.length)]));
+        if (!g.bends.length) rows.push([`T${np}`, tb.size, "—", n1(g.lastStraight), "", "", "", n1(g.length)]);
+        else rows.push(["", "", "fim", n1(g.lastStraight), "", "", "", ""]);
+      }
+      return { title: `TABELA DE DOBRAGEM — ${asm.name}`, head: ["Tubo", "Medida", "Dobra", "Reta (mm)", "Ângulo", "Rotação", "Raio", "Compr. (mm)"], widths: [11, 15, 11, 16, 13, 14, 11, 17], rows };
+    }
+    if (t.kind === "bom") {
+      const rows = bomRows(asm, get, () => undefined).map((r) => [String(r.n), r.name, DISCIPLINE_LABEL[r.discipline], fmt(r.qty), r.unit, r.massKg == null ? "" : n1(r.massKg)]);
+      return { title: `LISTA DE MATERIAIS — ${asm.name}`, head: ["N.º", "Designação", "Disciplina", "Qtd.", "Un.", "Massa (kg)"], widths: [9, 62, 26, 12, 16, 16], rows };
+    }
+    const rows = cableRows(asm, get).map((c) => [`C${c.n}`, c.type, c.from, c.to, fmt(c.lengthM)]);
+    return { title: `LISTA DE CABOS — ${asm.name}`, head: ["Cabo", "Tipo", "Origem", "Destino", "Compr. (m)"], widths: [10, 30, 45, 45, 16], rows };
+  }
+
+  private tableSVG(t: DrawingTable, interactive: boolean): string {
+    const data = this.tableData(t);
+    if (!data) return `<text x="${t.x}" y="${t.y}" font-size="3" fill="#c00">Montagem de origem em falta</text>`;
+    const rh = 4, fs = 2.4;
+    const W = data.widths.reduce((a, b) => a + b, 0);
+    const clip = (s: string, w: number) => (s.length * fs * 0.52 > w - 1.5 ? s.slice(0, Math.max(1, Math.floor((w - 1.5) / (fs * 0.52)) - 1)) + "…" : s);
+    const sel = interactive && this.sel === t.id;
+    const out: string[] = [`<g data-table="${t.id}" font-family="Arial, sans-serif" style="cursor:${interactive ? "move" : "default"}">`];
+    const rows = [data.head, ...data.rows];
+    const Ht = rh * (rows.length + 1);
+    out.push(`<rect x="${t.x}" y="${t.y}" width="${W}" height="${Ht}" fill="#fff" stroke="${sel ? "#1a73e8" : "#000"}" stroke-width="${sel ? 0.5 : 0.35}"/>`);
+    out.push(`<text x="${t.x + W / 2}" y="${t.y + rh - 1.1}" font-size="${fs + 0.3}" font-weight="bold" text-anchor="middle">${esc(data.title)}</text>`);
+    rows.forEach((r, i) => {
+      const y = t.y + rh * (i + 1);
+      out.push(`<path d="M${t.x} ${y}h${W}" stroke="#000" stroke-width="${i < 2 ? 0.3 : 0.12}"/>`);
+      let x = t.x;
+      r.forEach((c, j) => {
+        out.push(`<text x="${x + 0.8}" y="${y + rh - 1.1}" font-size="${fs}"${i === 0 ? ' font-weight="bold"' : ""}>${esc(clip(c, data.widths[j]))}</text>`);
+        x += data.widths[j];
+      });
+    });
+    let x = t.x;
+    for (const w of data.widths.slice(0, -1)) {
+      x += w;
+      out.push(`<path d="M${x} ${t.y + rh}V${t.y + Ht}" stroke="#000" stroke-width="0.12"/>`);
+    }
+    if (!data.rows.length) out.push(`<text x="${t.x + W / 2}" y="${t.y + Ht + 3}" font-size="2.4" text-anchor="middle" fill="#888">(sem dados)</text>`);
+    out.push(`</g>`);
+    return out.join("");
+  }
+
+  private addTable(kind: DrawingTable["kind"]) {
+    const asms = this.ctx.store.project.docs.filter((x) => x.kind === "assembly");
+    if (!asms.length) return toast("Não há montagens no projeto.");
+    const fromView = this.doc.views.map((v) => v.sourceId).find((id) => this.asm(id));
+    const sourceId = fromView ?? asms[0].id;
+    const [W, H] = SHEETS[this.doc.sheet];
+    const n = (this.doc.tables ?? []).length;
+    const tb: DrawingTable = { id: uid("tb"), kind, sourceId, x: 15 + n * 6, y: Math.min(H - 80, 20 + n * 6) };
+    void W;
+    this.update((d) => (d.tables ??= []).push(tb));
+    this.sel = tb.id;
+    this.renderLeft();
   }
 
   private dimGeom(dim: DrawingDim) {
@@ -508,7 +620,13 @@ export class DrawingMode implements Mode {
     const t = e.target as Element;
     const dimEl = t.closest("[data-dim]");
     const noteEl = t.closest("[data-note]");
-    if (dimEl) {
+    const tableEl = t.closest("[data-table]");
+    if (tableEl) {
+      const id = tableEl.getAttribute("data-table")!;
+      const tb = this.doc.tables!.find((x) => x.id === id)!;
+      this.sel = id;
+      this.drag = { kind: "note", id, start: p, orig: [tb.x, tb.y], moved: false };
+    } else if (dimEl) {
       const id = dimEl.getAttribute("data-dim")!;
       const dim = this.doc.dims.find((d) => d.id === id)!;
       this.sel = id;
@@ -578,7 +696,8 @@ export class DrawingMode implements Mode {
       }, true);
     } else if (d.kind === "note") {
       this.update((doc) => {
-        const n = doc.notes.find((x) => x.id === d.id)!;
+        const n = doc.notes.find((x) => x.id === d.id) ?? doc.tables?.find((x) => x.id === d.id);
+        if (!n) return;
         n.x = d.orig[0] + dx;
         n.y = d.orig[1] + dy;
       }, true);
@@ -607,6 +726,7 @@ export class DrawingMode implements Mode {
         d.views = d.views.filter((v) => !kill.has(v.id));
         d.dims = d.dims.filter((x) => x.id !== id && !kill.has(x.viewId));
         d.notes = d.notes.filter((n) => n.id !== id);
+        if (d.tables) d.tables = d.tables.filter((x) => x.id !== id);
       });
       this.sel = null;
       return true;
@@ -646,6 +766,7 @@ export class DrawingMode implements Mode {
         groups: [
           [b("views3", "3 vistas padrão", () => this.standardViews()), b("modelView", "Vista de modelo", () => this.modelViewDialog(), { active: this.tool === "place" })],
           [b("dimension", "Cota", () => this.setTool(this.tool === "dim" ? "select" : "dim"), { active: this.tool === "dim" }), b("dimension", "Cotas automáticas", () => this.autoDims()), b("note", "Nota", () => this.setTool("note"), { active: this.tool === "note" })],
+          [b("bendTable", "Tabela de dobragem", () => this.addTable("bend")), b("mass", "Lista de materiais", () => this.addTable("bom")), b("tube", "Lista de cabos", () => this.addTable("cables"))],
           [b("fit", "Ajustar folha", () => this.fitSheet())],
           [b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print())],
         ],
@@ -675,11 +796,22 @@ export class DrawingMode implements Mode {
             for (const c of x.views) if (c.parentId === vv.id) c.scale = vv.scale;
           })),
           checkField("Mostrar linhas ocultas", sel.showHidden, (v) => this.update((x) => (x.views.find((q) => q.id === sel.id)!.showHidden = v))),
+          ...(this.asm(sel.sourceId) ? [checkField("Numerar tubos e cabos (T1, C1…)", !!sel.tubeLabels, (v) => this.update((x) => (x.views.find((q) => q.id === sel.id)!.tubeLabels = v)))] : []),
           textField("Etiqueta", sel.label ?? "", (v) => this.update((x) => (x.views.find((q) => q.id === sel.id)!.label = v))),
           h("button", { class: "btn danger", onclick: () => this.onKey(new KeyboardEvent("keydown", { key: "Delete" })) }, "Eliminar vista"),
         ),
       );
     }
+    const selTable = d.tables?.find((t) => t.id === this.sel);
+    if (selTable)
+      body.append(
+        group(
+          "Tabela",
+          selectField("Tipo", selTable.kind, [["bend", "Tabela de dobragem"], ["bom", "Lista de materiais"], ["cables", "Lista de cabos"]] as [DrawingTable["kind"], string][], (v) => this.update((x) => (x.tables!.find((q) => q.id === selTable.id)!.kind = v))),
+          selectField("Montagem", selTable.sourceId, this.ctx.store.project.docs.filter((x) => x.kind === "assembly").map((x) => [x.id, x.name] as [string, string]), (v) => this.update((x) => (x.tables!.find((q) => q.id === selTable.id)!.sourceId = v))),
+          h("button", { class: "btn danger", onclick: () => this.onKey(new KeyboardEvent("keydown", { key: "Delete" })) }, "Eliminar tabela"),
+        ),
+      );
     const selNote = d.notes.find((n) => n.id === this.sel);
     if (selNote) {
       const ta = h("textarea", { rows: 4, style: "width:100%", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }, selNote.text) as HTMLTextAreaElement;
@@ -746,6 +878,11 @@ export class DrawingMode implements Mode {
               { id: uid("v"), sourceId: src, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
             );
             if (sd?.kind === "part") d.title.material = (sd as PartDoc).material.name;
+            if (sd?.kind === "assembly" && ((sd as AssemblyDoc).tubes ?? []).length)
+              for (const v of d.views) {
+                v.showHidden = false;
+                v.tubeLabels = v.dir === "front" || v.dir === "iso";
+              }
           });
         },
       },

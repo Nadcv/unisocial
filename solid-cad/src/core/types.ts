@@ -223,7 +223,27 @@ export interface ImportFeature extends FeatureBase {
   data: string;
 }
 
+/** Componente paramétrico da biblioteca (compressor, ventilador, válvula…). */
+export interface LibraryFeature extends FeatureBase {
+  type: "library";
+  lib: string;
+  params: Record<string, number | string>;
+}
+
+/** Tubo varrido ao longo de uma linha poligonal com curvas (gerado pela montagem). */
+export interface TubeFeature extends FeatureBase {
+  type: "tube";
+  /** polilinha do eixo, em coordenadas da montagem */
+  path: Vec3[];
+  od: number;
+  wall: number;
+  bendRadius: number;
+  insulation?: number;
+}
+
 export type Feature =
+  | LibraryFeature
+  | TubeFeature
   | SketchFeature
   | PlaneFeature
   | ExtrudeFeature
@@ -253,6 +273,23 @@ export interface PartDoc {
   /** índice da barra de retrocesso: operações com índice >= rollback ficam desligadas */
   rollback?: number;
   material: Material;
+  /** ligações (para tubos) definidas pelo utilizador, em coordenadas da peça */
+  ports?: Port[];
+  /** id da montagem dona: peças da biblioteca não aparecem como separadores */
+  embedded?: string;
+}
+
+/** Ligação de tubagem de um componente: ponto, direção de saída e diâmetro do tubo. */
+export interface Port {
+  id: string;
+  name: string;
+  pos: Vec3;
+  /** unitário, para fora do componente (sentido em que o tubo sai) */
+  dir: Vec3;
+  /** diâmetro exterior do tubo (ou do cabo) que liga aqui, mm */
+  od: number;
+  /** "pipe" = tubagem de cobre (por defeito), "elec" = entrada de cabo elétrico */
+  kind?: "pipe" | "elec";
 }
 
 // ---------------------------------------------------------------- Montagem
@@ -307,6 +344,40 @@ export interface AssemblyDoc {
   name: string;
   components: Component[];
   mates: Mate[];
+  tubes?: Tube[];
+}
+
+/** Extremidade de um tubo: ligação de um componente ou ponto livre. */
+export interface TubeEnd {
+  componentId?: string;
+  portId?: string;
+  point?: Vec3;
+}
+
+export interface Tube {
+  id: string;
+  name: string;
+  /** "pipe" = tubo de cobre (por defeito), "cable" = cabo elétrico */
+  kind?: "pipe" | "cable";
+  /** chave da medida no catálogo (ex.: '5/8"' ou "15x1") */
+  size: string;
+  od: number;
+  wall: number;
+  /** raio de dobra ao eixo do tubo, mm */
+  bendRadius: number;
+  /** reta mínima entre curvas (agarre da curvadora), mm */
+  minStraight: number;
+  start: TubeEnd;
+  end: TubeEnd;
+  /** pontos intermédios do eixo, em coordenadas da montagem */
+  points: Vec3[];
+  /** comprimento reto à saída de cada ligação, mm (0 = automático) */
+  lead?: number;
+  /** espessura do isolamento, mm (0 = sem isolamento) */
+  insulation?: number;
+  /** linha do circuito: descarga, líquido, aspiração… */
+  line?: string;
+  hidden?: boolean;
 }
 
 // ---------------------------------------------------------------- Desenho
@@ -326,6 +397,17 @@ export interface DrawingView {
   /** vista ligada a outra (alinhamento de projeção) */
   parentId?: string;
   label?: string;
+  /** numeração dos tubos (T1, T2…) em vistas de montagens */
+  tubeLabels?: boolean;
+}
+
+/** Tabela na folha: tabela de dobragem ou lista de materiais de uma montagem. */
+export interface DrawingTable {
+  id: string;
+  kind: "bend" | "bom" | "cables";
+  sourceId: string;
+  x: number;
+  y: number;
 }
 
 export interface DrawingDim {
@@ -357,6 +439,7 @@ export interface DrawingDoc {
   views: DrawingView[];
   dims: DrawingDim[];
   notes: DrawingNote[];
+  tables?: DrawingTable[];
   title: { author: string; company: string; material: string; drawingNo: string; date: string };
 }
 

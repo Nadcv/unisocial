@@ -1,0 +1,462 @@
+// Janela da Biblioteca: catálogo paramétrico, "A minha biblioteca" (modelos STEP/ZIP de
+// fabricantes ou de qualquer site) e pesquisa de modelos 3D na internet — em PT, EN e ES.
+
+import type { PartDoc } from "../core/types.ts";
+import { h, icon, pickFile, toast } from "../ui/dom.ts";
+import { fmt } from "../core/math.ts";
+import { TUBE_SIZES } from "../piping/catalog.ts";
+import type { Kernel } from "../kernel/client.ts";
+import { CATEGORIES, LANGS, WEB_SOURCES, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
+import { deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, type UserLibEntry } from "./userlib.ts";
+import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
+
+const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
+
+const UI = {
+  title: t3("Biblioteca de componentes", "Component library", "Biblioteca de componentes"),
+  search: t3("Pesquisar (português, inglês ou espanhol)…", "Search (Portuguese, English or Spanish)…", "Buscar (portugués, inglés o español)…"),
+  all: t3("Todas as categorias", "All categories", "Todas las categorías"),
+  catalog: t3("Catálogo", "Catalogue", "Catálogo"),
+  mine: t3("A minha biblioteca", "My library", "Mi biblioteca"),
+  web: t3("Procurar na internet", "Search the web", "Buscar en internet"),
+  insertAsm: t3("Inserir na montagem", "Insert into assembly", "Insertar en el ensamblaje"),
+  insertPart: t3("Criar peça", "Create part", "Crear pieza"),
+  params: t3("Parâmetros", "Parameters", "Parámetros"),
+  ports: t3("Ligações", "Connections", "Conexiones"),
+  noPorts: t3("Sem ligações de tubo ou cabo.", "No pipe or cable connections.", "Sin conexiones de tubo o cable."),
+  elec: t3("elétrica", "electrical", "eléctrica"),
+  none: t3("Nada encontrado.", "Nothing found.", "No se encontró nada."),
+  findOnline: t3("Procurar modelo do fabricante", "Find manufacturer model", "Buscar modelo del fabricante"),
+  drop: t3("Arraste para aqui ficheiros STEP (.step/.stp) ou ZIP descarregados de qualquer site", "Drop STEP (.step/.stp) or ZIP files downloaded from any website here", "Arrastre aquí archivos STEP (.step/.stp) o ZIP descargados de cualquier sitio"),
+  chooseFile: t3("Escolher ficheiro…", "Choose file…", "Elegir archivo…"),
+  url: t3("…ou cole o endereço direto do ficheiro", "…or paste the direct file address", "…o pegue la dirección directa del archivo"),
+  download: t3("Descarregar", "Download", "Descargar"),
+  emptyMine: t3("Ainda não tem modelos. Procure-os na internet, descarregue o STEP e arraste-o para aqui.", "No models yet. Find them on the web, download the STEP and drop it here.", "Aún no tiene modelos. Búsquelos en internet, descargue el STEP y arrástrelo aquí."),
+  definePorts: t3("Depois de inserir, abra a peça → separador Ligações para marcar onde ligam os tubos e cabos, e guarde-a de novo na biblioteca.", "After inserting, open the part → Connections tab to mark where pipes and cables connect, then save it to the library again.", "Tras insertar, abra la pieza → pestaña Conexiones para marcar dónde conectan tubos y cables, y vuelva a guardarla en la biblioteca."),
+  del: t3("Eliminar", "Delete", "Eliminar"),
+  how: t3(
+    "1. Escreva o que procura (ex.: modelo do compressor ou do ventilador). 2. Abra um site. 3. Descarregue o modelo em STEP (ou ZIP com STEP). 4. Arraste-o para «A minha biblioteca».",
+    "1. Type what you are looking for (e.g. compressor or fan model). 2. Open a website. 3. Download the model as STEP (or a ZIP with STEP). 4. Drop it into “My library”.",
+    "1. Escriba lo que busca (p. ej. modelo de compresor o ventilador). 2. Abra un sitio. 3. Descargue el modelo en STEP (o ZIP con STEP). 4. Arrástrelo a «Mi biblioteca».",
+  ),
+  query: t3("O que procura", "What you are looking for", "Qué busca"),
+  langLabel: t3("Língua", "Language", "Idioma"),
+  imported: t3("Modelo guardado na biblioteca", "Model saved to the library", "Modelo guardado en la biblioteca"),
+  close: t3("Fechar", "Close", "Cerrar"),
+};
+
+export interface LibraryOptions {
+  kernel: Kernel;
+  /** id da montagem onde inserir (as peças ficam "embutidas") ou null para criar uma peça solta */
+  assemblyId: string | null;
+  onInsert: (part: PartDoc) => void;
+  /** separador inicial */
+  tab?: "catalog" | "mine" | "web";
+  query?: string;
+  /** ficheiros a importar logo ao abrir (largados na janela) */
+  files?: File[];
+}
+
+export function openLibrary(opts: LibraryOptions) {
+  let lang: Lang = getLang();
+  let tab = opts.tab ?? "catalog";
+  let q = opts.query ?? "";
+  let cat: CategoryId | "" = "";
+  let selected: LibDef | null = null;
+  let params: Params = {};
+  let webQuery = "";
+  let mine: UserLibEntry[] = [];
+  const L = (k: keyof typeof UI) => UI[k][lang];
+
+  const back = h("div", { class: "modal-back" });
+  const box = h("div", { class: "modal library" });
+  back.append(box);
+  const close = () => back.remove();
+  back.addEventListener("pointerdown", (e) => e.target === back && close());
+  document.body.append(back);
+
+  const refreshMine = () =>
+    listUserLib()
+      .then((l) => {
+        mine = l.sort((a, b) => b.created.localeCompare(a.created));
+        if (tab === "mine") render();
+      })
+      .catch(() => (mine = []));
+  refreshMine();
+
+  const insert = (part: PartDoc) => {
+    opts.onInsert(part);
+    close();
+  };
+
+  async function importModels(list: { name: string; text: string }[], source: string) {
+    for (const m of list) {
+      try {
+        const faces = await opts.kernel.checkStep(m.text);
+        const entry: UserLibEntry = {
+          id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: m.name.replace(/\.(step|stp)$/i, ""),
+          category: "other",
+          step: m.text,
+          ports: [],
+          color: "#9aa4ad",
+          source,
+          created: new Date().toISOString(),
+        };
+        await saveUserLib(entry);
+        toast(`${L("imported")}: ${entry.name} (${faces} faces)`, "ok");
+      } catch (e) {
+        toast(`${m.name}: ${(e as Error).message}`, "error");
+      }
+    }
+    tab = "mine";
+    await refreshMine();
+    render();
+  }
+
+  async function handleFiles(files: FileList | File[]) {
+    for (const f of Array.from(files)) {
+      try {
+        const list = await modelsFromFile(f.name, await f.arrayBuffer());
+        await importModels(list, f.name);
+      } catch (e) {
+        toast(`${f.name}: ${(e as Error).message}`, "error");
+      }
+    }
+  }
+
+  box.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    box.classList.add("dragging");
+  });
+  box.addEventListener("dragleave", () => box.classList.remove("dragging"));
+  box.addEventListener("drop", (e) => {
+    e.preventDefault();
+    box.classList.remove("dragging");
+    if (e.dataTransfer?.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  function header() {
+    const search = h("input", {
+      type: "search",
+      class: "lib-search",
+      placeholder: L("search"),
+      value: q,
+      oninput: (e: Event) => {
+        q = (e.target as HTMLInputElement).value;
+        if (tab === "web") webQuery = q;
+        renderBody();
+      },
+      onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+    }) as HTMLInputElement;
+    const langSel = h(
+      "select",
+      {
+        title: L("langLabel"),
+        onchange: (e: Event) => {
+          lang = (e.target as HTMLSelectElement).value as Lang;
+          setLang(lang);
+          render();
+        },
+      },
+      LANGS.map(([v, label]) => h("option", { value: v, selected: v === lang }, label)),
+    );
+    const tabs = h(
+      "div",
+      { class: "lib-tabs" },
+      (
+        [
+          ["catalog", "library", L("catalog")],
+          ["mine", "import", `${L("mine")}${mine.length ? ` (${mine.length})` : ""}`],
+          ["web", "globe", L("web")],
+        ] as const
+      ).map(([id, ic, label]) =>
+        h(
+          "button",
+          {
+            class: tab === id ? "active" : "",
+            onclick: () => {
+              tab = id;
+              if (id === "web" && !webQuery) webQuery = selected ? selected.web[lang] : q;
+              render();
+            },
+          },
+          icon(ic, 16),
+          label,
+        ),
+      ),
+    );
+    setTimeout(() => search.focus());
+    return h(
+      "div",
+      { class: "modal-title" },
+      h("span", { style: "display:flex;align-items:center;gap:8px" }, icon("library", 20), L("title")),
+      h("div", { class: "lib-head" }, search, langSel, tabs),
+      h("button", { class: "x", onclick: close, title: L("close") }, "×"),
+    );
+  }
+
+  const bodyEl = h("div", { class: "lib-body" });
+
+  function render() {
+    box.innerHTML = "";
+    box.append(header(), bodyEl);
+    renderBody();
+  }
+
+  function renderBody() {
+    bodyEl.innerHTML = "";
+    if (tab === "catalog") bodyEl.append(catalogView());
+    else if (tab === "mine") bodyEl.append(mineView());
+    else bodyEl.append(webView());
+  }
+
+  // ---------------------------------------------------------------- catálogo
+
+  function catalogView() {
+    const list = searchLibrary(q, cat);
+    const cats = h(
+      "div",
+      { class: "lib-cats" },
+      h("button", { class: cat === "" ? "active" : "", onclick: () => ((cat = ""), renderBody()) }, L("all")),
+      CATEGORIES.map((c) => h("button", { class: cat === c.id ? "active" : "", onclick: () => ((cat = c.id), renderBody()) }, c.name[lang])),
+    );
+    const items = h("div", { class: "lib-items" });
+    if (!list.length) items.append(h("div", { class: "msg info" }, L("none")));
+    for (const c of CATEGORIES) {
+      const inCat = list.filter((d) => d.cat === c.id);
+      if (!inCat.length) continue;
+      items.append(h("div", { class: "lib-cat-title" }, c.name[lang]));
+      for (const d of inCat)
+        items.append(
+          h(
+            "button",
+            {
+              class: "lib-item" + (selected?.id === d.id ? " active" : ""),
+              onclick: () => {
+                selected = d;
+                params = defaultParams(d);
+                renderBody();
+              },
+              ondblclick: () => insert(libraryPart(d, defaultParams(d), lang, opts.assemblyId ?? undefined)),
+            },
+            h("span", { class: "swatch", style: `background:${d.color}` }),
+            h("span", {}, h("b", {}, d.name[lang]), h("small", {}, d.desc[lang])),
+          ),
+        );
+    }
+    return h("div", { class: "lib-grid" }, cats, items, detailView());
+  }
+
+  function detailView() {
+    const d = selected;
+    if (!d) return h("div", { class: "lib-detail empty" }, icon("library", 48));
+    const fields = d.params.map((pd) => {
+      const label = pd.label[lang] + (pd.unit ? ` (${pd.unit})` : "");
+      let input: HTMLElement;
+      if (pd.kind === "number") {
+        input = h("input", {
+          type: "number",
+          value: String(params[pd.key]),
+          min: pd.min,
+          max: pd.max,
+          step: pd.step,
+          onchange: (e: Event) => {
+            const v = Number((e.target as HTMLInputElement).value);
+            if (Number.isFinite(v)) params[pd.key] = Math.min(pd.max ?? Infinity, Math.max(pd.min ?? -Infinity, v));
+            renderBody();
+          },
+          onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+        });
+      } else {
+        const options: [string, string][] = pd.kind === "tube" ? TUBE_SIZES.map((t) => [t.key, t.label]) : (pd.options ?? []).map(([v, l]) => [v, l[lang]]);
+        input = h(
+          "select",
+          {
+            onchange: (e: Event) => {
+              params[pd.key] = (e.target as HTMLSelectElement).value;
+              renderBody();
+            },
+          },
+          options.map(([v, l]) => h("option", { value: v, selected: String(params[pd.key]) === v }, l)),
+        );
+      }
+      return h("div", { class: "field" }, h("label", {}, label), input);
+    });
+    const ports = libPorts(d, params);
+    return h(
+      "div",
+      { class: "lib-detail" },
+      h("h3", {}, d.name[lang]),
+      h("p", { class: "muted" }, d.desc[lang]),
+      fields.length ? h("div", { class: "group" }, h("div", { class: "group-title" }, L("params")), h("div", { class: "group-body" }, fields)) : null,
+      h(
+        "div",
+        { class: "group" },
+        h("div", { class: "group-title" }, L("ports")),
+        h(
+          "div",
+          { class: "group-body" },
+          ports.length
+            ? h("ul", { class: "lib-ports" }, ports.map((p) => h("li", {}, h("span", { class: "dot " + (p.kind === "elec" ? "elec" : "pipe") }), `${p.name} — ${p.kind === "elec" ? `${L("elec")} (Ø${fmt(p.od, 1)})` : `Ø${fmt(p.od, 2)} mm`}`)))
+            : h("div", { class: "muted" }, L("noPorts")),
+        ),
+      ),
+      h(
+        "div",
+        { class: "btnrow" },
+        h("button", { class: "btn primary", onclick: () => insert(libraryPart(d, params, lang, opts.assemblyId ?? undefined)) }, icon("component", 16), opts.assemblyId ? L("insertAsm") : L("insertPart")),
+        h(
+          "button",
+          {
+            class: "btn",
+            onclick: () => {
+              webQuery = d.web[lang];
+              tab = "web";
+              render();
+            },
+          },
+          icon("globe", 16),
+          L("findOnline"),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- a minha biblioteca
+
+  function mineView() {
+    const url = h("input", { type: "url", placeholder: "https://…/modelo.step", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+    const drop = h(
+      "div",
+      { class: "lib-drop" },
+      icon("import", 32),
+      h("div", {}, L("drop")),
+      h(
+        "div",
+        { class: "btnrow", style: "justify-content:center" },
+        h(
+          "button",
+          {
+            class: "btn primary",
+            onclick: async () => {
+              const f = await pickFile(".step,.stp,.zip");
+              if (f) handleFiles([f]);
+            },
+          },
+          L("chooseFile"),
+        ),
+      ),
+      h(
+        "div",
+        { class: "lib-url" },
+        url,
+        h(
+          "button",
+          {
+            class: "btn",
+            onclick: async () => {
+              const v = url.value.trim();
+              if (!v) return;
+              try {
+                await importModels(await modelsFromUrl(v), v);
+              } catch (e) {
+                toast((e as Error).message, "error");
+              }
+            },
+          },
+          L("download"),
+        ),
+      ),
+      h("div", { class: "muted", style: "font-size:12px" }, L("url")),
+    );
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    const list = mine.filter((e) => words.every((w) => fold(`${e.name} ${e.manufacturer ?? ""} ${e.reference ?? ""}`).includes(w)));
+    const items = h("div", { class: "lib-mine" });
+    if (!list.length) items.append(h("div", { class: "msg info" }, L("emptyMine")));
+    for (const e of list)
+      items.append(
+        h(
+          "div",
+          { class: "lib-item" },
+          h("span", { class: "swatch", style: `background:${e.color}` }),
+          h(
+            "span",
+            { style: "flex:1" },
+            h("b", {}, e.name),
+            h("small", {}, `${e.ports.length} ${L("ports").toLowerCase()} · ${(e.step.length / 1024).toFixed(0)} KB${e.source ? " · " + e.source.slice(0, 60) : ""}`),
+          ),
+          h("button", { class: "btn primary", onclick: () => insert(userLibPart(e, opts.assemblyId ?? undefined)) }, opts.assemblyId ? L("insertAsm") : L("insertPart")),
+          h(
+            "button",
+            {
+              class: "btn",
+              title: L("del"),
+              onclick: async () => {
+                await deleteUserLib(e.id);
+                refreshMine();
+              },
+            },
+            icon("trash", 16),
+          ),
+        ),
+      );
+    return h("div", { class: "lib-mine-wrap" }, drop, h("p", { class: "muted" }, L("definePorts")), items);
+  }
+
+  // ---------------------------------------------------------------- internet
+
+  function webView() {
+    if (!webQuery) webQuery = q;
+    const inp = h("input", {
+      type: "search",
+      value: webQuery,
+      class: "lib-search",
+      oninput: (e: Event) => (webQuery = (e.target as HTMLInputElement).value),
+      onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+    }) as HTMLInputElement;
+    const kinds = new Map<string, typeof WEB_SOURCES>();
+    for (const s of WEB_SOURCES) {
+      const k = s.kind[lang];
+      kinds.set(k, [...(kinds.get(k) ?? []), s]);
+    }
+    const groups = [...kinds].map(([k, list]) =>
+      h(
+        "div",
+        { class: "group" },
+        h("div", { class: "group-title" }, k),
+        h(
+          "div",
+          { class: "lib-web" },
+          list.map((s) =>
+            h(
+              "button",
+              {
+                class: "btn",
+                onclick: () => {
+                  const query = (inp.value || webQuery || "").trim();
+                  if (!query) return toast(L("query"));
+                  window.open(s.url(query, lang), "_blank", "noopener");
+                },
+              },
+              icon("globe", 14),
+              s.name,
+            ),
+          ),
+        ),
+      ),
+    );
+    return h(
+      "div",
+      { class: "lib-webwrap" },
+      h("div", { class: "field" }, h("label", {}, L("query")), inp),
+      h("p", { class: "msg info" }, L("how")),
+      ...groups,
+      h("button", { class: "btn primary", onclick: () => ((tab = "mine"), render()) }, icon("import", 16), L("mine")),
+    );
+  }
+
+  render();
+  if (opts.files?.length) handleFiles(opts.files);
+  return close;
+}

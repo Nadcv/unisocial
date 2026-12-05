@@ -17,12 +17,19 @@ import type {
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import type { BuildReply, MeshData } from "../kernel/protocol.ts";
 import { contextMenu, h, icon, modal, pickFile, toast } from "../ui/dom.ts";
-import { checkField, group, msg, numField, pmHeader, selBox, selectField } from "../ui/forms.ts";
+import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { STD_FRAMES, STD_NAMES, frameFromFace, resolvePlane, toWorld } from "../core/planes.ts";
 import { cross, dot, fmt, len, norm, scale, sub, uid } from "../core/math.ts";
 import { SketchEditor, TOOL_LABELS, type EditorInfo, type SketchTool } from "../sketch/SketchEditor.ts";
 import { MATERIALS } from "../core/store.ts";
+import type { Port } from "../core/types.ts";
+import { libDef, libPorts } from "../library/catalog.ts";
+import { applyLibParams, getLang, libFeatureOf } from "../library/parts.ts";
+import { openLibrary } from "../library/LibraryPanel.ts";
+import { saveUserLib } from "../library/userlib.ts";
+import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
+import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 
 type Sel =
   | { kind: "feature"; id: string }
@@ -47,6 +54,8 @@ interface SketchSession {
 }
 
 const FEATURE_ICON: Record<FeatureType, string> = {
+  library: "component",
+  tube: "tube",
   sketch: "sketch",
   plane: "plane",
   extrude: "extrude",
@@ -101,6 +110,8 @@ export class PartMode implements Mode {
   private renaming: string | null = null;
   private previewTimer = 0;
   private fittedOnce = false;
+  /** editor de ligações (tubos/cabos) */
+  private portsEd: { ports: Port[]; active: number; kind: "pipe" | "elec" } | null = null;
 
   constructor(ctx: AppCtx, partId: string) {
     this.ctx = ctx;
@@ -174,6 +185,7 @@ export class PartMode implements Mode {
     this.ctx.vp.setSelection([]);
     this.ctx.vp.setPlanes([]);
     this.ctx.vp.sketchGroup.clear();
+    clearPortMarkers(this.ctx.vp);
     this.ctx.vp.clearBodies();
   }
 
@@ -265,6 +277,7 @@ export class PartMode implements Mode {
         this.fittedOnce = true;
         this.ctx.vp.standardView("iso");
       }
+      this.updatePortMarkers();
       if (!this.pm && !this.sketch) this.renderLeft();
       else if (this.pm) this.renderPMStatus();
     } catch (e) {
@@ -362,6 +375,7 @@ export class PartMode implements Mode {
       if (planeId) return this.startSketch(this.planeRefOf(planeId));
       return;
     }
+    if (this.portsEd) return this.portsPick(pick);
     if (this.pm) return this.pmPick(pick, planeId);
     let s: Sel | null = null;
     if (pick?.kind === "face") s = { kind: "face", face: pick.face };
@@ -652,6 +666,15 @@ export class PartMode implements Mode {
           [b("fillet", "Boleado", () => this.newFeature("fillet"), { disabled: busy }), b("chamfer", "Chanfre", () => this.newFeature("chamfer"), { disabled: busy }), b("shell", "Casca", () => this.newFeature("shell"), { disabled: busy })],
           [b("linearPattern", "Padrão linear", () => this.newFeature("linearPattern"), { disabled: busy }), b("circularPattern", "Padrão circular", () => this.newFeature("circularPattern"), { disabled: busy }), b("mirror", "Espelho", () => this.newFeature("mirror"), { disabled: busy })],
           [b("plane", "Plano de referência", () => this.newFeature("plane"), { disabled: busy }), b("import", "Importar STEP", () => this.importStep(), { disabled: busy })],
+          [b("library", "Biblioteca", () => this.openLib(), { disabled: busy })],
+        ],
+      },
+      {
+        id: "ports",
+        label: "Ligações",
+        groups: [
+          [b("port", "Editar ligações", () => this.startPorts(), { active: !!this.portsEd, disabled: !!this.pm })],
+          [b("library", "Guardar na minha biblioteca", () => this.saveToLibrary(), { disabled: busy })],
         ],
       },
       {
@@ -684,6 +707,7 @@ export class PartMode implements Mode {
     const left = this.ctx.left;
     left.innerHTML = "";
     if (this.sketch) return this.renderSketchPM();
+    if (this.portsEd) return this.renderPortsPM();
     if (this.pm) return this.renderPM();
     this.renderTree();
   }
@@ -892,7 +916,7 @@ export class PartMode implements Mode {
     const idx = this.part.features.findIndex((x) => x.id === f.id);
     const items: Parameters<typeof contextMenu>[2] = [];
     if (f.type === "sketch") items.push({ label: "Editar esboço", icon: "sketch", action: () => this.editSketch(f.id) });
-    else if (f.type !== "import") items.push({ label: "Editar operação", icon: featureIcon(f), action: () => this.editFeature(f.id) });
+    else if (f.type !== "import") items.push({ label: f.type === "library" ? "Editar parâmetros" : "Editar operação", icon: featureIcon(f), action: () => this.editFeature(f.id) });
     if (f.type === "extrude" || f.type === "revolve") items.push({ label: "Editar esboço", icon: "sketch", action: () => this.editSketch(f.sketchId) });
     items.push(
       "-",
@@ -1271,7 +1295,8 @@ export class PartMode implements Mode {
     const f = this.part.features.find((x) => x.id === id);
     if (!f) return;
     if (f.type === "sketch") return this.editSketch(id);
-    if (f.type === "import") return toast("Corpos importados não têm parâmetros para editar.");
+    if (f.type === "import") return toast("Corpos importados não têm parâmetros. Use o separador Ligações para marcar onde ligam os tubos e cabos.");
+    if (f.type === "tube") return;
     if (this.sketch) this.exitSketch(true);
     const focus: Focus = f.type === "fillet" || f.type === "chamfer" ? "edges" : f.type === "shell" ? "faces" : null;
     // ao editar, o modelo mostra-se como estava antes desta operação (para escolher arestas)
@@ -1365,6 +1390,7 @@ export class PartMode implements Mode {
       if (pm.editingId) {
         const i = p.features.findIndex((f) => f.id === pm.editingId);
         if (i >= 0) p.features[i] = pm.draft;
+        if (pm.draft.type === "library") applyLibParams(p, pm.draft.params);
       } else {
         const at = p.rollback ?? p.features.length;
         p.features.splice(at, 0, pm.draft);
@@ -1422,6 +1448,26 @@ export class PartMode implements Mode {
       });
 
     switch (d.type) {
+      case "library": {
+        const def = libDef(d.lib);
+        const lang = getLang();
+        if (!def) {
+          body.append(msg("error", "Componente desconhecido."));
+          break;
+        }
+        const fields = def.params.map((pd) => {
+          const cur = d.params[pd.key] ?? pd.def;
+          if (pd.kind === "number") return numField(pd.label[lang], Number(cur), (v) => ((d.params[pd.key] = v), ch()), { unit: pd.unit || undefined, min: pd.min, step: pd.step });
+          const opts: [string, string][] = pd.kind === "tube" ? TUBE_SIZES.map((t) => [t.key, t.label]) : (pd.options ?? []).map(([v, l]) => [v, l[lang]]);
+          return selectField(pd.label[lang], String(cur), opts, (v) => ((d.params[pd.key] = v), ch(true)));
+        });
+        const ports = libPorts(def, { ...Object.fromEntries(def.params.map((k) => [k.key, k.def])), ...d.params });
+        body.append(
+          group(def.name[lang], h("p", { class: "muted", style: "margin:0 0 6px" }, def.desc[lang]), ...fields),
+          group("Ligações", ports.length ? h("ul", { class: "lib-ports" }, ports.map((q) => h("li", {}, h("span", { class: "dot " + (q.kind === "elec" ? "elec" : "pipe") }), `${q.name} — ${q.kind === "elec" ? "elétrica" : `Ø${fmt(q.od, 2)} mm`}`))) : msg("info", "Sem ligações.")),
+        );
+        break;
+      }
       case "extrude": {
         body.append(
           group(
@@ -1763,6 +1809,170 @@ export class PartMode implements Mode {
     if (!rows.length) box.append(h("div", { style: "color:var(--muted)" }, "Selecione faces ou arestas."));
     else box.append(h("div", { class: "kv" }, rows.flatMap(([k, v]) => [h("span", {}, k), h("span", {}, v)])));
   }
+  // ------------------------------------------------------------ biblioteca e ligações
+
+  private openLib() {
+    openLibrary({
+      kernel: this.ctx.kernel,
+      assemblyId: null,
+      onInsert: (part) => {
+        this.ctx.store.update((pr) => {
+          pr.docs.push(part);
+          pr.activeId = part.id;
+        });
+      },
+    });
+  }
+
+  private async saveToLibrary() {
+    const p = this.part;
+    this.ctx.status("A preparar o modelo para a biblioteca…");
+    try {
+      const imp = p.features.length === 1 && p.features[0].type === "import" ? p.features[0] : null;
+      const step = imp ? imp.data : new TextDecoder().decode(await this.ctx.kernel.export("step", [{ part: p }]));
+      const lib = libFeatureOf(p);
+      const def = lib && libDef(lib.lib);
+      await saveUserLib({
+        id: "u" + p.id,
+        name: p.name,
+        category: def?.cat ?? "other",
+        step,
+        ports: structuredClone(p.ports ?? []),
+        color: p.material.color,
+        source: "SolidCAD",
+        created: new Date().toISOString(),
+      });
+      toast(`"${p.name}" guardado na minha biblioteca, com ${(p.ports ?? []).length} ligação(ões).`, "ok");
+      this.ctx.status("Guardado na biblioteca.");
+    } catch (e) {
+      toast("Não foi possível guardar: " + (e as Error).message, "error");
+    }
+  }
+
+  private updatePortMarkers() {
+    const ports = this.portsEd?.ports ?? this.part.ports ?? [];
+    if (!ports.length || this.sketch) return clearPortMarkers(this.ctx.vp);
+    setPortMarkers(
+      this.ctx.vp,
+      ports.map((q, i) => ({ key: q.id, pos: q.pos, dir: q.dir, od: q.od, color: this.portsEd?.active === i ? "#ff8a00" : q.kind === "elec" ? "#f2b705" : "#2fbf71", label: q.name })),
+      !!this.portsEd,
+    );
+  }
+
+  private startPorts() {
+    if (this.sketch) this.exitSketch(true);
+    this.pm = null;
+    this.portsEd = { ports: structuredClone(this.part.ports ?? []), active: -1, kind: "pipe" };
+    this.ctx.selectRibbonTab("ports");
+    this.ctx.hint("Clique numa aresta circular (boca do tubo ou bucim) para criar uma ligação. Também serve uma face plana.");
+    this.renderLeft();
+    this.updatePortMarkers();
+  }
+
+  private portsPick(pick: ReturnType<typeof this.ctx.vp.pick>) {
+    const ed = this.portsEd!;
+    if (!pick) return;
+    const bb = this.reply?.props?.bbox;
+    const mid: Vec3 = bb ? (scale([bb[0][0] + bb[1][0], bb[0][1] + bb[1][1], bb[0][2] + bb[1][2]], 0.5) as Vec3) : [0, 0, 0];
+    let pos: Vec3, dir: Vec3, d: number;
+    if (pick.kind === "edge") {
+      const e = this.mesh?.edges[pick.edge];
+      if (!e || e.kind !== "CIRCLE" || !e.center || !e.dir || e.radius === undefined) return toast("Escolha uma aresta circular (a boca de uma ligação).");
+      pos = e.center;
+      dir = norm(e.dir);
+      if (dot(dir, sub(pos, mid)) < 0) dir = scale(dir, -1);
+      d = e.radius * 2;
+    } else {
+      const f = this.mesh?.faces[pick.face];
+      if (!f) return;
+      if (f.kind === "cylinder" && f.axisDir && f.axisOrigin && f.radius) {
+        dir = norm(f.axisDir);
+        if (dot(dir, sub(f.center, mid)) < 0) dir = scale(dir, -1);
+        pos = f.center;
+        d = f.radius * 2;
+      } else if (f.normal) {
+        pos = pick.point;
+        dir = f.normal;
+        d = ed.kind === "elec" ? 12 : 12.7;
+      } else return toast("Escolha uma aresta circular ou uma face plana.");
+    }
+    const od = ed.kind === "elec" ? Math.round(d * 10) / 10 : Math.abs(sizeForOd(d).od - d) < 1.5 ? sizeForOd(d).od : Math.round(d * 100) / 100;
+    const n = ed.ports.filter((q) => (q.kind ?? "pipe") === ed.kind).length + 1;
+    ed.ports.push({ id: "u_" + uid("p"), name: ed.kind === "elec" ? `Elétrica ${n}` : `Ligação ${n}`, pos: pos.map((v) => Math.round(v * 100) / 100) as Vec3, dir: dir.map((v) => Math.round(v * 1e6) / 1e6) as Vec3, od, kind: ed.kind });
+    ed.active = ed.ports.length - 1;
+    this.renderLeft();
+    this.updatePortMarkers();
+  }
+
+  private renderPortsPM() {
+    const ed = this.portsEd!;
+    const left = this.ctx.left;
+    const lib = libFeatureOf(this.part);
+    const close = () => {
+      this.portsEd = null;
+      this.ctx.hint("");
+      this.renderLeft();
+      this.updatePortMarkers();
+      this.ctx.refreshRibbon();
+    };
+    const ok = () => {
+      const ports = ed.ports;
+      close();
+      this.updatePart((p) => (p.ports = ports));
+    };
+    const redraw = () => (this.renderLeft(), this.updatePortMarkers());
+    const dirs: [string, string][] = [["1,0,0", "+X"], ["-1,0,0", "−X"], ["0,1,0", "+Y"], ["0,-1,0", "−Y"], ["0,0,1", "+Z"], ["0,0,-1", "−Z"]];
+    const rows = ed.ports.map((q, i) => {
+      const fixed = !!lib && !q.id.startsWith("u_");
+      const dk = q.dir.map((v) => Math.round(v)).join(",");
+      const dirKnown = dirs.some(([k]) => k === dk) && Math.abs(Math.hypot(...q.dir) - 1) < 1e-6 && q.dir.every((v) => Math.abs(v - Math.round(v)) < 1e-6);
+      return h(
+        "div",
+        { class: "port-card" + (i === ed.active ? " active" : ""), onclick: () => ((ed.active = i), this.updatePortMarkers()) },
+        h("div", { class: "port-card-head" }, h("span", { class: "dot " + (q.kind === "elec" ? "elec" : "pipe") }), h("b", {}, q.name), fixed ? h("small", { class: "muted" }, " (da biblioteca)") : null),
+        fixed
+          ? null
+          : h(
+              "div",
+              {},
+              textField("Nome", q.name, (v) => ((q.name = v || q.name), redraw())),
+              selectField("Tipo", q.kind ?? "pipe", [["pipe", "Tubo de cobre"], ["elec", "Elétrica (bucim)"]], (v) => ((q.kind = v), redraw())),
+              q.kind === "elec"
+                ? numField("Diâmetro do cabo", q.od, (v) => ((q.od = v), redraw()), { unit: "mm", min: 1 })
+                : selectField("Medida", TUBE_SIZES.find((t) => Math.abs(t.od - q.od) < 0.05)?.key ?? "", [["", `Ø${fmt(q.od, 2)} (outra)`], ...TUBE_SIZES.map((t) => [t.key, t.label] as [string, string])], (v) => {
+                    const t = TUBE_SIZES.find((x) => x.key === v);
+                    if (t) q.od = t.od;
+                    redraw();
+                  }),
+              h("div", { class: "pt-row" }, h("span", { class: "pt-n" }, "P"), ...[0, 1, 2].map((k) => h("input", { type: "number", value: String(q.pos[k]), title: "XYZ"[k], onchange: (e: Event) => ((q.pos[k] = Number((e.target as HTMLInputElement).value) || 0), redraw()), onkeydown: (e: KeyboardEvent) => e.stopPropagation() }))),
+              selectField("Direção de saída", dirKnown ? dk : "custom", [...dirs, ...(dirKnown ? [] : [["custom", `(${q.dir.map((v) => fmt(v, 2)).join("; ")})`] as [string, string]])], (v) => {
+                if (v !== "custom") q.dir = v.split(",").map(Number) as Vec3;
+                redraw();
+              }),
+              h(
+                "div",
+                { class: "btnrow" },
+                h("button", { class: "btn", onclick: () => ((q.dir = scale(q.dir, -1) as Vec3), redraw()) }, "Inverter direção"),
+                h("button", { class: "btn", onclick: () => (ed.ports.splice(i, 1), (ed.active = -1), redraw()) }, icon("trash", 14), "Eliminar"),
+              ),
+            ),
+      );
+    });
+    const body = h(
+      "div",
+      { class: "pm" },
+      pmHeader("Ligações (tubos e cabos)", "port", ok, close),
+      group(
+        "Nova ligação",
+        selectField("Ao clicar no modelo, criar", ed.kind, [["pipe", "Ligação de tubo de cobre"], ["elec", "Entrada de cabo elétrico"]], (v) => ((ed.kind = v), this.renderLeft())),
+        msg("info", "Clique numa aresta circular (a boca do tubo ou do bucim) ou numa face cilíndrica: a ligação fica no centro, a apontar para fora. Numa face plana, fica no ponto clicado."),
+      ),
+      lib ? msg("info", "As ligações da biblioteca acompanham os parâmetros; as que criar aqui são adicionais.") : null,
+      ...rows,
+      ed.ports.length ? null : msg("warn", "Esta peça ainda não tem ligações."),
+    );
+    left.append(h("div", { class: "panel-scroll" }, body));
+  }
 }
 
 // ------------------------------------------------------------ medição
@@ -1837,6 +2047,7 @@ function sketchPolylines(sk: SketchData): { pts: [number, number][]; constructio
     }
   }
   return out;
+
 }
 
 const TOOL_HELP: Record<SketchTool, string> = {

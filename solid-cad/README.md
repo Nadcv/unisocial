@@ -6,6 +6,12 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 - **Operações**: ressalto/corte por extrusão e por revolução, boleado, chanfre, casca, padrão linear e circular, espelho, planos de referência, importação STEP. Árvore de operações com barra de retrocesso, suprimir, editar e apagar.
 - **Montagens**: inserir peças, mover/rodar, relações de posicionamento (coincidente, paralela, distância, concêntrica, perpendicular) e lista de materiais.
 - **Desenhos 2D**: folhas A4/A3/A2 com legenda, vistas padrão em 1.º diedro e isométrica (projeção com linhas ocultas), cotas, notas, exportação SVG e impressão/PDF.
+- **Tubagem de cobre (refrigeração)**: tubos ligados às ligações dos componentes, traçado automático ortogonal que evita obstáculos e respeita o troço mínimo da curvadora, raios de dobra por medida (polegadas ACR 1/4"–2-1/8" e métricas 6–54 mm), isolamento, verificação de troços curtos, **tabela de dobragem** (reta, ângulo, rotação, arco, comprimento de corte) exportável em CSV, e verificação de interferências.
+- **Biblioteca de componentes** (pesquisa em português, inglês e espanhol): compressores scroll e semi-herméticos, condensadores, evaporadores (teto e de placas), ventiladores axiais e centrífugos, recipientes, separadores, filtros, visores, válvulas (solenoide, expansão, esfera, retenção), pressostatos, uniões para brasar, chassis; **mecânica** (parafusos, porcas, anilhas, apoios antivibráticos, abraçadeiras, perfis L/U/tubo, calha strut, suportes, chapa); **elétrica** (quadro, seccionador, disjuntor, contactor, relé térmico, controlador, caixa de derivação, caminho de cabos, sonda). Todos paramétricos, com ligações de tubo (verde) e elétricas (amarelo).
+- **A minha biblioteca**: importar modelos STEP (ou ZIP) de fabricantes arrastando o ficheiro ou indicando o URL, definir as ligações e reutilizar. O separador **Procurar na internet** abre pesquisas por modelos 3D (TraceParts, PARTcommunity, 3D ContentCentral, GrabCAD e sites de fabricantes) no idioma escolhido.
+- **Alterar máquinas**: substituir componentes mantendo os tubos ligados, mover/rodar, editar parâmetros.
+- **Cabos elétricos**: cabos H07RN-F / H05RR-F / LiYCY entre bucins do quadro e componentes, lista de cabos (origem, destino, secção, comprimento).
+- **Lista de materiais** por disciplina (frigorífica, mecânica, elétrica) com metros de tubo, curvas, isolamento e cabos; exportação CSV. Nos desenhos: numeração T1/C1 dos tubos e cabos e tabelas de dobragem, materiais e cabos na folha.
 - **Avaliar**: propriedades de massa, medição, vista em corte, material.
 - Exportação STEP, STL e PNG; projeto guardado em JSON e automaticamente no browser.
 
@@ -20,4 +26,6 @@ npm run build    # compilação de produção em dist/
 npm test         # testes do solver, do kernel e do projeto de exemplo
 ```
 
-Na primeira visita é carregado um projeto de exemplo (suporte em L, veio, montagem e desenho).
+Na primeira visita é carregado um projeto de exemplo: suporte em L, veio, montagem e desenho, e um **grupo condensador** completo (chassis, compressor, condensador, recipiente, linha de líquido, válvula de expansão, evaporador, quadro elétrico, tubagem de cobre e cabos) com o respetivo desenho.
+
+Limitações: os componentes da biblioteca são envolventes simplificadas para implantação e traçado (para o modelo exato, importe o STEP do fabricante); muitos sites não permitem a transferência direta a partir do browser (CORS) — nesse caso transfira o ficheiro e arraste-o para a biblioteca; não há esquema elétrico unifilar nem dimensionamento termodinâmico.

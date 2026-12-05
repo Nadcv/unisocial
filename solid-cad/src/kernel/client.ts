@@ -1,4 +1,4 @@
-import type { BuildReply, PlacedPart, Reply, Request, ViewReply, ViewRequest } from "./protocol.ts";
+import type { BuildReply, Interference, PlacedPart, Reply, Request, ViewReply, ViewRequest } from "./protocol.ts";
 import type { PartDoc } from "../core/types.ts";
 
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
@@ -50,6 +50,10 @@ export class Kernel {
 
   project(items: PlacedPart[], views: ViewRequest[]): Promise<ViewReply[]> {
     return this.call({ type: "project", items: items.map((i) => ({ ...i, part: stripForWorker(i.part) })), views }) as Promise<ViewReply[]>;
+  }
+
+  interference(items: (PlacedPart & { key: string })[], minVolume = 1): Promise<Interference[]> {
+    return this.call({ type: "interference", items: items.map((i) => ({ ...i, part: stripForWorker(i.part) })), minVolume }) as Promise<Interference[]>;
   }
 
   checkStep(data: string): Promise<number> {

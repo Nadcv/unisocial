@@ -103,6 +103,16 @@ export const ICONS = {
   help: `<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17v.5"/>`,
   rollback: `<path d="M3 12h18" stroke="#2f6fd2" stroke-width="3"/>`,
   explode: `${solid("M3 15l4-2 4 2v4l-4 2-4-2z", "#a9c4e4")}${solid("M13 5l4-2 4 2v4l-4 2-4-2z", "#f0c46a")}<path d="M10 12l3-3" stroke-dasharray="2 2"/>`,
+  tube: `<path d="M3 18h6a6 6 0 0 0 6-6V5" stroke="#c27a3e" stroke-width="4.5"/><path d="M3 18h6a6 6 0 0 0 6-6V5" stroke="#f3c99e" stroke-width="1.6"/>`,
+  library: `<path d="M4 4h4v16H4zM9 4h4v16H9z" fill="#d8e6f6"/><path d="M14 5l4-1 3 15-4 1z" fill="#f0c46a"/>`,
+  port: `<circle cx="12" cy="12" r="4" fill="#2fbf71" stroke="#1d7a48"/><path d="M12 8V2M9 5l3-3 3 3"/>`,
+  bendTable: `<rect x="3" y="4" width="18" height="16" fill="#fff"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>`,
+  interference: `${solid("M3 8l6-3 6 3v6l-6 3-6-3z", "#a9c4e4")}${solid("M9 11l6-3 6 3v6l-6 3-6-3z", "#f3a0a0")}`,
+  autoRoute: `<path d="M4 20v-8h8V4h8" stroke="#c27a3e" stroke-width="3"/><circle cx="4" cy="20" r="2" fill="#2fbf71"/><circle cx="20" cy="4" r="2" fill="#2fbf71"/>`,
+  fan: `<circle cx="12" cy="12" r="9"/><path d="M12 12c0-5 4-6 5-3M12 12c4 3 2 7-1 6M12 12c-4 2-7-1-5-4" fill="#a9c4e4"/>`,
+  globe: `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>`,
+  valve: `<path d="M3 9v6l9-3zM21 9v6l-9-3z" fill="#f0c46a"/><path d="M12 12V5M8 5h8"/>`,
+  replace: `<path d="M4 8h12l-3-3M20 16H8l3 3"/>`,
 };
 
 export function download(name: string, data: BlobPart, mime = "application/octet-stream") {

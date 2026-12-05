@@ -16,6 +16,7 @@ import type {
 import { resolvePlane, toWorld } from "../core/planes.ts";
 import { findProfiles, type Loop, type Region } from "../sketch/profiles.ts";
 import { add, dist, len, norm, scale, sub } from "../core/math.ts";
+import { buildLibrary, tubeSolid } from "./library.ts";
 
 type Shape3D = R.Shape3D;
 
@@ -222,6 +223,23 @@ export async function buildPart(part: PartDoc): Promise<BuildResult> {
           const t = featureTool(f, active, body)!;
           tools.set(f.id, { tool: t.tool.clone(), op: t.op });
           body = applyOp(body, t.tool, t.op);
+          break;
+        }
+        case "library": {
+          const shape = buildLibrary(f.lib, f.params);
+          tools.set(f.id, { tool: shape.clone(), op: "add" });
+          body = body ? (R.makeCompound([body, shape]) as unknown as Shape3D) : shape;
+          break;
+        }
+        case "tube": {
+          if (!(f.od > 0) || !(f.wall > 0)) throw new Error("Diâmetro/espessura do tubo inválidos.");
+          // cabos: sólidos (espessura = raio)
+          let shape = tubeSolid(f.path, f.bendRadius, f.od / 2, f.wall * 2 >= f.od ? 0 : f.od / 2 - f.wall);
+          if (f.insulation && f.insulation > 0) {
+            const ins = tubeSolid(f.path, f.bendRadius, f.od / 2 + f.insulation, f.od / 2 + 0.01);
+            shape = R.makeCompound([shape, ins]) as unknown as Shape3D;
+          }
+          body = shape;
           break;
         }
         case "import": {

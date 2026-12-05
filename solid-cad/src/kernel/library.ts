@@ -1,0 +1,427 @@
+// Geometria dos componentes da biblioteca e dos tubos (corre no Web Worker).
+// Os sólidos são simplificados (envolventes realistas, ligações exatas): servem para
+// implantação, tubagem, interferências e desenhos. Para o modelo exato do fabricante,
+// importe o STEP dele através da biblioteca.
+
+import * as R from "replicad";
+import type { Vec3 } from "../core/types.ts";
+import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
+import { libDef, od, type LibPort, type Params } from "../library/catalog.ts";
+import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
+
+type S = R.Shape3D;
+
+// ------------------------------------------------------------ ajudas
+
+const perp = (n: Vec3): Vec3 => norm(cross(Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], n));
+const plane = (origin: Vec3, normal: Vec3) => new R.Plane(origin, perp(normal), norm(normal));
+
+const box = (a: Vec3, b: Vec3): S => R.makeBox(a, b) as S;
+
+const cyl = (r: number, from: Vec3, to: Vec3): S => R.makeCylinder(r, dist(from, to), from, norm(sub(to, from))) as S;
+
+/** Tubo reto (anel extrudido) de "from" até "to". */
+const pipe = (ro: number, ri: number, from: Vec3, to: Vec3): S => {
+  const d = norm(sub(to, from));
+  const sk = ri > 0 ? R.drawCircle(ro).cut(R.drawCircle(ri)) : R.drawCircle(ro);
+  return sk.sketchOnPlane(plane(from, d)).extrude(dist(from, to)) as S;
+};
+
+type Prof = ([number, number] | { arc: [number, number]; mid: [number, number] })[];
+
+function profileDrawing(pts: Prof): R.Drawing {
+  const [first, ...rest] = pts as [[number, number], ...Prof];
+  let pen = R.draw(first);
+  for (const p of rest) pen = (Array.isArray(p) ? pen.lineTo(p) : pen.threePointsArcTo(p.arc, p.mid)) as R.DrawingPen;
+  return pen.close();
+}
+
+/** Sólido de revolução em torno de um eixo vertical (perfil em (raio, y)). */
+const revolveY = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([0, 1, 0], { origin }) as S;
+
+/** Sólido de revolução em torno de um eixo segundo X (perfil em (x, raio)). */
+const revolveX = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([1, 0, 0], { origin }) as S;
+
+/** Reservatório vertical com tampos abaulados entre y0 e y1 (alturas totais). */
+const vesselY = (R0: number, y0: number, y1: number, hd: number, origin: Vec3 = [0, 0, 0]) =>
+  revolveY(
+    [
+      [0, y0],
+      { mid: [R0 * 0.72, y0 + hd * 0.28], arc: [R0, y0 + hd] },
+      [R0, y1 - hd],
+      { mid: [R0 * 0.72, y1 - hd * 0.28], arc: [0, y1] },
+    ],
+    origin,
+  );
+
+const vesselX = (R0: number, x0: number, x1: number, hd: number, origin: Vec3) =>
+  revolveX(
+    [
+      [x0, 0],
+      { mid: [x0 + hd * 0.28, R0 * 0.72], arc: [x0 + hd, R0] },
+      [x1 - hd, R0],
+      { mid: [x1 - hd * 0.28, R0 * 0.72], arc: [x1, 0] },
+    ],
+    origin,
+  );
+
+/** Tubos de ligação de cada porta (do corpo até ao ponto da ligação). */
+const stubs = (ports: LibPort[]): S[] =>
+  ports
+    .filter((p) => p.stub > 0)
+    .map((p) =>
+      p.kind === "elec"
+        ? // bucim: corpo cilíndrico com a entrada do cabo
+          cyl(p.od / 2 + 4, sub(p.pos, scale(p.dir, p.stub)), p.pos)
+        : pipe(p.od / 2, Math.max(0, p.od / 2 - 1), sub(p.pos, scale(p.dir, p.stub)), p.pos),
+    );
+
+const HEX_S: Record<string, number> = { "6": 10, "8": 13, "10": 16, "12": 18, "16": 24, "20": 30 };
+const WASHER: Record<string, [number, number]> = { "6": [12, 1.6], "8": [16, 1.6], "10": [20, 2], "12": [24, 2.5], "16": [30, 3], "20": [37, 3] };
+const planeY = (y = 0) => new R.Plane([0, y, 0], [1, 0, 0], [0, 1, 0]);
+const hexPrism = (s: number, y0: number, h: number, hole = 0): S => {
+  let d: R.Drawing = R.drawPolysides(s / Math.sqrt(3), 6);
+  if (hole > 0) d = d.cut(R.drawCircle(hole));
+  return d.sketchOnPlane(planeY(y0)).extrude(h) as S;
+};
+/** Caixa orientada de "a" para "b" (secção w × t, centrada na linha) no plano XY. */
+const bar = (a: Vec3, b: Vec3, w: number, t: number): S => {
+  const L0 = dist(a, b);
+  const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  return box([0, -w / 2, -t / 2], [L0, w / 2, t / 2]).rotate(ang, [0, 0, 0], [0, 0, 1]).translate(a) as S;
+};
+
+const compound = (list: S[]): S => (list.length === 1 ? list[0] : (R.makeCompound(list) as unknown as S));
+
+/** Roda (graus, em torno de Y) e desloca uma lista de sólidos. */
+const place = (list: S[], rotY: number, offset: Vec3): S[] =>
+  list.map((s) => {
+    let o = s;
+    if (rotY) o = o.rotate(rotY, [0, 0, 0], [0, 1, 0]) as S;
+    return o.translate(offset) as S;
+  });
+
+// ------------------------------------------------------------ ventilador axial (eixo +Z, placa em z = 0)
+
+function axialFan(D: number, blades: number, plateSize = D + 60): S[] {
+  const out: S[] = [];
+  const h = plateSize / 2;
+  out.push(box([-h, -h, 0], [h, h, 4]).cut(cyl(D / 2 + 6, [0, 0, -1], [0, 0, 6])) as S);
+  out.push(pipe(D / 2 + 9, D / 2 + 6, [0, 0, 0], [0, 0, 70]));
+  out.push(cyl(D * 0.11, [0, 0, 18], [0, 0, 62]));
+  const n = Math.max(2, Math.round(blades));
+  for (let k = 0; k < n; k++) {
+    let b = box([D * 0.1, -D * 0.085, -1.5], [D * 0.47, D * 0.085, 1.5]);
+    b = b.rotate(28, [0, 0, 0], [1, 0, 0]) as S;
+    b = b.translate([0, 0, 40]) as S;
+    out.push(b.rotate((360 / n) * k, [0, 0, 0], [0, 0, 1]) as S);
+  }
+  out.push(cyl(D * 0.13, [0, 0, 62], [0, 0, 150]));
+  for (const r of [D / 2 + 4, D / 3, D / 6]) out.push(pipe(r, r - 3, [0, 0, 156], [0, 0, 159]));
+  for (let k = 0; k < 4; k++) {
+    const sp = box([-1.5, 0, 156], [1.5, D / 2 + 4, 159]);
+    out.push(sp.rotate(45 + 90 * k, [0, 0, 0], [0, 0, 1]) as S);
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = ((45 + 90 * k) * Math.PI) / 180;
+    const r = D / 2 + 4;
+    out.push(cyl(2, [r * Math.cos(a), r * Math.sin(a), 4], [r * Math.cos(a), r * Math.sin(a), 157]));
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ tubo varrido
+
+/** Sólido de um tubo (ou isolamento) ao longo de uma polilinha com curvas de raio "radius". */
+export function tubeSolid(path: Vec3[], radius: number, ro: number, ri: number): S {
+  const g = tubeGeometry(path, radius);
+  if (!g.ok) throw new Error(g.problems.join(" "));
+  const pts = cleanPolyline(path);
+  const edges = g.segs.map((s) => (s.kind === "line" ? R.makeLine(s.a, s.b) : R.makeThreePointArc(s.a, s.mid, s.b)));
+  const spine = R.assembleWire(edges);
+  const t0 = norm(sub(pts[1], pts[0]));
+  const sweep = (r: number) => R.genericSweep(R.assembleWire([R.makeCircle(r, pts[0], t0)]), spine, { frenet: true, transitionMode: "right" }) as S;
+  const outer = sweep(ro);
+  if (ri <= 0) return outer;
+  return outer.cut(sweep(ri)) as S;
+}
+
+// ------------------------------------------------------------ componentes
+
+type Builder = (p: Params, ports: LibPort[]) => S[];
+const n = (p: Params, k: string) => Number(p[k]);
+
+const BUILDERS: Record<string, Builder> = {
+  compressor_scroll: (p, ports) => {
+    const R0 = n(p, "D") / 2, H = n(p, "H");
+    const shell = revolveY([[0, 10], [R0, 10], [R0, H - 0.32 * R0], { mid: [R0 * 0.72, H - 0.32 * R0 + 0.32 * R0 * 0.72], arc: [0, H] }]);
+    const b = R0 * 1.15;
+    const base = box([-b, 0, -b], [b, 10, b]);
+    const feet = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => cyl(14, [sx * (b - 18), -12, sz * (b - 18)], [sx * (b - 18), 0, sz * (b - 18)]));
+    const term = box([-R0 - 35, H * 0.5, -45], [-R0 + 12, H * 0.68, 45]);
+    return [shell, base, ...feet, term, ...stubs(ports)];
+  },
+  compressor_semi: (p, ports) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    return [
+      box([-Ln / 2, 0, -W / 2], [Ln / 2, 25, W / 2]),
+      box([-Ln / 2 + 10, 25, -W * 0.4], [0.05 * Ln, 0.55 * H, W * 0.4]),
+      box([-Ln / 2 + 30, 0.55 * H, -W * 0.3], [-0.02 * Ln, H - 25, W * 0.3]),
+      cyl(0.34 * H, [0, 0.5 * H, 0], [Ln / 2 - 10, 0.5 * H, 0]),
+      box([0.1 * Ln, 0.84 * H - 5, -0.12 * W], [0.3 * Ln, 0.84 * H + 50, 0.12 * W]),
+      cyl(0.12 * H, [-Ln / 2 - 15, 0.32 * H, 0], [-Ln / 2 + 10, 0.32 * H, 0]),
+      ...stubs(ports),
+    ];
+  },
+  condenser_air: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), d = n(p, "depth"), fans = Math.max(1, Math.round(n(p, "fans"))), fD = n(p, "fanD");
+    const out: S[] = [
+      box([-W / 2, 0, 0], [W / 2, H, d]),
+      box([W / 2, 0, -130], [W / 2 + 20, H, d + 5]),
+      box([-W / 2 - 20, 0, -130], [-W / 2, H, d + 5]),
+      box([-W / 2, 0, -130], [W / 2, H, -126]),
+      box([-W / 2, 0, -130], [W / 2, 4, 0]),
+      box([-W / 2, H - 4, -130], [W / 2, H, 0]),
+    ];
+    // grelha da bateria: tubos em U visíveis na placa lateral
+    const rows = Math.max(2, Math.floor(H / 50));
+    for (let i = 0; i < rows; i++) {
+      const y = (H / rows) * (i + 0.5);
+      out.push(cyl(6, [W / 2 + 20, y, d * 0.3], [W / 2 + 30, y, d * 0.3]), cyl(6, [W / 2 + 20, y, d * 0.7], [W / 2 + 30, y, d * 0.7]));
+    }
+    out.push(box([-W / 2 - 80, H / 2 - 50, -100], [-W / 2 - 20, H / 2 + 50, -40]));
+    const pitch = W / fans;
+    for (let i = 0; i < fans; i++) out.push(...place(axialFan(fD, 5, Math.min(pitch - 10, H - 10)), 180, [-W / 2 + pitch * (i + 0.5), H / 2, -130]));
+    out.push(...stubs(ports));
+    return out;
+  },
+  evaporator_cooler: (p, ports) => {
+    const Ln = n(p, "L"), H = n(p, "H"), D = n(p, "D"), fans = Math.max(1, Math.round(n(p, "fans"))), fD = n(p, "fanD");
+    const out: S[] = [
+      box([-Ln / 2, 60, -D / 2], [Ln / 2, H, D / 2]),
+      box([-Ln / 2 - 10, 0, -D / 2 - 10], [Ln / 2 + 10, 60, D / 2 + 10]).cut(box([-Ln / 2, 15, -D / 2], [Ln / 2, 61, D / 2])) as S,
+      box([-Ln / 2 - 20, 80, -D / 2 + 20], [-Ln / 2, H - 20, 0]),
+    ];
+    for (const x of [-Ln / 3, Ln / 3]) out.push(box([x - 30, H, -D / 2], [x + 30, H + 40, D / 2]));
+    out.push(box([Ln / 2, H - 150, 0], [Ln / 2 + 50, H - 50, D / 2 - 20]));
+    // alhetas visíveis na face de entrada de ar (traseira)
+    const ribs = Math.max(4, Math.floor(Ln / 40));
+    for (let i = 1; i < ribs; i++) {
+      const x = -Ln / 2 + (Ln / ribs) * i;
+      out.push(box([x - 1, 70, -D / 2 - 4], [x + 1, H - 10, -D / 2]));
+    }
+    const pitch = Ln / fans;
+    for (let i = 0; i < fans; i++) out.push(...place(axialFan(fD, 4, Math.min(pitch - 10, H - 70)), 0, [-Ln / 2 + pitch * (i + 0.5), (60 + H) / 2, D / 2]));
+    out.push(...stubs(ports));
+    return out;
+  },
+  evaporator_bphe: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), depth = n(p, "plates") * 2.4 + 16;
+    const out: S[] = [box([-W / 2, 0, 0], [W / 2, H, depth]), box([-W / 2 - 3, -3, -4], [W / 2 + 3, H + 3, 0]), box([-W / 2 - 3, -3, depth], [W / 2 + 3, H + 3, depth + 4])];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push(cyl(6, [sx * (W / 2 - 12), H / 2 + sy * (H / 2 - 12), depth + 4], [sx * (W / 2 - 12), H / 2 + sy * (H / 2 - 12), depth + 24]));
+    out.push(...stubs(ports));
+    return out;
+  },
+  fan_axial: (p, ports) => [...axialFan(n(p, "D"), n(p, "blades")), ...stubs(ports)],
+  fan_centrifugal: (p, ports) => {
+    const D = n(p, "D"), w = n(p, "w"), cy = 0.75 * D;
+    return [
+      cyl(0.7 * D, [0, cy, 0], [0, cy, w]),
+      box([0, cy, 0], [0.7 * D, 1.6 * D, w]),
+      pipe(0.45 * D + 4, 0.45 * D, [0, cy, w], [0, cy, w + 40]),
+      cyl(0.22 * D, [0, cy, 0], [0, cy, -0.55 * D]),
+      box([-0.6 * D, 0, -0.55 * D], [0.6 * D, 0.06 * D, w]),
+      ...stubs(ports),
+    ];
+  },
+  receiver: (p, ports) => {
+    const D = n(p, "D"), Ln = n(p, "L"), R0 = D / 2, hd = 0.25 * D;
+    const out: S[] = [];
+    if (p.orient === "horizontal") {
+      out.push(vesselX(R0, -Ln / 2, Ln / 2, hd, [0, 40 + R0, 0]));
+      for (const x of [-Ln / 3, Ln / 3]) out.push(box([x - 30, 0, -R0 * 0.8], [x + 30, 40 + R0 * 0.6, R0 * 0.8]));
+    } else {
+      out.push(vesselY(R0, 60, 60 + Ln, hd));
+      out.push(pipe(R0 * 0.85, R0 * 0.78, [0, 0, 0], [0, 60 + hd * 0.4, 0]));
+    }
+    const o = ports.find((q) => q.id === "out");
+    if (o) {
+      const base = sub(o.pos, scale(o.dir, o.stub));
+      out.push(box(add(base, [-18, 0, -18]), add(base, [18, 30, 18])));
+    }
+    out.push(...stubs(ports));
+    return out;
+  },
+  oil_separator: (p, ports) => {
+    const R0 = n(p, "D") / 2, H = n(p, "H");
+    return [vesselY(R0, 0, H, 0.35 * R0), box([-30, H * 0.3, -R0 - 15], [30, H * 0.6, -R0 + 6]), ...stubs(ports)];
+  },
+  accumulator: (p, ports) => {
+    const R0 = n(p, "D") / 2, H = n(p, "H");
+    return [vesselY(R0, 0, H, 0.35 * R0), ...stubs(ports)];
+  },
+  filter_drier: (p, ports) => {
+    const Ln = n(p, "L"), r = n(p, "D") / 2, rs = od(p.size as string) / 2 + 1.5, c = Ln * 0.15;
+    return [revolveX([[-Ln / 2, 0], [-Ln / 2, rs], [-Ln / 2 + c, r], [Ln / 2 - c, r], [Ln / 2, rs], [Ln / 2, 0]]), ...stubs(ports)];
+  },
+  muffler: (p, ports) => {
+    const Ln = n(p, "L"), r = n(p, "D") / 2, rs = od(p.size as string) / 2 + 1.5, c = Ln * 0.12;
+    return [revolveX([[-Ln / 2, 0], [-Ln / 2, rs], [-Ln / 2 + c, r], [Ln / 2 - c, r], [Ln / 2, rs], [Ln / 2, 0]]), ...stubs(ports)];
+  },
+  sight_glass: (_p, ports) => [cyl(15, [-40, 0, 0], [40, 0, 0]), cyl(16, [0, 0, 0], [0, 26, 0]), cyl(11, [0, 26, 0], [0, 30, 0]), ...stubs(ports)],
+  solenoid_valve: (_p, ports) => [
+    box([-35, -16, -18], [35, 16, 18]),
+    cyl(11, [0, 16, 0], [0, 46, 0]),
+    box([-26, 46, -24], [26, 100, 24]),
+    box([26, 60, -12], [46, 90, 12]),
+    ...stubs(ports),
+  ],
+  txv: (_p, ports) => [box([-25, -25, -20], [25, 25, 20]), cyl(26, [0, 25, 0], [0, 42, 0]), cyl(9, [40, 70, 0], [120, 70, 0]), cyl(1.5, [0, 42, 0], [0, 70, 0]), cyl(1.5, [0, 70, 0], [40, 70, 0]), ...stubs(ports)],
+  ball_valve: (p, ports) => {
+    const o = od(p.size as string), half = o * 1.5 + 20, rb = o * 0.8 + 8, top = rb + 18;
+    return [cyl(rb, [-half, 0, 0], [half, 0, 0]), cyl(o * 0.6 + 6, [0, 0, 0], [0, top, 0]), box([-6, top, -6], [half + 30, top + 8, 6]), ...stubs(ports)];
+  },
+  check_valve: (p, ports) => {
+    const o = od(p.size as string), half = o + 25;
+    return [revolveX([[-half, 0], [-half, o / 2 + 5], [-half * 0.4, o * 0.8 + 6], [half * 0.4, o * 0.8 + 6], [half, o / 2 + 5], [half, 0]]), ...stubs(ports)];
+  },
+  pressure_switch: (_p, ports) => [box([-30, 0, -25], [30, 95, 25]), cyl(10, [0, 95, 0], [0, 108, 0]), box([-12, 30, 25], [12, 60, 32]), ...stubs(ports)],
+  elbow90: (p, ports) => {
+    const o = od(p.size as string);
+    const a = ports[0].pos, b = ports[1].pos;
+    return [tubeSolid([a, [0, 0, 0], b], o, o / 2 + 1.2, o / 2)];
+  },
+  tee: (p, ports) => {
+    const o = od(p.size as string), ro = o / 2 + 1.2, ri = o / 2;
+    const [a, b, c] = ports.map((q) => q.pos);
+    const solid = cyl(ro, a, b).fuse(cyl(ro, [0, 0, 0], c)) as S;
+    return [solid.cut(cyl(ri, sub(a, [1, 0, 0]), add(b, [1, 0, 0]))).cut(cyl(ri, [0, 0, 0], add(c, [0, 1, 0]))) as S];
+  },
+  reducer: (p, ports) => {
+    const rb = od(p.big as string) / 2, rs = od(p.small as string) / 2;
+    const [a, b] = ports.map((q) => q.pos);
+    const x0 = a[0], x1 = b[0];
+    const outer = revolveX([[x0, 0], [x0, rb + 1.2], [-4, rb + 1.2], [4, rs + 1.2], [x1, rs + 1.2], [x1, 0]]);
+    return [outer.cut(cyl(rb, [x0 - 1, 0, 0], [-4, 0, 0])).cut(cyl(rs, [4, 0, 0], [x1 + 1, 0, 0])).cut(cyl(Math.min(rb, rs) * 0.9, [-5, 0, 0], [5, 0, 0])) as S];
+  },
+  // ---------------------------------------------------------- mecânica
+  bolt_hex: (p) => {
+    const m = n(p, "M"), s0 = HEX_S[String(p.M)] ?? m * 1.6;
+    return [hexPrism(s0, 0, m * 0.7).fuse(cyl(m / 2, [0, 0.01, 0], [0, -n(p, "L"), 0])) as S];
+  },
+  nut_hex: (p) => {
+    const m = n(p, "M");
+    return [hexPrism(HEX_S[String(p.M)] ?? m * 1.6, 0, m * 0.8, m / 2)];
+  },
+  washer: (p) => {
+    const m = n(p, "M"), [d2, t] = WASHER[String(p.M)] ?? [m * 2, m * 0.2];
+    return [pipe(d2 / 2, m / 2 + 0.2, [0, 0, 0], [0, t, 0])];
+  },
+  anti_vibration: (p) => {
+    const D = n(p, "D"), H = n(p, "H"), m = n(p, "M");
+    return [cyl(D / 2, [0, 2, 0], [0, H - 2, 0]), cyl(D / 2, [0, 0, 0], [0, 2, 0]), cyl(D / 2, [0, H - 2, 0], [0, H, 0]), cyl(m / 2, [0, H, 0], [0, H + 2 * m, 0]), cyl(m / 2, [0, -2 * m, 0], [0, 0, 0])];
+  },
+  pipe_clamp: (p) => {
+    const o = od(p.size as string) + 2 * n(p, "ins"), Hh = n(p, "H");
+    const ring = pipe(o / 2 + 3, o / 2, [-10, Hh, 0], [10, Hh, 0]);
+    return [
+      ring,
+      box([-10, Hh - 3, o / 2], [10, Hh + 3, o / 2 + 15]),
+      box([-10, Hh - 3, -o / 2 - 15], [10, Hh + 3, -o / 2]),
+      cyl(4, [0, 0, 0], [0, Math.max(1, Hh - o / 2 - 2), 0]),
+      hexPrism(13, 0, 8, 4),
+    ];
+  },
+  profile_angle: (p) => {
+    const Ln = n(p, "L"), a = n(p, "a"), t = n(p, "t");
+    return [box([0, 0, 0], [Ln, a, t]).fuse(box([0, 0, 0], [Ln, t, a])) as S];
+  },
+  profile_channel: (p) => {
+    const Ln = n(p, "L"), hh = n(p, "h"), b = n(p, "b"), t = n(p, "t");
+    return [box([0, 0, -b / 2], [Ln, hh, b / 2]).cut(box([-1, t, -b / 2 + t], [Ln + 1, hh + 1, b / 2 - t])) as S];
+  },
+  profile_rect: (p) => {
+    const Ln = n(p, "L"), a = n(p, "a"), b = n(p, "b"), t = n(p, "t");
+    return [box([0, -b / 2, -a / 2], [Ln, b / 2, a / 2]).cut(box([-1, -b / 2 + t, -a / 2 + t], [Ln + 1, b / 2 - t, a / 2 - t])) as S];
+  },
+  strut_channel: (p) => {
+    const Ln = n(p, "L");
+    let c = box([0, 0, -20.5], [Ln, 41, 20.5]).cut(box([-1, 2.5, -18], [Ln + 1, 38.5, 18])).cut(box([-1, 38, -11], [Ln + 1, 42, 11])) as S;
+    const slots = Math.min(40, Math.floor(Ln / 50));
+    for (let i = 0; i < slots; i++) {
+      const x = (Ln / slots) * (i + 0.5);
+      c = c.cut(box([x - 14, -1, -4.5], [x + 14, 3.5, 4.5])) as S;
+    }
+    return [c];
+  },
+  wall_bracket: (p) => {
+    const Ln = n(p, "L"), H = n(p, "H"), a = n(p, "a");
+    return [
+      box([0, 0, -a / 2], [4, H, a / 2]),
+      box([0, H - 4, -a / 2], [Ln, H, a / 2]),
+      box([0, H - a, -2], [Ln, H, 2]),
+      bar([4, H * 0.15, 0], [Ln * 0.75, H - a, 0], a * 0.5, 4),
+    ];
+  },
+  sheet_panel: (p) => [box([-n(p, "W") / 2, 0, 0], [n(p, "W") / 2, n(p, "H"), n(p, "t")])],
+
+  // ---------------------------------------------------------- elétrica
+  elec_panel: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
+    return [
+      box([-W / 2, 0, 0], [W / 2, H, D]),
+      box([-W / 2 + 3, 3, D], [W / 2 - 3, H - 3, D + 3]),
+      box([W / 2 - 40, H / 2 - 30, D + 3], [W / 2 - 25, H / 2 + 30, D + 18]),
+      box([-W / 2 + 30, H - 70, D + 3], [W / 2 - 60, H - 30, D + 5]),
+      ...stubs(ports),
+    ];
+  },
+  isolator_switch: (_p, ports) => [
+    box([-50, 0, 0], [50, 130, 90]),
+    cyl(26, [0, 80, 90], [0, 80, 93]),
+    cyl(10, [0, 80, 93], [0, 80, 110]),
+    box([-8, 60, 105], [8, 100, 118]),
+    ...stubs(ports),
+  ],
+  mcb: (p) => {
+    const W = 18 * Math.max(1, Math.round(n(p, "poles")));
+    return [box([-W / 2, 0, 0], [W / 2, 90, 45]), box([-W / 2, 25, 45], [W / 2, 65, 70]), box([-W / 2 + 4, 40, 70], [W / 2 - 4, 50, 78]), box([-W / 2 - 2, 37.5, -7.5], [W / 2 + 2, 52.5, 0])];
+  },
+  contactor: (p) => {
+    const W = n(p, "W");
+    return [box([-W / 2, 0, 0], [W / 2, 85, 60]), box([-W / 2 + 3, 20, 60], [W / 2 - 3, 65, 80]), box([-W / 2 - 2, 35, -7.5], [W / 2 + 2, 50, 0])];
+  },
+  thermal_relay: () => [box([-22.5, 0, 0], [22.5, 70, 60]), box([-19, 15, 60], [19, 55, 75]), cyl(8, [0, 35, 75], [0, 35, 80])],
+  controller: (_p, ports) => [box([-38, -18, 0], [38, 18, 8]), box([-35.5, -14, -70], [35.5, 14, 0]), box([-30, -6, 8], [10, 10, 9]), ...stubs(ports)],
+  junction_box: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
+    return [box([-W / 2, 0, 0], [W / 2, H, D]), box([-W / 2 + 2, 2, D], [W / 2 - 2, H - 2, D + 4]), ...stubs(ports)];
+  },
+  cable_tray: (p) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    return [box([-Ln / 2, 0, -W / 2], [Ln / 2, H, W / 2]).cut(box([-Ln / 2 - 1, 1.5, -W / 2 + 1.5], [Ln / 2 + 1, H + 1, W / 2 - 1.5])) as S];
+  },
+  temp_sensor: (_p, ports) => [cyl(3, [0, 0, 0], [40, 0, 0]), cyl(4, [40, 0, 0], [50, 0, 0]), ...stubs(ports)],
+
+  frame_base: (p) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    const out: S[] = [];
+    for (const s of [-1, 1]) {
+      const z = s * (W / 2 - 40);
+      const rail = box([-Ln / 2, 0, z - 40], [Ln / 2, H, z + 40]);
+      const cut = s > 0 ? box([-Ln / 2 - 1, 6, z - 34], [Ln / 2 + 1, H - 6, z + 41]) : box([-Ln / 2 - 1, 6, z - 41], [Ln / 2 + 1, H - 6, z + 34]);
+      out.push(rail.cut(cut) as S);
+    }
+    for (const x of [-Ln / 2 + 30, 0, Ln / 2 - 30]) out.push(box([x - 30, H - 50, -W / 2 + 80], [x + 30, H, W / 2 - 80]));
+    return out;
+  },
+};
+
+export function buildLibrary(lib: string, params: Params): S {
+  const def = libDef(lib);
+  const fn = BUILDERS[lib];
+  if (!def || !fn) throw new Error(`Componente desconhecido na biblioteca: ${lib}`);
+  const p = { ...Object.fromEntries(def.params.map((k) => [k.key, k.def])), ...params };
+  const list = fn(p, def.ports(p));
+  return compound(list);
+}

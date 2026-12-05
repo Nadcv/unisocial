@@ -51,7 +51,14 @@ export type Request =
   | { type: "build"; part: PartDoc }
   | { type: "export"; format: "step" | "stl"; items: PlacedPart[] }
   | { type: "project"; items: PlacedPart[]; views: ViewRequest[] }
-  | { type: "checkStep"; data: string };
+  | { type: "checkStep"; data: string }
+  | { type: "interference"; items: (PlacedPart & { key: string })[]; minVolume: number };
+
+export interface Interference {
+  a: string;
+  b: string;
+  volume: number;
+}
 
 export type Envelope = { id: number } & Request;
 export type Reply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };

@@ -3,6 +3,7 @@
 import type { AssemblyDoc, Constraint, DrawingDoc, PartDoc, Project, SketchData } from "./types.ts";
 import { MATERIALS } from "./store.ts";
 import { solveMates } from "../assembly/mates.ts";
+import { refrigerationExample } from "./exampleRefrigeration.ts";
 
 let n = 0;
 const id = (p: string) => `${p}${++n}`;
@@ -168,5 +169,6 @@ export function exampleProject(): Project {
     notes: [{ id: "n1", x: 22, y: 262, text: "NOTAS:\n1. Arestas vivas quebradas 0,5 × 45°\n2. Tolerâncias gerais ISO 2768-m", size: 3.5 }],
     title: { author: "", company: "", material: b.material.name, drawingNo: "SUP-001", date: new Date().toISOString().slice(0, 10) },
   };
-  return { version: 1, name: "Exemplo", docs: [b, s, asm, drw], activeId: b.id };
+  const rf = refrigerationExample();
+  return { version: 1, name: "Exemplo", docs: [b, s, asm, drw, ...rf.docs], activeId: b.id };
 }

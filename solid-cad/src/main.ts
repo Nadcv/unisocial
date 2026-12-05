@@ -10,6 +10,8 @@ import { PartMode } from "./part/PartMode.ts";
 import { AssemblyMode } from "./assembly/AssemblyMode.ts";
 import { DrawingMode } from "./drawing/DrawingMode.ts";
 import { exampleProject } from "./core/example.ts";
+import { openLibrary } from "./library/LibraryPanel.ts";
+import { placedItems } from "./piping/assemblyItems.ts";
 
 const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing" } as const;
 const DOC_KIND = { part: "Peça", assembly: "Montagem", drawing: "Desenho" } as const;
@@ -89,9 +91,12 @@ class App implements AppCtx {
       q("undo", "Desfazer (Ctrl+Z)", () => s.undo(), !s.canUndo()),
       q("redo", "Refazer (Ctrl+Y)", () => s.redo(), !s.canRedo()),
       q("export", "Exportar…", (/* */) => this.exportMenu()),
+      h("button", { class: "qbtn lib-btn", title: "Biblioteca de componentes (frigoríficos, mecânicos e elétricos) e modelos 3D da internet", onclick: () => this.library() }, icon("library", 18), h("span", {}, "Biblioteca")),
     );
     const tabs = h("div", { class: "doctabs" });
     for (const d of s.project.docs) {
+      // peças da biblioteca embutidas numa montagem só aparecem quando abertas
+      if (d.kind === "part" && d.embedded && d.id !== s.project.activeId && s.project.docs.some((x) => x.id === d.embedded)) continue;
       const tab = h(
         "div",
         {
@@ -288,7 +293,7 @@ class App implements AppCtx {
         primary: true,
         action: () => {
           this.store.update((p) => {
-            p.docs = p.docs.filter((x) => x.id !== d.id);
+            p.docs = p.docs.filter((x) => x.id !== d.id && !(x.kind === "part" && x.embedded === d.id));
             if (!p.docs.length) {
               const np = newPart("Peça1");
               p.docs.push(np);
@@ -327,6 +332,22 @@ class App implements AppCtx {
     ]);
   }
 
+  library(opts: { tab?: "catalog" | "mine" | "web"; files?: File[] } = {}) {
+    const active = this.store.active;
+    if (active.kind === "assembly" && this.mode && "libraryInsert" in this.mode) return (this.mode as any).libraryInsert(opts);
+    openLibrary({
+      kernel: this.kernel,
+      assemblyId: null,
+      tab: opts.tab,
+      files: opts.files,
+      onInsert: (part) =>
+        this.store.update((p) => {
+          p.docs.push(part);
+          p.activeId = part.id;
+        }),
+    });
+  }
+
   drawingFor(sourceId: string) {
     const src = this.store.doc(sourceId)!;
     const doc = newDrawing(this.store.nextName("Desenho"));
@@ -338,6 +359,16 @@ class App implements AppCtx {
       { id: "v_left", sourceId, dir: "left", x: 0, y: 0, scale: 0, showHidden: true, parentId: "v_front", label: "Esquerda" },
       { id: "v_iso", sourceId, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
     ];
+    if (src.kind === "assembly" && (src.tubes ?? []).length) {
+      // montagens com tubagem: sem linhas ocultas (legibilidade), numeração e tabelas
+      doc.sheet = "A3";
+      for (const v of doc.views) {
+        v.showHidden = false;
+        v.tubeLabels = v.dir === "front" || v.dir === "iso";
+      }
+      doc.tables = [{ id: "tb_bend", kind: "bend", sourceId, x: 15, y: 200 }];
+      if (src.tubes!.some((t) => t.kind === "cable")) doc.tables.push({ id: "tb_cab", kind: "cables", sourceId, x: 135, y: 200 });
+    }
     this.store.update((p) => {
       p.docs.push(doc);
       p.activeId = doc.id;
@@ -438,10 +469,7 @@ class App implements AppCtx {
       d.kind === "part"
         ? [{ part: d }]
         : d.kind === "assembly"
-          ? d.components
-              .filter((c) => !c.hidden)
-              .map((c) => ({ part: this.store.doc<PartDoc>(c.partId)!, transform: c.transform }))
-              .filter((i) => i.part)
+          ? placedItems(d, (id) => this.store.doc(id))
           : [];
     if (!items.length) return toast("Nada para exportar.", "error");
     this.status(`A exportar ${format.toUpperCase()}…`);
@@ -474,6 +502,13 @@ class App implements AppCtx {
         h("li", {}, "Saia do esboço (✓ no canto) e use ", h("b", {}, "Ressalto extrudido"), ", ", h("b", {}, "Corte extrudido"), ", ", h("b", {}, "Revolução"), "…"),
         h("li", {}, "Selecione arestas no modelo e use ", h("b", {}, "Boleado"), " ou ", h("b", {}, "Chanfre"), "."),
         h("li", {}, "Clique com o botão direito na árvore para editar, suprimir, retroceder ou eliminar operações."),
+      ),
+      h("h3", {}, "Refrigeração, mecânica e elétrica"),
+      h("ul", {},
+        h("li", {}, h("b", {}, "Biblioteca"), " (barra de cima): compressores, condensadores, evaporadores, ventiladores, válvulas, fixações, perfis e material elétrico. Pesquise em português, inglês ou espanhol, ou importe o STEP do fabricante."),
+        h("li", {}, "Numa montagem, separador ", h("b", {}, "Tubagem e cabos"), ": ", h("b", {}, "Tubo de cobre"), " ou ", h("b", {}, "Cabo elétrico"), ", clique na ligação de origem e na de destino; ", h("b", {}, "Traçado automático"), " faz o percurso com dobras."),
+        h("li", {}, h("b", {}, "Tabela de dobragem"), ", ", h("b", {}, "Lista de cabos"), " e ", h("b", {}, "Lista de materiais"), " exportam CSV; nos desenhos podem ser colocadas na folha."),
+        h("li", {}, "Clique com o botão direito num componente para o ", h("b", {}, "substituir"), " (os tubos continuam ligados)."),
       ),
       h("h3", {}, "Rato"),
       h("ul", {},
@@ -543,6 +578,16 @@ class App implements AppCtx {
 }
 
 const app = new App();
+
+// largar ficheiros STEP/ZIP em qualquer sítio da janela: vão para "A minha biblioteca"
+window.addEventListener("dragover", (e) => {
+  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+});
+window.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.files.length || (e.target as HTMLElement).closest?.(".library")) return;
+  e.preventDefault();
+  app.library({ tab: "mine", files: Array.from(e.dataTransfer.files) });
+});
 (window as any).solidcad = app;
 
 // primeira visita: abrir o exemplo para haver algo para ver
