@@ -120,9 +120,9 @@ export const LIBRARY: LibDef[] = [
     cat: "units",
     name: t3("Grupo condensador carroçado", "Housed condensing unit", "Unidad condensadora carrozada"),
     desc: t3(
-      "Unidade compacta com caixa, bateria atrás, ventilador(es) à frente, quadro com controlador e válvulas de serviço do lado +X. Medidas e ligações conforme a ficha do fabricante.",
-      "Compact housed unit: coil at the back, fan(s) at the front, electrical box with controller and service valves on the +X side. Use the manufacturer's datasheet for sizes and connections.",
-      "Unidad compacta carrozada: batería detrás, ventilador(es) delante, cuadro con controlador y válvulas de servicio en el lado +X. Medidas y conexiones según la ficha del fabricante.",
+      "Unidade compacta sobre pés: ventilador(es) à esquerda da frente, bateria atrás, compartimento do compressor à direita; interruptor, controlador e válvulas de serviço na lateral +X. Medidas e ligações conforme a ficha do fabricante.",
+      "Compact unit on feet: fan(s) on the left of the front, coil at the back, compressor compartment on the right; main switch, controller and service valves on the +X side. Use the manufacturer's datasheet for sizes and connections.",
+      "Unidad compacta sobre patas: ventilador(es) a la izquierda del frente, batería detrás, compartimento del compresor a la derecha; interruptor, controlador y válvulas de servicio en el lado +X. Medidas y conexiones según la ficha del fabricante.",
     ),
     keywords: "grupo condensador unidade condensadora condensing unit unidad condensadora carroçado housed outdoor exterior compacto controlador controller optyma mlz scroll hermetico",
     web: t3("grupo condensador carroçado modelo 3D", "housed condensing unit 3D model", "unidad condensadora carrozada modelo 3D"),
@@ -130,8 +130,8 @@ export const LIBRARY: LibDef[] = [
       P.text("ref", t3("Referência da unidade", "Unit code", "Referencia de la unidad")),
       P.text("comp", t3("Compressor", "Compressor", "Compresor")),
       P.num("W", L.W, 1100),
-      P.num("H", L.H, 750),
-      P.num("D", L.Depth, 450),
+      P.num("H", L.H, 800),
+      P.num("D", L.Depth, 500),
       P.int("fans", L.fans, 1, 1, 3),
       P.num("fanD", L.fanD, 500),
       P.size("suc", L.suc, '7/8"'),
@@ -140,10 +140,10 @@ export const LIBRARY: LibDef[] = [
     ports: (p) => {
       const W = num(p, "W"), D = num(p, "D");
       return [
-        port("suction", "Válvula de aspiração", [W / 2 + 75, 150, -D / 2 + 110], [1, 0, 0], p.suc, 50),
-        port("liquid", "Válvula de líquido", [W / 2 + 75, 150, -D / 2 + 200], [1, 0, 0], p.liq, 50),
-        eport("power", "Alimentação", [W / 2 + 95, num(p, "H") * 0.5, D / 2 - 110], [1, 0, 0]),
-        eport("control", "Comando / sondas", [W / 2 + 95, num(p, "H") * 0.5, D / 2 - 60], [1, 0, 0], 15, 8),
+        port("suction", "Válvula de aspiração", [W / 2 + 75, 200, -D / 2 + 90], [1, 0, 0], p.suc, 50),
+        port("liquid", "Válvula de líquido", [W / 2 + 75, 140, -D / 2 + 170], [1, 0, 0], p.liq, 50),
+        eport("power", "Alimentação", [W / 2 + 15, 110, D / 2 - 150], [1, 0, 0]),
+        eport("control", "Comando / sondas", [W / 2 + 15, 110, D / 2 - 90], [1, 0, 0], 15, 8),
       ];
     },
     color: "#e4e6e8",

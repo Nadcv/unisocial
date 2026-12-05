@@ -154,32 +154,43 @@ const n = (p: Params, k: string) => Number(p[k]);
 const BUILDERS: Record<string, Builder> = {
   condensing_unit: (p, ports) => {
     const W = n(p, "W"), H = n(p, "H"), D = n(p, "D"), fans = Math.max(1, Math.round(n(p, "fans"))), fD = n(p, "fanD");
-    const zf = D / 2 - 160; // plano do ventilador (zona dos ventiladores à frente)
-    const out: S[] = [
-      // pés / longarinas
-      box([-W / 2, 0, -D / 2], [W / 2, 40, -D / 2 + 60]),
-      box([-W / 2, 0, D / 2 - 60], [W / 2, 40, D / 2]),
-      // corpo (compartimento do compressor e plenum) até ao plano do ventilador
-      box([-W / 2, 40, -D / 2 + 30], [W / 2, H, zf]),
-    ];
-    // bateria atrás: moldura e alhetas
-    out.push(box([-W / 2, 40, -D / 2], [-W / 2 + 25, H, -D / 2 + 30]), box([W / 2 - 25, 40, -D / 2], [W / 2, H, -D / 2 + 30]), box([-W / 2, H - 20, -D / 2], [W / 2, H, -D / 2 + 30]));
-    const rows = Math.max(4, Math.floor((H - 80) / 30));
+    const y0 = 60; // altura dos pés
+    const zf = D / 2 - 160; // plano dos ventiladores
+    // largura da zona dos ventiladores (à esquerda); à direita fica o compartimento do compressor
+    const fw = Math.min(W * 0.68, fans * (fD + 110));
+    const xs = -W / 2 + fw; // divisória ventiladores | compressor
+    const pitch = fw / fans;
+    const r = Math.min(fD / 2 + 8, pitch / 2 - 15, (H - y0) / 2 - 20);
+    const yc = y0 + (H - y0) / 2;
+    const out: S[] = [];
+    // quatro pés
+    for (const x of [-W / 2, W / 2 - 50]) for (const z of [-D / 2, D / 2 - 50]) out.push(box([x, 0, z], [x + 50, y0 + 5, z + 50]));
+    // base, teto (com aba) e parte de trás da zona dos ventiladores
+    out.push(box([-W / 2, y0, -D / 2], [W / 2, y0 + 8, D / 2]));
+    out.push(box([-W / 2 - 8, H - 10, -D / 2 - 8], [W / 2 + 8, H, D / 2 + 8]));
+    // bateria atrás (alhetas) na zona dos ventiladores e lateral esquerda
+    out.push(box([-W / 2, y0, -D / 2], [xs, H - 10, -D / 2 + 6]));
+    const rows = Math.max(4, Math.floor((H - y0 - 40) / 28));
     for (let i = 0; i < rows; i++) {
-      const y = 50 + ((H - 80) / rows) * i;
-      out.push(box([-W / 2 + 25, y, -D / 2 + 4], [W / 2 - 25, y + 6, -D / 2 + 30]));
+      const y = y0 + 20 + ((H - y0 - 40) / rows) * i;
+      out.push(box([-W / 2 + 20, y, -D / 2 + 6], [xs - 20, y + 5, -D / 2 + 40]));
+      out.push(box([-W / 2 + 6, y, -D / 2 + 20], [-W / 2 + 40, y + 5, zf - 20]));
     }
-    // zona dos ventiladores: laterais, teto, base e painel frontal com aberturas
-    out.push(box([-W / 2, 40, zf], [-W / 2 + 4, H, D / 2]), box([W / 2 - 4, 40, zf], [W / 2, H, D / 2]), box([-W / 2, H - 4, zf], [W / 2, H, D / 2]), box([-W / 2, 40, zf], [W / 2, 44, D / 2]));
-    const pitch = W / fans;
-    const r = Math.min(fD / 2 + 8, pitch / 2 - 15, (H - 60) / 2 - 10);
-    let front = box([-W / 2, 40, D / 2 - 4], [W / 2, H, D / 2]);
-    for (let i = 0; i < fans; i++) front = front.cut(cyl(r, [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, D / 2 - 10], [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, D / 2 + 10])) as S;
-    out.push(front);
-    for (let i = 0; i < fans; i++) out.push(...place(axialFan(Math.min(fD, 2 * r - 20), 4, 2 * r + 20), 0, [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, zf]));
-    // quadro elétrico com controlador e válvulas de serviço do lado +X
-    out.push(box([W / 2, H * 0.32, D / 2 - 220], [W / 2 + 80, H * 0.78, D / 2 - 20]));
-    out.push(box([W / 2 + 80, H * 0.66, D / 2 - 150], [W / 2 + 86, H * 0.74, D / 2 - 90]));
+    out.push(box([-W / 2, y0, -D / 2 + 40], [-W / 2 + 6, H - 10, -D / 2 + 46]));
+    out.push(box([-W / 2, y0, zf - 6], [xs, H - 10, zf]));
+    // painel frontal da zona dos ventiladores com aberturas e ventiladores
+    let front = box([-W / 2, y0, D / 2 - 4], [xs, H - 10, D / 2]);
+    for (let i = 0; i < fans; i++) front = front.cut(cyl(r, [-W / 2 + pitch * (i + 0.5), yc, D / 2 - 10], [-W / 2 + pitch * (i + 0.5), yc, D / 2 + 10])) as S;
+    out.push(front, box([-W / 2, y0, zf], [-W / 2 + 4, H - 10, D / 2]));
+    for (let i = 0; i < fans; i++) out.push(...place(axialFan(Math.min(fD, 2 * r - 20), 4, 2 * r + 20), 0, [-W / 2 + pitch * (i + 0.5), yc, zf]));
+    // compartimento do compressor (fechado) e painel frontal removível
+    out.push(box([xs, y0, -D / 2], [W / 2, H - 10, D / 2 - 4]));
+    out.push(box([xs + 15, y0 + 15, D / 2 - 4], [W / 2 - 15, H - 25, D / 2]));
+    // lateral direita: interruptor principal e visor do controlador
+    out.push(box([W / 2, H * 0.72, D / 2 - 170], [W / 2 + 30, H * 0.82, D / 2 - 110]));
+    out.push(cyl(14, [W / 2 + 30, H * 0.77, D / 2 - 140], [W / 2 + 55, H * 0.77, D / 2 - 140]));
+    out.push(box([W / 2, H * 0.55, D / 2 - 180], [W / 2 + 8, H * 0.66, D / 2 - 100]));
+    // válvulas de serviço
     for (const q of ports.filter((q) => q.kind !== "elec")) out.push(cyl(q.od * 0.9, [W / 2, q.pos[1], q.pos[2]], [W / 2 + 25, q.pos[1], q.pos[2]]), box([W / 2 + 6, q.pos[1], q.pos[2] - 8], [W / 2 + 18, q.pos[1] + 30, q.pos[2] + 8]));
     out.push(...stubs(ports));
     return out;
