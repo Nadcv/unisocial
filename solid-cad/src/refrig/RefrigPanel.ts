@@ -326,8 +326,9 @@ export function refrigReportHtml(asm: AssemblyDoc, get: DocGetter, opts: { title
   const kg = d.nameplateKg || ch.kg;
   const prod = PRODUCTS.find((p) => p.id === room.product)?.name ?? "";
   const n2 = (v: number, dd = 2) => f1(v, dd);
+  const sec = (i: number, t: string) => (opts.title === false ? `<h3>2.${i} ${t}</h3>` : `<h2>${i}. ${t}</h2>`);
   let s = opts.title === false ? "" : `<h1>Cálculo frigorífico — ${esc(asm.name)}</h1><div class="muted">${new Date().toLocaleDateString("pt-PT")}</div>`;
-  s += `<h2>1. Balanço térmico da câmara</h2>` + kv([
+  s += sec(1, "Balanço térmico da câmara") + kv([
     ["Dimensões interiores", `${room.L} × ${room.W} × ${room.H} m (${n2(r.volume, 1)} m³)`],
     ["Temperatura / humidade interior", `${room.ti} °C / ${room.rhi} %`],
     ["Exterior", `${room.to} °C / ${room.rho} % · pavimento ${room.tg} °C`],
@@ -335,7 +336,7 @@ export function refrigReportHtml(asm: AssemblyDoc, get: DocGetter, opts: { title
     ["Produto", `${prod}: ${room.massDay} kg/dia a ${room.tin} °C`],
   ]);
   s += htmlTable(["Parcela", "kWh/dia", "Detalhe"], r.lines.map((l) => [l.name, n2(l.kwh), l.detail]), { num: [1], foot: [["Total", n2(r.totalKwh), `${room.runHours} h/dia de funcionamento`], ["Potência frigorífica necessária", n2(r.kw) + " kW", `evaporação sugerida ${n2(r.te, 0)} °C`]] });
-  s += `<h2>2. Ciclo e tubagem</h2>` + kv([
+  s += sec(2, "Ciclo e tubagem") + kv([
     ["Fluido", `${f.name} (GWP ${f.gwp}, ${f.safety})`],
     ["Potência / temperaturas", `${d.cycle.q0} kW · evaporação ${d.cycle.te} °C (${n2(e.p - 1.013)} bar rel.) · condensação ${d.cycle.tc} °C (${n2(k.p - 1.013)} bar rel.)`],
     ["Sobreaquecimento / sub-arrefecimento", `${d.cycle.sh} K / ${d.cycle.sc} K`],
@@ -348,7 +349,7 @@ export function refrigReportHtml(asm: AssemblyDoc, get: DocGetter, opts: { title
       return [LIMITS[l].label + (d.lines[l].riser ? " (com subida)" : ""), `${d.lines[l].len} m`, res.best.size.key, `${n2(res.best.v, 1)} m/s`, `${n2(res.best.dT)} K`, [...res.best.notes, ...res.notes].join("; ") || "OK"];
     }),
   );
-  s += `<h2>3. Carga de fluido e F-gas</h2>` + htmlTable(["Parcela", "kg", "Detalhe"], ch.rows.map((x) => [x.name, n2(x.kg), x.detail]), { num: [1], foot: [["Total estimado", n2(ch.kg), `${n2(ch.tco2)} t CO₂ eq`]] });
+  s += sec(3, "Carga de fluido e F-gas") + htmlTable(["Parcela", "kg", "Detalhe"], ch.rows.map((x) => [x.name, n2(x.kg), x.detail]), { num: [1], foot: [["Total estimado", n2(ch.kg), `${n2(ch.tco2)} t CO₂ eq`]] });
   if (d.nameplateKg) s += `<p>Carga indicada na chapa: <b>${n2(d.nameplateKg)} kg</b></p>`;
   s += `<ul>${fgasDuties(f, kg).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
   s += `<p class="muted">Propriedades dos fluidos aproximadas (±5 %). Confirme as medidas finais com o software do fabricante do compressor e do fluido.</p>`;
@@ -361,7 +362,7 @@ export function logReportHtml(asm: AssemblyDoc, get: DocGetter): string {
   const cy = cycle(d.cycle);
   const kg = d.nameplateKg || charge(cy, d.cycle, chargeInput(asm, get, d).input).kg;
   const KIND: Record<string, string> = { check: "Verificação de fugas", leak: "Fuga detetada", repair: "Reparação", charge: "Carga", recover: "Recuperação" };
-  let s = `<h2>Plano de manutenção preventiva</h2>` + htmlTable(["Tarefa", "Periodicidade", "Data", "Rubrica"], maintenancePlan(cy.f, kg).map((m) => [m.task, m.every, "", ""]));
+  let s = `<h2>Manutenção: plano preventivo</h2>` + htmlTable(["Tarefa", "Periodicidade", "Data", "Rubrica"], maintenancePlan(cy.f, kg).map((m) => [m.task, m.every, "", ""]));
   s += `<h2>Registo de intervenções (Reg. F-gas)</h2>` + htmlTable(["Data", "Intervenção", "kg", "Técnico", "Observações"], [...d.leaks.sort((a, b) => a.date.localeCompare(b.date)).map((l) => [ptDate(l.date), KIND[l.kind] ?? l.kind, l.kg ? f1(l.kg, 2) : "", l.tech, l.note]), ...Array.from({ length: Math.max(0, 8 - d.leaks.length) }, () => ["", "", "", "", ""])], { num: [2] });
   return s;
 }

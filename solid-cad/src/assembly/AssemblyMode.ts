@@ -1,6 +1,7 @@
 // Modo Montagem: componentes, manipulador 3D e relações de posicionamento.
 
 import { openRefrig } from "../refrig/RefrigPanel.ts";
+import { companyDialog, dossier, pricesDialog, quoteDialog } from "../docs/DocsPanel.ts";
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import type { AssemblyDoc, Component, ExplodeStep, FaceGeom, Mate, MateType, PartDoc, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
@@ -421,6 +422,15 @@ export class AssemblyMode implements Mode {
         groups: [
           [b("refrig", "Balanço térmico", () => openRefrig(this.ctx, this.asmId, "room")), b("tube", "Dimensionar tubagem", () => openRefrig(this.ctx, this.asmId, "pipes"))],
           [b("valve", "Carga de fluido e F-gas", () => openRefrig(this.ctx, this.asmId, "charge")), b("mass", "Registo e manutenção", () => openRefrig(this.ctx, this.asmId, "log"))],
+        ],
+      },
+      {
+        id: "docs",
+        label: "Documentação",
+        groups: [
+          [b("pdf", "Orçamento", () => quoteDialog(this.ctx, this.asmId)), b("bendTable", "Tabela de preços", () => pricesDialog())],
+          [b("drawing", "Dossiê técnico", () => dossier(this.ctx, this.asmId), { title: "Lista de material, cálculo frigorífico, F-gas, cabos, manutenção e esquemas num só PDF" }), b("mass", "Registo F-gas e manutenção", () => openRefrig(this.ctx, this.asmId, "log"))],
+          [b("component", "Dados da empresa", () => companyDialog())],
         ],
       },
       {

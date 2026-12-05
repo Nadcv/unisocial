@@ -1649,3 +1649,14 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+.datatable.quote td {
+  white-space: normal;
+  vertical-align: middle;
+}
+.datatable.quote input[type="text"] {
+  width: 100%;
+  min-width: 90px;
+}
+.datatable tr.unpriced td {
+  background: #fff6d6;
+}
