@@ -17,6 +17,7 @@ import { resolvePlane, toWorld } from "../core/planes.ts";
 import { findProfiles, type Loop, type Region } from "../sketch/profiles.ts";
 import { add, dist, len, norm, scale, sub } from "../core/math.ts";
 import { buildLibrary, tubeSolid } from "./library.ts";
+import { importStepCached } from "./topo.ts";
 
 type Shape3D = R.Shape3D;
 
@@ -243,7 +244,7 @@ export async function buildPart(part: PartDoc): Promise<BuildResult> {
           break;
         }
         case "import": {
-          const shape = (await R.importSTEP(new Blob([f.data]))) as Shape3D;
+          const shape = (await importStepCached(f.data)) as Shape3D;
           tools.set(f.id, { tool: shape.clone(), op: "add" });
           body = applyOp(body, shape, "add");
           break;
@@ -413,7 +414,7 @@ export function edgeInfo(oc: any, e: R.Edge): EdgeInfo {
 
 /** Separa um ficheiro STEP nos seus sólidos (os maiores primeiro); os que passam de maxParts ficam juntos numa peça. */
 export async function splitStep(data: string, maxParts: number): Promise<{ step: string; bbox: [Vec3, Vec3]; count: number }[]> {
-  const s = await R.importSTEP(new Blob([data]));
+  const s = await importStepCached(data);
   let solids: Shape3D[] = (s as unknown as { solids: Shape3D[] }).solids ?? [];
   if (!solids.length) solids = [s as Shape3D];
   const size = (x: Shape3D) => {

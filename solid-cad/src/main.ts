@@ -1,6 +1,6 @@
 import "./style.css";
 import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
-import { Kernel } from "./kernel/client.ts";
+import { CANCELLED, Kernel } from "./kernel/client.ts";
 import type { BuildReply } from "./kernel/protocol.ts";
 import type { AnyDoc, PartDoc, Project } from "./core/types.ts";
 import { Viewport3D } from "./ui/Viewport3D.ts";
@@ -50,7 +50,10 @@ class App implements AppCtx {
 
   constructor() {
     this.layout();
-    this.kernel.onBusy = (b) => this.busyDot.classList.toggle("on", b);
+    this.kernel.onBusy = (b) => {
+      this.busyDot.classList.toggle("on", b);
+      this.watchKernel(b);
+    };
     this.kernel.ready
       .then(() => this.status("Kernel OpenCascade pronto."))
       .catch((e) => this.status("Falha a carregar o kernel: " + e.message));
@@ -213,6 +216,49 @@ class App implements AppCtx {
     el.textContent = label[s.status] ?? s.status;
   }
 
+  // ------------------------------------------------------------ trabalho longo do kernel
+
+  private busySince = 0;
+  private busyTimer = 0;
+  private busyBox: HTMLElement | null = null;
+  /** Ao fim de 3 s de trabalho contínuo mostra o tempo decorrido e um botão para cancelar. */
+  private watchKernel(busy: boolean) {
+    if (!busy) {
+      clearInterval(this.busyTimer);
+      this.busyTimer = 0;
+      this.busySince = 0;
+      this.busyBox?.remove();
+      this.busyBox = null;
+      return;
+    }
+    if (this.busyTimer) return;
+    this.busySince = performance.now();
+    this.busyTimer = window.setInterval(() => {
+      const s = Math.round((performance.now() - this.busySince) / 1000);
+      if (s < 3) return;
+      if (!this.busyBox) {
+        this.busyBox = h(
+          "div",
+          { class: "busy-box" },
+          h("span", { class: "busy-spin" }),
+          h("span", { class: "busy-text" }),
+          h("button", { class: "btn", onclick: () => this.cancelKernel() }, "Cancelar"),
+        );
+        document.body.append(this.busyBox);
+      }
+      const mm = Math.floor(s / 60), ss = String(s % 60).padStart(2, "0");
+      this.busyBox.querySelector(".busy-text")!.textContent =
+        `A calcular o modelo… ${mm}:${ss}` + (s > 20 ? " · modelos grandes de fabricantes podem demorar alguns minutos" : "");
+    }, 500);
+  }
+
+  cancelKernel() {
+    this.kernel.restart();
+    this.status("Cálculo cancelado. O modelo que estava a ser calculado fica por mostrar até ser alterado.");
+    toast("Cancelado. Para modelos muito grandes use a versão simplificada do fabricante ou importe só os componentes necessários.", "info");
+    this.kernel.ready.then(() => this.status("Kernel OpenCascade pronto.")).catch(() => {});
+  }
+
   // ------------------------------------------------------------ reconstruções
 
   build(part: PartDoc): Promise<BuildReply> {
@@ -220,10 +266,19 @@ class App implements AppCtx {
     const hit = this.builds.get(part.id);
     if (hit && hit.key === key) return hit.promise;
     const entry: { key: string; promise: Promise<BuildReply>; reply?: BuildReply } = { key, promise: null as any };
-    entry.promise = this.kernel.build(part).then((r) => {
-      entry.reply = r;
-      return r;
-    });
+    entry.promise = this.kernel.build(part).then(
+      (r) => {
+        entry.reply = r;
+        return r;
+      },
+      (e: Error) => {
+        if (e.message !== CANCELLED) throw e;
+        // cancelado: fica com um erro em cache para não voltar a calcular sozinho (só quando a peça mudar)
+        const r: BuildReply = { partId: part.id, mesh: null, props: null, errors: { _kernel: "Cálculo cancelado. Para tentar de novo, altere a peça ou volte a abrir o SolidCAD; para desistir, elimine a peça." }, warnings: {}, ms: 0 };
+        entry.reply = r;
+        return r;
+      },
+    );
     this.builds.set(part.id, entry);
     return entry.promise;
   }
@@ -506,7 +561,7 @@ class App implements AppCtx {
   }
 
   async importStepAsPart(name: string, text: string) {
-    this.status("A importar STEP…");
+    this.status(`A importar STEP (${(text.length / 1e6).toFixed(1)} MB)…`);
     try {
       const faces = await this.kernel.checkStep(text);
       const part = newPart(this.store.nextName(name.replace(/\.(step|stp|p21)$/i, "") || "Importada"));
@@ -518,6 +573,7 @@ class App implements AppCtx {
       toast(`STEP importado (${faces} faces).`, "ok");
     } catch (e) {
       this.status("");
+      if ((e as Error).message === CANCELLED) return;
       toast("STEP inválido: " + stepErrorText(e), "error");
     }
   }
@@ -623,6 +679,7 @@ class App implements AppCtx {
         h("li", {}, "Ctrl+Z / Ctrl+Y: desfazer/refazer · Delete: eliminar · Ctrl+S: guardar"),
         h("li", {}, "No esboço: L linha, R retângulo, C círculo, A arco, D cota, T aparar"),
       ),
+      h("p", { class: "msg info" }, "Modelos STEP grandes podem demorar: quando um cálculo passa de 3 s aparece o tempo decorrido e o botão Cancelar. Para máquinas completas prefira o modelo simplificado do fabricante ou Biblioteca → A minha biblioteca → Abrir como montagem editável."),
       h("p", { class: "msg info" }, "O projeto é gravado automaticamente no navegador. Use Guardar para ter uma cópia em ficheiro. Publicada num servidor (npm run build), a aplicação pode ser instalada no telemóvel, tablet ou PC e funciona sem internet depois da primeira abertura."),
       h(
         "div",

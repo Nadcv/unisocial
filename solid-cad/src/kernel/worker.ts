@@ -6,6 +6,7 @@ import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
 import { buildPart, edgeInfo, faceGeom, splitStep } from "./build.ts";
+import { importStepCached, installFastTopology, meshTolerance } from "./topo.ts";
 import { CAMERAS } from "./cameras.ts";
 import { profileOf } from "./profile.ts";
 import type { BuildReply, Envelope, MeshData, PlacedPart, Reply, ViewReply, ViewRequest } from "./protocol.ts";
@@ -19,6 +20,7 @@ function init() {
     ready = (async () => {
       oc = await (opencascade as any)({ locateFile: () => wasmUrl });
       R.setOC(oc);
+      installFastTopology();
     })();
   }
   return ready;
@@ -71,8 +73,9 @@ function meshOf(shape: R.Shape3D): MeshData {
   const eIndex = new Map<number, number>();
   edges.forEach((e, i) => eIndex.set(e.hashCode, i));
 
-  const m = shape.mesh({ tolerance: 0.05, angularTolerance: 0.25 });
-  const em = shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.25 });
+  const tol = meshTolerance(shape);
+  const m = shape.mesh(tol);
+  const em = shape.meshEdges(tol);
   return {
     vertices: new Float32Array(m.vertices),
     normals: new Float32Array(m.normals),
@@ -208,9 +211,9 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
     case "splitStep":
       return { result: await splitStep(msg.data, msg.maxParts) };
     case "checkStep": {
-      const s = await R.importSTEP(new Blob([msg.data]));
+      // a forma lida fica em cache: a construção da peça a seguir não volta a ler o ficheiro
+      const s = await importStepCached(msg.data);
       const n = s.faces.length;
-      s.delete();
       return { result: n };
     }
   }

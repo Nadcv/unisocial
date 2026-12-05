@@ -226,6 +226,7 @@ export async function modelsFromUrl(url: string): Promise<FoundModel[]> {
 /** Mensagem compreensível para uma falha do núcleo ao ler um STEP. */
 export function stepErrorText(e: unknown): string {
   const m = String((e as Error)?.message ?? e);
+  if (m === "CANCELADO") return "cancelado.";
   if (/Failed to load STEP/i.test(m)) return "o núcleo não conseguiu ler o ficheiro (STEP incompleto ou de uma versão não suportada). Tente descarregá-lo outra vez ou peça o formato STEP AP214.";
   if (/memory|alloc|Aborted|OOM/i.test(m)) return "o modelo é demasiado grande para o navegador. Use Biblioteca → A minha biblioteca → Abrir como montagem editável, ou peça ao fabricante um modelo simplificado.";
   return m;

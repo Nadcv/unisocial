@@ -1,18 +1,34 @@
 import type { BuildReply, Interference, ProfileReply, StepSolid, PlacedPart, Reply, Request, ViewReply, ViewRequest } from "./protocol.ts";
 import type { PartDoc, ViewDir } from "../core/types.ts";
 
+export const CANCELLED = "CANCELADO";
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 
 /** Cliente RPC do Web Worker do kernel. */
 export class Kernel {
-  private worker: Worker;
+  private worker!: Worker;
   private nextId = 1;
   private pending = new Map<number, Pending>();
-  readonly ready: Promise<void>;
+  ready!: Promise<void>;
   busy = 0;
   onBusy?: (busy: boolean) => void;
 
   constructor() {
+    this.spawn();
+  }
+
+  /** Para o trabalho em curso (termina o worker) e arranca um kernel novo. Os pedidos pendentes falham com CANCELADO. */
+  restart() {
+    this.worker.terminate();
+    for (const p of this.pending.values()) p.reject(new Error(CANCELLED));
+    this.pending.clear();
+    this.busy = 0;
+    this.onBusy?.(false);
+    this.spawn();
+  }
+
+  private spawn() {
     this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (ev: MessageEvent<Reply>) => {
       const r = ev.data;

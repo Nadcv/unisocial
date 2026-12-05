@@ -1710,3 +1710,34 @@ textarea {
     flex-wrap: wrap;
   }
 }
+.busy-box {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #d5dce4;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  padding: 8px 10px 8px 14px;
+  font-size: 13px;
+  max-width: 92vw;
+}
+.busy-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #c9d6e6;
+  border-top-color: #1a73e8;
+  border-radius: 50%;
+  animation: busyspin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes busyspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
