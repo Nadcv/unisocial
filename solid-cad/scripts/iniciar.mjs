@@ -16,7 +16,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { isKept, newer, parseVersion, readTar, relPath } from "./atualizacao-lib.mjs";
+import { isKept, removable, newer, parseVersion, readTar, relPath } from "./atualizacao-lib.mjs";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API = "https://api.github.com";
@@ -117,7 +117,7 @@ function apply(files) {
       fs.writeFileSync(full, data);
       if (rel.endsWith(".command")) fs.chmodSync(full, 0o755);
     }
-    for (const rel of before.keys()) if (!files.has(rel)) fs.rmSync(path.join(APP, ...rel.split("/")), { force: true });
+    for (const rel of before.keys()) if (!files.has(rel) && removable(rel)) fs.rmSync(path.join(APP, ...rel.split("/")), { force: true });
   } catch (e) {
     for (const rel of files.keys()) if (!before.has(rel)) fs.rmSync(path.join(APP, ...rel.split("/")), { force: true });
     for (const [rel, data] of before) {

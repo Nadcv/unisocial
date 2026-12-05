@@ -68,3 +68,9 @@ export function relPath(tarPath, subdir) {
 export const KEEP = ["node_modules", "dist", "_atualizacao", "Versoes_anteriores", ".github_token", "atualizacao.json", "atualizacoes.log", "Projetos"];
 
 export const isKept = (rel) => KEEP.includes(rel.split("/")[0]);
+
+/** Pastas que são só do programa: lá dentro, um ficheiro que deixou de existir na versão nova é apagado.
+ *  Fora delas nunca se apaga nada (pode ser um ficheiro do utilizador). */
+export const PROGRAM_DIRS = ["src", "scripts", "tests", "public"];
+
+export const removable = (rel) => rel.includes("/") && PROGRAM_DIRS.includes(rel.split("/")[0]);

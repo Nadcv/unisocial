@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync, gunzipSync } from "node:zlib";
 // @ts-ignore módulo JS do atualizador
-import { isKept, newer, parseVersion, readTar, relPath } from "../scripts/atualizacao-lib.mjs";
+import { isKept, newer, removable, parseVersion, readTar, relPath } from "../scripts/atualizacao-lib.mjs";
 
 function tarEntry(name: string, data: string, type = "0"): Buffer {
   const body = Buffer.from(data);
@@ -47,4 +47,10 @@ test("tar do GitHub: pax, nomes longos e pasta do programa", () => {
 test("o atualizador nunca toca nos dados nem na instalação", () => {
   for (const p of ["node_modules/three/x.js", ".github_token", "Versoes_anteriores/1.0.0/a", "atualizacao.json"]) assert.ok(isKept(p));
   for (const p of ["src/main.ts", "package.json", "Abrir SolidCAD (Windows).bat"]) assert.ok(!isKept(p));
+});
+
+test("só se apagam ficheiros antigos dentro das pastas do programa", () => {
+  assert.ok(removable("src/velho.ts"));
+  assert.ok(!removable("notas.txt"));
+  assert.ok(!removable("Desenhos/peca.step"));
 });
