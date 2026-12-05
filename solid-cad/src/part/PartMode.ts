@@ -31,6 +31,7 @@ import { openLibrary } from "../library/LibraryPanel.ts";
 import { saveUserLib } from "../library/userlib.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
+import { openCnc } from "../cnc/CncPanel.ts";
 
 type Sel =
   | { kind: "feature"; id: string }
@@ -685,8 +686,28 @@ export class PartMode implements Mode {
           ...(["line", "rect", "circle", "arc", "slot", "polygon"] as SketchTool[]).map((t) => b(t === "arc" ? "arc" : t, TOOL_LABELS[t], () => this.sketchCommand(t), { disabled: !!this.pm })),
         ]],
       },
+      {
+        id: "cnc",
+        label: "CNC",
+        groups: [
+          [b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte, trajetórias e exportação de G-code, DXF e SVG" })],
+          [
+            b("extrude", "Chapa por extrusão", () => this.newFeature("extrude", "add"), { disabled: busy, title: "Desenhe o contorno num esboço e extrude-o com a espessura da chapa" }),
+            b("cutExtrude", "Furo / recorte", () => this.newFeature("extrude", "cut"), { disabled: busy }),
+            b("fillet", "Boleado", () => this.newFeature("fillet"), { disabled: busy }),
+          ],
+        ],
+      },
       this.evaluateTab(),
     ];
+  }
+
+  private openCnc() {
+    if (!this.part.features.length) {
+      toast("A peça está vazia: desenhe um esboço e extrude-o primeiro", "error");
+      return;
+    }
+    void openCnc(this.ctx, this.part);
   }
 
   private evaluateTab(): RibbonTab {

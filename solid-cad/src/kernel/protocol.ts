@@ -51,9 +51,19 @@ export type Request =
   | { type: "build"; part: PartDoc }
   | { type: "export"; format: "step" | "stl"; items: PlacedPart[] }
   | { type: "project"; items: PlacedPart[]; views: ViewRequest[] }
+  | { type: "profile"; items: PlacedPart[]; dir: ViewDir; at?: number }
   | { type: "checkStep"; data: string }
   | { type: "splitStep"; data: string; maxParts: number }
   | { type: "interference"; items: (PlacedPart & { key: string })[]; minVolume: number };
+
+/** Contorno de corte: secção da peça a meia espessura, vista segundo "dir" (caminhos SVG, y para baixo). */
+export interface ProfileReply {
+  paths: string[];
+  /** espessura da peça na direção de vista (mm) */
+  thickness: number;
+  /** true = secção exata; false = projeção simples (a secção falhou) */
+  section: boolean;
+}
 
 export interface Interference {
   a: string;

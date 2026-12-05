@@ -274,6 +274,42 @@ export const SYMBOLS: SymbolDef[] = [
     pins: [pin("L1", 0, -10), pin("L2", 10, -10), pin("L3", 20, -10), pin("11", 5, 10), pin("14", 15, 10)], box: [-5, -10, 25, 10], pinLabels: true,
   },
 
+  // ================================================== elétrico — instalações (simbologia portuguesa, plantas)
+  // Símbolos de planta (EN 60617-11, usados nos projetos de instalações elétricas em Portugal):
+  // um ponto de ligação em baixo (0, 5), para ligar as canalizações vindas do quadro.
+  ...([
+    ["ip_light", "Ponto de luz (teto)", "E", "ponto de luz teto candeeiro lampada iluminacao light point punto de luz", `${C(0, 0, 3.5)}${P("M-2.5 -2.5l5 5m0 -5l-5 5M0 3.5V5")}`],
+    ["ip_wall_light", "Aplique (ponto de luz de parede)", "E", "aplique parede ponto de luz wall light", `${C(0, -1, 3)}${P("M-2.1 -3.1l4.2 4.2m0 -4.2l-4.2 4.2M0 2V5M-4 5H4")}`],
+    ["ip_spot", "Foco encastrado (downlight)", "E", "foco encastrado downlight spot led teto", `${C(0, 0, 3.5)}${C(0, 0, 1.2, ` fill="currentColor"`)}${P("M0 3.5V5")}`],
+    ["ip_fluor", "Armadura fluorescente / LED linear", "E", "armadura fluorescente led linear calha tubular luminaria", `${P("M-9 -1.5H9M-9 1.5H9M-9 -3V3M9 -3V3M0 1.5V5")}`],
+    ["ip_emergency", "Bloco autónomo de emergência", "E", "iluminacao de emergencia bloco autonomo baes saida emergency light", `${R(-6, -4, 12, 7)}${C(0, -0.5, 2.2)}${P("M-1.5 -2l3 3m0 -3l-3 3")}${F("M-6 3l2.5 -3.5v3.5z")}${P("M0 3V5")}`],
+    ["ip_switch", "Interruptor simples", "S", "interruptor simples comando de iluminacao switch one way", `${C(0, 2, 1.5)}${P("M1 1L6 -4l1.4 1.4M0 3.5V5")}`],
+    ["ip_switch_double", "Interruptor duplo (comutador de lustre)", "S", "interruptor duplo comutador de lustre two gang double switch", `${C(0, 2, 1.5)}${P("M1 1L6 -4l1.4 1.4M4.6 -2.6l1.4 1.4M0 3.5V5")}`],
+    ["ip_twoway", "Comutador de escada", "S", "comutador de escada lustre two way switch conmutador", `${C(0, 2, 1.5)}${P("M1 1L6 -4l1.4 1.4M-1 3L-6 8")}${P("M-6 8l-1.4 -1.4")}${P("M1.5 2H5")}`],
+    ["ip_intermediate", "Inversor (comutador intermédio)", "S", "inversor comutador intermedio cruzamento intermediate switch cruzamiento", `${C(0, 2, 1.5)}${P("M1 1L6 -4l1.4 1.4M-1 1L-6 -4l-1.4 1.4M1 3L5 7M-1 3L-5 7")}`],
+    ["ip_dimmer", "Regulador de luz (variador)", "S", "regulador variador dimmer intensidade luz", `${C(0, 2, 1.5)}${P("M1 1L6 -4l1.4 1.4M-3 -1L2 -6")}${F("M2 -6l-2.2 0.6l1.6 1.6z")}${P("M0 3.5V5")}`],
+    ["ip_pushbutton", "Botão de pressão (campainha / minuteria)", "S", "botao de pressao campainha minuteria push button pulsador", `${C(0, 1.5, 2.5)}${C(0, 1.5, 1, ` fill="currentColor"`)}${P("M0 4V5")}`],
+    ["ip_motion", "Detetor de movimento (comando de iluminação)", "B", "detetor de movimento presenca pir sensor iluminacao automatica", `${R(-3.5, -3, 7, 6)}${P("M-2 1.5a2.5 2.5 0 0 1 4 0M-1 -0.5a1.3 1.3 0 0 1 2 0M0 3V5")}`],
+    ["ip_socket", "Tomada com terra (16 A)", "X", "tomada com terra schuko socket outlet 16a enchufe", `${P("M-4 2a4 4 0 0 1 8 0zM0 -2V-5M0 2V5")}`],
+    ["ip_socket2", "Tomada dupla com terra", "X", "tomada dupla com terra double socket outlet 2x", `${P("M-4 2a4 4 0 0 1 8 0zM-1.2 -1.8V-5M1.2 -1.8V-5M0 2V5")}`],
+    ["ip_socket_ip", "Tomada estanque (IP44 / IP55)", "X", "tomada estanque ip44 ip55 exterior humido waterproof socket", `${F("M-4 2a4 4 0 0 1 8 0z")}${P("M0 -2V-5M0 2V5")}`],
+    ["ip_socket_switch", "Tomada com interruptor", "X", "tomada com interruptor switched socket", `${P("M-4 2a4 4 0 0 1 8 0zM0 -2V-5M0 2V5M3 -0.5L7 -4.5l1.2 1.2")}`],
+    ["ip_socket3", "Tomada trifásica (3P+N+T)", "X", "tomada trifasica 3p+n+t 400v cee industrial three phase socket", `${P("M-4 2a4 4 0 0 1 8 0zM0 2V5")}${P("M-2.4 -1.5l-1.6 -3M0 -2V-5.2M2.4 -1.5l1.6 -3")}`],
+    ["ip_socket_usb", "Tomada com carregador USB", "X", "tomada usb carregador usb socket", `${P("M-4 2a4 4 0 0 1 8 0zM0 2V5")}${T(0, 0.3, "USB", 1.6, "bold")}`],
+    ["ip_board", "Quadro elétrico (de entrada / parcial)", "QE", "quadro eletrico qe quadro parcial distribution board cuadro", `${R(-6, -4, 12, 7)}${F("M-6 3L6 -4V3z")}${P("M0 3V5")}`],
+    ["ip_junction", "Caixa de derivação", "CX", "caixa de derivacao junction box caja de derivacion", `${R(-2.5, -2.5, 5, 5)}${P("M-2.5 -2.5l5 5m0 -5l-5 5M-5 0H-2.5M2.5 0H5M0 -5V-2.5M0 2.5V5")}`, [["a", -5, 0], ["b", 5, 0], ["c", 0, -5], ["L", 0, 5]], [-5, -5, 5, 5]],
+    ["ip_meter", "Contador de energia (kWh)", "P", "contador energia kwh contador eletrico meter medidor", `${R(-6, -4, 12, 8)}${T(0, 0, "kWh", 2.4, "bold")}${P("M0 -4V-10M0 4V10")}`, [["1", 0, -10], ["2", 0, 10]], [-6, -10, 6, 10]],
+    ["ip_bell", "Campainha", "H", "campainha bell timbre sonnerie", `${P("M-4 1a4 4 0 0 1 8 0zM-5 5V1H-4M5 5V1H4")}`, [["1", -5, 5], ["2", 5, 5]], [-5, -3.5, 5, 5]],
+    ["ip_water_heater", "Termoacumulador / esquentador elétrico", "E", "termoacumulador cilindro aguas quentes sanitarias esquentador electric water heater termo", `${R(-4, -6, 8, 9, ` rx="2"`)}${P("M-2 -2.5q1 -1 2 0t2 0M-2 0q1 -1 2 0t2 0M0 3V5")}`],
+    ["ip_hob", "Placa / fogão elétrico", "E", "placa fogao cozinha eletrica forno hob cooker vitroceramica inducao", `${R(-5, -5, 10, 8)}${C(-2.3, -2.7, 1.3)}${C(2.3, -2.7, 1.3)}${C(-2.3, 0.8, 1.3)}${C(2.3, 0.8, 1.3)}${P("M0 3V5")}`],
+    ["ip_appliance", "Ponto de ligação de aparelho (máq. lavar…)", "E", "ponto de ligacao aparelho maquina lavar roupa louca secar appliance", `${R(-4, -4, 8, 7)}${C(0, -0.5, 2.3)}${P("M0 3V5")}`],
+    ["ip_extractor", "Extrator / ventilador", "M", "extrator ventilador exaustor wc cozinha fan extractor", `${C(0, -0.5, 3.5)}${P("M0 -0.5c1.5 -2.5 3 -1 1.5 0.8M0 -0.5c-1.5 2.5 -3 1 -1.5 -0.8M0 3V5")}`],
+    ["ip_ac", "Ponto de ligação de ar condicionado", "E", "ar condicionado split avac climatizacao air conditioning", `${R(-6, -4, 12, 7)}${T(0, -0.5, "AC", 2.6, "bold")}${P("M0 3V5")}`],
+    ["ip_earth_electrode", "Elétrodo de terra (piquet)", "PE", "eletrodo de terra piquet vareta ligacao a terra earth electrode pica", `${P("M0 -5V1M-4 1H4M-2.7 2.5H2.7M-1.4 4H1.4")}${P("M0 1V5.5", DASH)}`, [["PE", 0, -5]], [-4, -5, 4, 5.5]],
+  ] as [string, string, string, string, string, [string, number, number][]?, SymbolDef["box"]?][]).map(([id, name, prefix, keywords, svg, pins, box]) => ({
+    id, disc: "elec" as SchDiscipline, group: "Instalações — simbologia portuguesa", name, prefix, keywords: keywords + " simbologia portuguesa planta rtiebt",
+    svg, pins: (pins ?? [["L", 0, 5]]).map(([p, x, y]) => pin(p, x, y)), box: box ?? ([-8, -6, 8, 5] as SymbolDef["box"]),
+  })),
   // ================================================== refrigeração
   {
     id: "r_compressor", disc: "refr", group: "Compressão e permuta", name: "Compressor", prefix: "CP",
@@ -602,6 +638,25 @@ export const SYMBOLS: SymbolDef[] = [
     keywords: "sirene sirena alarme sonoro besouro sounder",
     svg: P("M-4 -3h3l4 -3v12l-4 -3h-3z") + P("M0 6V10"), pins: [pin("1", 0, 10)], box: [-5, -7, 5, 10],
   },
+  // ITED (Manual ITED, Portugal): tomadas e armários de telecomunicações nas plantas
+  ...([
+    ["it_pc", "Tomada ITED de pares de cobre (RJ45)", "TT", "tomada rj45 pares de cobre pc ited dados telefone outlet", "PC"],
+    ["it_cc", "Tomada ITED coaxial (TV / SAT)", "TT", "tomada coaxial cc tv sat ited f televisao", "CC"],
+    ["it_fo", "Tomada ITED de fibra ótica", "TT", "tomada fibra otica fo ited sc apc optical outlet", "FO"],
+  ] as [string, string, string, string, string][]).map(([id, name, prefix, keywords, label]) => ({
+    id, disc: "tele" as SchDiscipline, group: "ITED — simbologia portuguesa", name, prefix, keywords: keywords + " simbologia portuguesa planta",
+    svg: `${P("M-4.5 -4H4.5L0 3z")}${T(0, -1.6, label, 2.1, "bold")}${P("M0 3V5")}`, pins: [pin("L", 0, 5)], box: [-5, -5, 5, 5] as SymbolDef["box"],
+  })),
+  ...([
+    ["it_ate", "ATE — Armário de telecomunicações de edifício", "ATE", "ate armario de telecomunicacoes de edificio ited"],
+    ["it_pd", "PD — Ponto de distribuição (coluna)", "PD", "pd ponto de distribuicao caixa de coluna ited"],
+    ["it_cep", "CEP — Câmara de entrada de cabos", "CEP", "cep camara de entrada de cabos ited caixa de visita"],
+    ["it_pat", "PAT — Passagem aérea de topo", "PAT", "pat passagem aerea de topo ited antenas"],
+    ["it_zap", "ZAP — Zona de acesso privilegiado", "ZAP", "zap zona de acesso privilegiado ited sala"],
+  ] as [string, string, string, string][]).map(([id, name, prefix, keywords]) => ({
+    id, disc: "tele" as SchDiscipline, group: "ITED — simbologia portuguesa", name, prefix, keywords: keywords + " simbologia portuguesa",
+    svg: teleBox(T(0, 0, prefix, 3.2, "bold")), pins: telePins(), box: TELE_BOX,
+  })),
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);

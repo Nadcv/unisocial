@@ -7,6 +7,7 @@ import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
 import { buildPart, edgeInfo, faceGeom, splitStep } from "./build.ts";
 import { CAMERAS } from "./cameras.ts";
+import { profileOf } from "./profile.ts";
 import type { BuildReply, Envelope, MeshData, PlacedPart, Reply, ViewReply, ViewRequest } from "./protocol.ts";
 import type { PartDoc, Transform, Vec3 } from "../core/types.ts";
 
@@ -173,6 +174,11 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
       const shape = await compoundOf(msg.items);
       if (!shape) return { result: msg.views.map(() => ({ visible: [], hidden: [], bounds: null })) };
       return { result: msg.views.map((v) => project(shape, v)) };
+    }
+    case "profile": {
+      const shape = await compoundOf(msg.items);
+      if (!shape) return { result: { paths: [], thickness: 0, section: false } };
+      return { result: profileOf(shape, msg.dir, msg.at) };
     }
     case "interference": {
       const shapes: { key: string; s: R.Shape3D; bb: [Vec3, Vec3] }[] = [];
