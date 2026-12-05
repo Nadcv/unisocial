@@ -4,6 +4,7 @@ import type { AssemblyDoc, Constraint, DrawingDoc, PartDoc, Project, SketchData 
 import { MATERIALS } from "./store.ts";
 import { solveMates } from "../assembly/mates.ts";
 import { refrigerationExample } from "./exampleRefrigeration.ts";
+import { electricalExample, refrigerationExample as refrigerationSchematic } from "../schematic/examples.ts";
 
 let n = 0;
 const id = (p: string) => `${p}${++n}`;
@@ -170,5 +171,5 @@ export function exampleProject(): Project {
     title: { author: "", company: "", material: b.material.name, drawingNo: "SUP-001", date: new Date().toISOString().slice(0, 10) },
   };
   const rf = refrigerationExample();
-  return { version: 1, name: "Exemplo", docs: [b, s, asm, drw, ...rf.docs], activeId: b.id };
+  return { version: 1, name: "Exemplo", docs: [b, s, asm, drw, ...rf.docs, electricalExample(), refrigerationSchematic()], activeId: b.id };
 }

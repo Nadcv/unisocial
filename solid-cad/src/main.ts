@@ -10,12 +10,23 @@ import type { AppCtx, Mode, RibbonItem } from "./ui/context.ts";
 import { PartMode } from "./part/PartMode.ts";
 import { AssemblyMode } from "./assembly/AssemblyMode.ts";
 import { DrawingMode } from "./drawing/DrawingMode.ts";
+import { SchematicMode } from "./schematic/SchematicMode.ts";
+import { newSchematic } from "./schematic/model.ts";
+import { DISCIPLINES } from "./schematic/symbols.ts";
+import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
-const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing" } as const;
-const DOC_KIND = { part: "Peça", assembly: "Montagem", drawing: "Desenho" } as const;
+const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing", schematic: "schematic" } as const;
+const DOC_KIND = { part: "Peça", assembly: "Montagem", drawing: "Desenho", schematic: "Esquema" } as const;
+
+const SCH_DESC: Record<SchDiscipline, string> = {
+  elec: "Potência e comando (IEC 60617)",
+  refr: "Circuito frigorífico (EN 1861)",
+  mech: "Mecânico, hidráulico e pneumático (ISO 1219)",
+  tele: "Redes de dados, fibra e videovigilância",
+};
 
 class App implements AppCtx {
   store = new Store();
@@ -236,8 +247,9 @@ class App implements AppCtx {
     this.left.innerHTML = "";
     if (doc.kind === "part") this.mode = new PartMode(this, doc.id);
     else if (doc.kind === "assembly") this.mode = new AssemblyMode(this, doc.id);
+    else if (doc.kind === "schematic") this.mode = new SchematicMode(this, doc.id);
     else this.mode = new DrawingMode(this, doc.id);
-    this.vp.el.style.display = doc.kind === "drawing" ? "none" : "";
+    this.vp.el.style.display = doc.kind === "drawing" || doc.kind === "schematic" ? "none" : "";
     this.ribbonTab = "";
     this.mode.activate();
     this.refreshRibbon();
@@ -255,11 +267,24 @@ class App implements AppCtx {
       h("button", { onclick: () => (close(), this.addDoc("part")) }, icon("part"), h("b", {}, "Peça"), h("small", {}, "Modelo 3D de um único componente")),
       h("button", { onclick: () => (close(), this.addDoc("assembly")) }, icon("assembly"), h("b", {}, "Montagem"), h("small", {}, "Peças posicionadas com relações")),
       h("button", { onclick: () => (close(), this.addDoc("drawing")) }, icon("drawing"), h("b", {}, "Desenho"), h("small", {}, "Folha 2D com vistas e cotas")),
+      ...DISCIPLINES.map(([k, name]) =>
+        h("button", { onclick: () => (close(), this.addSchematic(k)) }, icon("schematic"), h("b", {}, `Esquema ${name.toLowerCase()}`), h("small", {}, SCH_DESC[k])),
+      ),
     );
     const close = modal("Novo documento", body, [{ label: "Cancelar" }]);
   }
 
+  addSchematic(disc: SchDiscipline) {
+    const base = { elec: "Esquema elétrico", refr: "Esquema frigorífico", mech: "Esquema hidráulico", tele: "Esquema de rede" }[disc];
+    const doc = newSchematic(this.store.nextName(base + " "), disc);
+    this.store.update((p) => {
+      p.docs.push(doc);
+      p.activeId = doc.id;
+    });
+  }
+
   addDoc(kind: AnyDoc["kind"]) {
+    if (kind === "schematic") return this.addSchematic("elec");
     const name = this.store.nextName(kind === "part" ? "Peça" : kind === "assembly" ? "Montagem" : "Desenho");
     const doc = kind === "part" ? newPart(name) : kind === "assembly" ? newAssembly(name) : newDrawing(name);
     this.store.update((p) => {
@@ -465,14 +490,14 @@ class App implements AppCtx {
     const d = this.store.active;
     const r = this.titlebar.getBoundingClientRect();
     const items: Parameters<typeof contextMenu>[2] = [];
-    if (d.kind !== "drawing") {
+    if (d.kind === "part" || d.kind === "assembly") {
       items.push(
         { label: "STEP (.step) — para outros CAD", icon: "export", action: () => this.export3d("step") },
         { label: "STL (.stl) — para impressão 3D", icon: "export", action: () => this.export3d("stl") },
         { label: "Imagem (.png)", icon: "export", action: () => this.exportPng() },
       );
     } else {
-      items.push({ label: "Use os botões do separador Desenho para SVG/PDF", icon: "drawing", action: () => {}, disabled: true });
+      items.push({ label: "Use os botões do separador Folha/Desenho para SVG/PDF", icon: "drawing", action: () => {}, disabled: true });
     }
     items.push("-", { label: "Projeto completo (.json)", icon: "save", action: () => this.saveProject() });
     contextMenu(r.left + 220, r.bottom, items);
@@ -524,6 +549,12 @@ class App implements AppCtx {
         h("li", {}, "Numa montagem, separador ", h("b", {}, "Tubagem e cabos"), ": ", h("b", {}, "Tubo de cobre"), " ou ", h("b", {}, "Cabo elétrico"), ", clique na ligação de origem e na de destino; ", h("b", {}, "Traçado automático"), " faz o percurso com dobras."),
         h("li", {}, h("b", {}, "Tabela de dobragem"), ", ", h("b", {}, "Lista de cabos"), " e ", h("b", {}, "Lista de materiais"), " exportam CSV; nos desenhos podem ser colocadas na folha."),
         h("li", {}, "Clique com o botão direito num componente para o ", h("b", {}, "substituir"), " (os tubos continuam ligados)."),
+      ),
+      h("h3", {}, "Esquemas"),
+      h("ul", {},
+        h("li", {}, h("b", {}, "Novo documento"), " → Esquema elétrico, frigorífico, hidráulico ou de rede. Clique num símbolo da paleta e depois na folha (R roda, M espelha)."),
+        h("li", {}, h("b", {}, "Ligação (W)"), ": clique de pino em pino (círculos verdes); os cantos ficam a 90°. Ao mover um símbolo, as ligações acompanham."),
+        h("li", {}, "Contactos com a mesma identificação da bobina (K1) são do mesmo aparelho. ", h("b", {}, "Renumerar"), ", ", h("b", {}, "Lista de material"), " e ", h("b", {}, "Lista de ligações"), " (CSV); separador Folha: exemplos, SVG e PDF."),
       ),
       h("h3", {}, "Rato"),
       h("ul", {},

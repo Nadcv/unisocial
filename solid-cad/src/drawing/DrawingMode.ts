@@ -82,7 +82,7 @@ export class DrawingMode implements Mode {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     });
-    this.placeSource = this.ctx.store.project.docs.find((d) => d.kind !== "drawing")?.id ?? "";
+    this.placeSource = this.ctx.store.project.docs.find((d) => d.kind === "part" || d.kind === "assembly")?.id ?? "";
     requestAnimationFrame(() => this.fitSheet());
     this.renderLeft();
     this.render();
@@ -850,7 +850,7 @@ export class DrawingMode implements Mode {
   }
 
   private sourcesOptions(): [string, string][] {
-    return this.ctx.store.project.docs.filter((x) => x.kind !== "drawing").map((x) => [x.id, `${x.kind === "part" ? "Peça" : "Montagem"}: ${x.name}`]);
+    return this.ctx.store.project.docs.filter((x) => x.kind === "part" || x.kind === "assembly").map((x) => [x.id, `${x.kind === "part" ? "Peça" : "Montagem"}: ${x.name}`]);
   }
 
   private standardViews() {

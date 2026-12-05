@@ -463,7 +463,62 @@ export interface DrawingDoc {
   title: { author: string; company: string; material: string; drawingNo: string; date: string };
 }
 
-export type AnyDoc = PartDoc | AssemblyDoc | DrawingDoc;
+// ------------------------------------------------------------ esquemas 2D
+
+export type SchDiscipline = "elec" | "refr" | "mech" | "tele";
+
+/** Símbolo colocado num esquema (posição em mm de folha, na grelha). */
+export interface SchSymbol {
+  id: string;
+  /** id do símbolo na biblioteca de esquemas */
+  sym: string;
+  x: number;
+  y: number;
+  /** 0, 90, 180 ou 270 graus */
+  rot: number;
+  mirror?: boolean;
+  /** identificação (Q1, K1, M1, CP1…) */
+  tag: string;
+  /** descrição livre */
+  label?: string;
+  /** referência / valor / código do fabricante */
+  value?: string;
+}
+
+/** Ligação desenhada (fio, tubo, linha mecânica ou cabo de rede): polilinha ortogonal. */
+export interface SchWire {
+  id: string;
+  pts: Vec2[];
+  /** tipo de linha (cor e traço), ver WIRE_STYLES */
+  style: string;
+  /** n.º do fio / identificação do cabo (opcional) */
+  label?: string;
+}
+
+export interface SchText {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+}
+
+export interface SchematicDoc {
+  id: string;
+  kind: "schematic";
+  name: string;
+  sheet: SheetSize;
+  /** disciplina principal (paleta que abre primeiro) */
+  discipline: SchDiscipline;
+  symbols: SchSymbol[];
+  wires: SchWire[];
+  texts: SchText[];
+  /** lista de material na folha (canto superior direito por omissão) */
+  bom?: { x: number; y: number } | null;
+  title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
+}
+
+export type AnyDoc = PartDoc | AssemblyDoc | DrawingDoc | SchematicDoc;
 
 export interface Project {
   version: 1;

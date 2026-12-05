@@ -1,0 +1,185 @@
+// Desenho de um esquema em SVG (folha, símbolos, ligações, textos, legenda e lista de material).
+// Puro: o editor usa-o com realces; a exportação e a impressão sem.
+
+import type { SchematicDoc, Vec2 } from "../core/types.ts";
+import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
+import { symbolDef, wireStyle } from "./symbols.ts";
+
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const FONT = `font-family="Arial, sans-serif"`;
+
+export interface RenderOpts {
+  interactive?: boolean;
+  sel?: Set<string>;
+  /** pinos realçados (ferramenta de ligação) */
+  showPins?: boolean;
+  hoverPin?: Vec2 | null;
+  /** ligação a ser desenhada */
+  preview?: { pts: Vec2[]; style: string } | null;
+  /** símbolo a ser colocado (segue o rato) */
+  ghost?: { sym: string; x: number; y: number; rot: number; mirror?: boolean } | null;
+  /** retângulo de seleção */
+  marquee?: [number, number, number, number] | null;
+}
+
+const SEL = "#1a73e8";
+
+export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
+  const [W, H] = SHEETS[d.sheet];
+  const sel = o.sel ?? new Set<string>();
+  const out: string[] = [];
+  out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+  if (o.interactive) {
+    out.push(`<defs><pattern id="schgrid" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.18" fill="#c5ccd3"/></pattern></defs>`);
+    out.push(`<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="url(#schgrid)"/>`);
+  }
+  out.push(`<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#000" stroke-width="0.5"/>`);
+  // referências de zona (colunas numeradas e linhas com letras), como nos esquemas elétricos
+  const cols = Math.round((W - 20) / 50), rows = Math.round((H - 20) / 50);
+  for (let i = 0; i < cols; i++) {
+    const x = 10 + ((W - 20) / cols) * i;
+    out.push(`<path d="M${x} 10v-5M${x} ${H - 10}v5" stroke="#000" stroke-width="0.25"/>`);
+    out.push(`<text x="${x + (W - 20) / cols / 2}" y="8.6" font-size="2.6" text-anchor="middle" ${FONT}>${i + 1}</text>`);
+  }
+  for (let j = 0; j < rows; j++) {
+    const y = 10 + ((H - 20) / rows) * j;
+    out.push(`<path d="M10 ${y}h-5M${W - 10} ${y}h5" stroke="#000" stroke-width="0.25"/>`);
+    out.push(`<text x="7.5" y="${y + (H - 20) / rows / 2 + 1}" font-size="2.6" text-anchor="middle" ${FONT}>${String.fromCharCode(65 + j)}</text>`);
+  }
+  out.push(`<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="#000" stroke-width="0.25"/>`);
+
+  // ligações
+  for (const w of d.wires) {
+    if (w.pts.length < 2) continue;
+    const st = wireStyle(w.style);
+    const s = sel.has(w.id);
+    const pts = w.pts.map((p) => p.join(",")).join(" ");
+    if (o.interactive) out.push(`<polyline data-wire="${w.id}" points="${pts}" fill="none" stroke="transparent" stroke-width="3" style="cursor:pointer"/>`);
+    out.push(`<polyline points="${pts}" fill="none" stroke="${s ? SEL : st.color}" stroke-width="${s ? st.width + 0.3 : st.width}"${st.dash ? ` stroke-dasharray="${st.dash}"` : ""} stroke-linejoin="round" pointer-events="none"/>`);
+    if (w.label) {
+      // etiqueta no meio do troço mais comprido
+      let best = 0, bi = 0;
+      for (let i = 0; i + 1 < w.pts.length; i++) {
+        const L = Math.hypot(w.pts[i + 1][0] - w.pts[i][0], w.pts[i + 1][1] - w.pts[i][1]);
+        if (L > best) (best = L), (bi = i);
+      }
+      const [a, b] = [w.pts[bi], w.pts[bi + 1]];
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const vertical = Math.abs(a[0] - b[0]) < 1e-6;
+      out.push(
+        vertical
+          ? `<text x="${mx - 1}" y="${my}" font-size="2.2" text-anchor="middle" transform="rotate(-90 ${mx - 1} ${my})" fill="${st.color}" ${FONT} pointer-events="none">${esc(w.label)}</text>`
+          : `<text x="${mx}" y="${my - 1}" font-size="2.2" text-anchor="middle" fill="${st.color}" ${FONT} pointer-events="none">${esc(w.label)}</text>`,
+      );
+    }
+  }
+  for (const p of junctions(d)) out.push(`<circle cx="${p[0]}" cy="${p[1]}" r="0.9" fill="#000" pointer-events="none"/>`);
+
+  // símbolos
+  for (const s of d.symbols) {
+    const def = symbolDef(s.sym);
+    if (!def) continue;
+    const isSel = sel.has(s.id);
+    const color = isSel ? SEL : "#000";
+    const [x0, y0, x1, y1] = symBox(s, def);
+    if (o.interactive) out.push(`<rect data-sym="${s.id}" x="${x0 - 1}" y="${y0 - 1}" width="${x1 - x0 + 2}" height="${y1 - y0 + 2}" fill="${isSel ? "rgba(26,115,232,0.08)" : "transparent"}" stroke="${isSel ? SEL : "none"}" stroke-width="0.2" stroke-dasharray="1 0.8" style="cursor:move"/>`);
+    out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${def.svg}</g>`);
+    // identificação, descrição e referência (sempre direitas)
+    const tx = x1 + 1.5;
+    const lines = [s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
+    lines.forEach((t, i) =>
+      out.push(`<text x="${tx}" y="${y0 + 2.6 + i * 2.9}" font-size="${i ? 2.1 : 2.6}" ${i ? "" : 'font-weight="bold"'} fill="${i ? "#333" : color}" ${FONT} pointer-events="none">${esc(t)}</text>`),
+    );
+    if (def.pinLabels)
+      for (const p of pinsOf(s, def)) out.push(`<text x="${p.pos[0] + 0.8}" y="${p.pos[1] + (p.pos[1] < (y0 + y1) / 2 ? 2.2 : -0.8)}" font-size="1.6" fill="#555" ${FONT} pointer-events="none">${esc(p.id)}</text>`);
+    if (o.showPins)
+      for (const p of pinsOf(s, def)) out.push(`<circle cx="${p.pos[0]}" cy="${p.pos[1]}" r="0.9" fill="none" stroke="#2fbf71" stroke-width="0.3" pointer-events="none"/>`);
+  }
+
+  // textos
+  for (const t of d.texts) {
+    const isSel = sel.has(t.id);
+    out.push(
+      `<text data-text="${t.id}" x="${t.x}" y="${t.y}" font-size="${t.size}" fill="${isSel ? SEL : "#000"}" ${FONT} style="cursor:move">${esc(t.text)
+        .split("\n")
+        .map((l, i) => `<tspan x="${t.x}" dy="${i ? t.size * 1.25 : 0}">${l}</tspan>`)
+        .join("")}</text>`,
+    );
+  }
+
+  if (d.bom) out.push(bomTableSVG(d, d.bom.x, d.bom.y, !!o.interactive && sel.has("bom")));
+  out.push(titleBlockSVG(d));
+
+  // pré-visualizações do editor
+  if (o.preview && o.preview.pts.length > 1) {
+    const st = wireStyle(o.preview.style);
+    out.push(`<polyline points="${o.preview.pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${st.color}" stroke-width="${st.width}" stroke-dasharray="${st.dash ?? "2 1"}" opacity="0.7" pointer-events="none"/>`);
+  }
+  if (o.ghost) {
+    const def = symbolDef(o.ghost.sym);
+    if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${def.svg}</g>`);
+  }
+  if (o.hoverPin) out.push(`<circle cx="${o.hoverPin[0]}" cy="${o.hoverPin[1]}" r="1.6" fill="none" stroke="#e07000" stroke-width="0.5" pointer-events="none"/>`);
+  if (o.marquee) {
+    const [a, b, c, e] = o.marquee;
+    out.push(`<rect x="${Math.min(a, c)}" y="${Math.min(b, e)}" width="${Math.abs(c - a)}" height="${Math.abs(e - b)}" fill="rgba(26,115,232,0.08)" stroke="${SEL}" stroke-width="0.25" stroke-dasharray="1 0.6" pointer-events="none"/>`);
+  }
+  return out.join("");
+}
+
+function titleBlockSVG(d: SchematicDoc): string {
+  const [W, H] = SHEETS[d.sheet];
+  const w = 180, hh = 36;
+  const x = W - 10 - w, y = H - 10 - hh;
+  const cell = (cx: number, cy: number, cw: number, ch: number, label: string, value: string, big = false) =>
+    `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" fill="#fff" stroke="#000" stroke-width="0.35"/>` +
+    `<text x="${cx + 1.2}" y="${cy + 2.6}" font-size="1.9" fill="#444" ${FONT}>${esc(label)}</text>` +
+    `<text x="${cx + 1.5}" y="${cy + ch - 2}" font-size="${big ? 4.5 : 3}" ${FONT} ${big ? 'font-weight="bold"' : ""}>${esc(value)}</text>`;
+  return [
+    `<g>`,
+    cell(x, y, 110, 14, "Título", d.name, true),
+    cell(x + 110, y, 70, 14, "N.º do esquema", d.title.drawingNo || d.name),
+    cell(x, y + 14, 55, 11, "Tipo", `Esquema ${disciplineName(d.discipline).toLowerCase()}`),
+    cell(x + 55, y + 14, 55, 11, "Desenhou", d.title.author || "—"),
+    cell(x + 110, y + 14, 35, 11, "Data", d.title.date),
+    cell(x + 145, y + 14, 35, 11, "Revisão", d.title.revision || "—"),
+    cell(x, y + 25, 110, 11, "Empresa", d.title.company || "—"),
+    cell(x + 110, y + 25, 70, 11, "Folha", `${d.sheet} · sem escala`),
+    `</g>`,
+  ].join("");
+}
+
+export function bomTableSVG(d: SchematicDoc, x: number, y: number, selected = false): string {
+  const rows = schBom(d);
+  const widths = [8, 26, 60, 40, 10];
+  const head = ["N.º", "Identificação", "Descrição", "Referência", "Qt."];
+  const rh = 5;
+  const W = widths.reduce((a, b) => a + b, 0);
+  const out: string[] = [`<g data-bom="1" style="cursor:move">`];
+  out.push(`<rect x="${x}" y="${y}" width="${W}" height="${rh * (rows.length + 2)}" fill="#fff" stroke="${selected ? SEL : "#000"}" stroke-width="0.35"/>`);
+  out.push(`<text x="${x + 1.5}" y="${y + 3.6}" font-size="2.8" font-weight="bold" ${FONT}>Lista de material</text>`);
+  const cellsRow = (vals: string[], ry: number, bold = false) => {
+    let cx = x;
+    vals.forEach((v, i) => {
+      out.push(`<rect x="${cx}" y="${ry}" width="${widths[i]}" height="${rh}" fill="none" stroke="#000" stroke-width="0.2"/>`);
+      const maxChars = Math.floor(widths[i] / 1.15);
+      const t = v.length > maxChars ? v.slice(0, maxChars - 1) + "…" : v;
+      out.push(`<text x="${cx + 1}" y="${ry + 3.4}" font-size="2.1" ${bold ? 'font-weight="bold"' : ""} ${FONT}>${esc(t)}</text>`);
+      cx += widths[i];
+    });
+  };
+  cellsRow(head, y + rh, true);
+  rows.forEach((r, i) => cellsRow([String(r.n), tagRange(r.tags), r.name, r.value || "—", String(r.qty)], y + rh * (i + 2)));
+  out.push(`</g>`);
+  return out.join("");
+}
+
+export function bomTableSize(d: SchematicDoc): [number, number] {
+  return [144, 5 * (schBom(d).length + 2)];
+}
+
+/** Ficheiro SVG completo (para exportar ou imprimir). */
+export function schematicFile(d: SchematicDoc): string {
+  const [W, H] = SHEETS[d.sheet];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">${schematicSVG(d)}</svg>`;
+}
