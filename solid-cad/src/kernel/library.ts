@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { libDef, od, type LibPort, type Params } from "../library/catalog.ts";
+import { dnOd, libDef, od, vesselDims, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
 
@@ -522,6 +522,197 @@ const BUILDERS: Record<string, Builder> = {
   },
   temp_sensor: (_p, ports) => [cyl(3, [0, 0, 0], [40, 0, 0]), cyl(4, [40, 0, 0], [50, 0, 0]), ...stubs(ports)],
 
+  // ========================================================== mais componentes (1.2)
+  four_way_valve: (p, ports) => {
+    const r = od(p.suc as string) * 0.8 + 14;
+    return [cyl(r, [-75, 0, 0], [75, 0, 0]), cyl(7, [-50, 0, r + 8], [50, 0, r + 8]), box([-22, -18, r + 15], [22, 18, r + 60]), cyl(2, [-40, 0, 0], [-40, 0, r + 8]), cyl(2, [40, 0, 0], [40, 0, r + 8]), ...stubs(ports)];
+  },
+  pressure_regulator: (p, ports) => {
+    const rb = od(p.size as string) * 0.6 + 14;
+    return [cyl(rb, [-45, 0, 0], [45, 0, 0]), cyl(rb * 0.9, [0, 0, 0], [0, rb + 70, 0]), cyl(12, [0, rb + 70, 0], [0, rb + 90, 0]), ...stubs(ports)];
+  },
+  service_valve: (_p, ports) => [box([-22, -25, -22], [25, 25, 22]), cyl(10, [0, 25, 0], [0, 55, 0]), hexPrism(19, 55, 12), cyl(5, [-22, 5, 0], [-40, 5, 0]), ...stubs(ports)],
+  access_valve: (_p, ports) => [cyl(4, [0, 0, 0], [0, 15, 0]), hexPrism(11, 2, 6), cyl(5.5, [0, 15, 0], [0, 25, 0]), ...stubs(ports)],
+  safety_valve: (_p, ports) => [hexPrism(27, -15, 10), cyl(18, [0, -5, 0], [0, 45, 0]), cyl(14, [0, 30, 0], [25, 30, 0]), cyl(14, [0, 45, 0], [0, 110, 0]), cyl(9, [0, 110, 0], [0, 125, 0]), ...stubs(ports)],
+  vibration_eliminator: (p, ports) => {
+    const half = n(p, "L") / 2, r = od(p.size as string) / 2;
+    const out: S[] = [cyl(r + 8, [-half, 0, 0], [-half + 25, 0, 0]), cyl(r + 8, [half - 25, 0, 0], [half, 0, 0])];
+    for (let x = -half + 25; x < half - 25; x += 8) out.push(cyl(r + 6, [x, 0, 0], [Math.min(x + 5, half - 25), 0, 0]));
+    out.push(cyl(r + 4, [-half + 25, 0, 0], [half - 25, 0, 0]));
+    return [...out, ...stubs(ports)];
+  },
+  suction_hx: (p, ports) => {
+    const Ln = n(p, "L"), R0 = od(p.suc as string) / 2 + 14;
+    return [cyl(R0, [-Ln / 2, 0, 0], [Ln / 2, 0, 0]), cyl(R0 + 3, [-Ln / 2, 0, 0], [-Ln / 2 + 8, 0, 0]), cyl(R0 + 3, [Ln / 2 - 8, 0, 0], [Ln / 2, 0, 0]), ...stubs(ports)];
+  },
+  fan_guard: (p) => {
+    const D = n(p, "D"), out: S[] = [];
+    for (const f of [1, 0.8, 0.6, 0.4, 0.2]) {
+      const r = (D / 2) * f;
+      out.push(pipe(r + 1.5, r - 1.5, [0, 0, 0], [0, 0, 3]));
+    }
+    for (let k = 0; k < 4; k++) {
+      out.push(box([-2, 0, 0], [2, D / 2 + 18, 4]).rotate(45 + 90 * k, [0, 0, 0], [0, 0, 1]) as S);
+      const a = ((45 + 90 * k) * Math.PI) / 180, r = D / 2 + 14;
+      out.push(cyl(7, [r * Math.cos(a), r * Math.sin(a), 0], [r * Math.cos(a), r * Math.sin(a), 4]));
+    }
+    return out;
+  },
+  circulator_pump: (p, ports) => {
+    const half = n(p, "L") / 2 - 15, r = dnOd(p.DN as string) / 2 + 8;
+    return [cyl(r, [-half, 0, 0], [half, 0, 0]), cyl(55, [0, 0, -20], [0, 0, 40]), cyl(48, [0, 0, 40], [0, 0, 150]), box([-35, 40, 70], [35, 95, 140]), ...stubs(ports)];
+  },
+  expansion_vessel: (p, ports) => {
+    const [D, H] = vesselDims(n(p, "V"));
+    const cap = p.conn === "top" ? cyl(8, [0, -12, 0], [0, 0.01, 0]) : cyl(8, [0, H - 0.01, 0], [0, H + 12, 0]);
+    return [vesselY(D / 2, 0, H, 0.25 * D), cap, ...stubs(ports)];
+  },
+  three_way_valve: (p, ports) => {
+    const d = dnOd(p.DN as string), h = 30 + d - 15, r = d / 2 + 8;
+    return [cyl(r, [-h, 0, 0], [h, 0, 0]), cyl(r, [0, 0, 0], [0, -h, 0]), cyl(10, [0, 0, 0], [0, d + 40, 0]), box([-45, d + 40, -40], [45, d + 110, 40]), ...stubs(ports)];
+  },
+  y_strainer: (p, ports) => {
+    const d = dnOd(p.DN as string), h = 30 + d - 12;
+    return [cyl(d / 2 + 6, [-h, 0, 0], [h, 0, 0]), cyl(d / 2 + 3, [0, 0, 0], [h * 0.45, -h * 0.75, 0]), cyl(d / 2 + 5, [h * 0.45, -h * 0.75, 0], [h * 0.5, -h * 0.83, 0]), ...stubs(ports)];
+  },
+  butterfly_valve: (p) => {
+    const d = dnOd(p.DN as string), top = d / 2 + 80;
+    const body = cyl(d / 2 + 25, [-25, 0, 0], [25, 0, 0]).cut(cyl(d / 2 - 2, [-26, 0, 0], [26, 0, 0])) as S;
+    return [body, cyl(d / 2 - 3, [-2, 0, 0], [2, 0, 0]), cyl(14, [0, d / 2 + 20, 0], [0, top, 0]), box([-10, top, -8], [180, top + 10, 8])];
+  },
+  water_ball_valve: (p) => {
+    const d = dnOd(p.DN as string), h = 25 + d * 0.8, top = d / 2 + 25;
+    return [cyl(d / 2 + 6, [-h, 0, 0], [h, 0, 0]), cyl(d / 2 + 12, [-h * 0.45, 0, 0], [h * 0.45, 0, 0]), cyl(6, [0, 0, 0], [0, top, 0]), box([-6, top, -6], [h + 60, top + 6, 6])];
+  },
+  air_vent: (_p, ports) => [hexPrism(22, 0, 8), cyl(24, [0, 8, 0], [0, 70, 0]), cyl(5, [0, 70, 0], [0, 80, 0]), ...stubs(ports)],
+  gauge: (p, ports) => {
+    const D = n(p, "D");
+    const out: S[] = [cyl(D / 2, [0, 0, -15], [0, 0, 10]), cyl(D / 2 - 3, [0, 0, 10], [0, 0, 11]), cyl(6, [0, -D / 2 + 2, 0], [0, -D / 2 - 18, 0]), hexPrism(14, -D / 2 - 16, 10)];
+    if (p.type === "temp") out.push(cyl(3, [0, 0, -15], [0, 0, -15 - D]));
+    return [...out, ...stubs(ports)];
+  },
+  duct_rect: (p) => {
+    const W = n(p, "W"), H = n(p, "H"), Ln = n(p, "L");
+    const out: S[] = [box([0, -H / 2, -W / 2], [Ln, H / 2, W / 2]).cut(box([-1, -H / 2 + 1, -W / 2 + 1], [Ln + 1, H / 2 - 1, W / 2 - 1])) as S];
+    for (const x of [0, Ln - 3]) out.push(box([x, -H / 2 - 25, -W / 2 - 25], [x + 3, H / 2 + 25, W / 2 + 25]).cut(box([x - 1, -H / 2, -W / 2], [x + 4, H / 2, W / 2])) as S);
+    return out;
+  },
+  duct_round: (p) => {
+    const D = n(p, "D"), Ln = n(p, "L");
+    return [pipe(D / 2, D / 2 - 1, [0, 0, 0], [Ln, 0, 0]), pipe(D / 2 + 3, D / 2, [0, 0, 0], [30, 0, 0]), pipe(D / 2 + 3, D / 2, [Ln - 30, 0, 0], [Ln, 0, 0])];
+  },
+  duct_elbow: (p) => {
+    const D = n(p, "D"), a = D + 50;
+    return [tubeSolid([[a, 0, 0], [0, 0, 0], [0, a, 0]], D, D / 2, D / 2 - 1)];
+  },
+  grille: (p) => {
+    const W = n(p, "W"), H = n(p, "H");
+    const out: S[] = [
+      box([-W / 2 - 15, -H / 2 - 15, 0], [W / 2 + 15, H / 2 + 15, 8]).cut(box([-W / 2, -H / 2, -1], [W / 2, H / 2, 9])) as S,
+      box([-W / 2, -H / 2, -50], [W / 2, H / 2, 0]).cut(box([-W / 2 + 1, -H / 2 + 1, -51], [W / 2 - 1, H / 2 - 1, 1])) as S,
+    ];
+    const k = Math.max(2, Math.floor(H / 20));
+    for (let i = 0; i < k; i++) {
+      const y = -H / 2 + (H / k) * (i + 0.5);
+      out.push(box([-W / 2, -1, -6], [W / 2, 1, 6]).rotate(30, [0, 0, 0], [1, 0, 0]).translate([0, y, 2]) as S);
+    }
+    return out;
+  },
+  diffuser: (p) => {
+    const A = n(p, "A"), D = n(p, "D"), yP = 8 + A * 0.3;
+    const out: S[] = [box([-A / 2, 0, -A / 2], [A / 2, 8, A / 2]).cut(box([-A / 2 + 40, -1, -A / 2 + 40], [A / 2 - 40, 9, A / 2 - 40])) as S];
+    for (let k = 1; k <= 3; k++) {
+      const s0 = A - 80 - 60 * (k - 1);
+      out.push(box([-s0 / 2, -k * 8, -s0 / 2], [s0 / 2, -k * 8 + 4, s0 / 2]).cut(box([-s0 / 2 + 25, -k * 8 - 1, -s0 / 2 + 25], [s0 / 2 - 25, -k * 8 + 5, s0 / 2 - 25])) as S);
+    }
+    out.push(box([-A / 2 + 30, 8, -A / 2 + 30], [A / 2 - 30, yP, A / 2 - 30]), pipe(D / 2, D / 2 - 1, [0, yP, 0], [0, yP + 80, 0]));
+    return out;
+  },
+  damper: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H");
+    const out: S[] = [box([-W / 2 - 20, -H / 2 - 20, 0], [W / 2 + 20, H / 2 + 20, 150]).cut(box([-W / 2, -H / 2, -1], [W / 2, H / 2, 151])) as S];
+    const k = Math.max(1, Math.floor(H / 100));
+    for (let i = 0; i < k; i++) {
+      const y = -H / 2 + (H / k) * (i + 0.5);
+      out.push(box([-W / 2, -2, -40], [W / 2, 2, 40]).rotate(i % 2 ? -30 : 30, [0, 0, 0], [1, 0, 0]).translate([0, y, 75]) as S);
+    }
+    out.push(cyl(6, [W / 2, 0, 75], [W / 2 + 60, 0, 75]), box([W / 2 + 40, -50, 25], [W / 2 + 100, 50, 125]));
+    return [...out, ...stubs(ports)];
+  },
+  drip_tray: (p, ports) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    return [box([-Ln / 2, 0, -W / 2], [Ln / 2, H, W / 2]).cut(box([-Ln / 2 + 1.5, 1.5, -W / 2 + 1.5], [Ln / 2 - 1.5, H + 1, W / 2 - 1.5])) as S, ...stubs(ports)];
+  },
+  socket_screw: (p) => {
+    const m = n(p, "M");
+    const head = cyl(m * 0.75, [0, 0, 0], [0, m, 0]).cut(hexPrism(m * 0.75, m * 0.45, m * 0.6)) as S;
+    return [head, cyl(m / 2, [0, 0.01, 0], [0, -n(p, "L"), 0])];
+  },
+  threaded_rod: (p) => [cyl(n(p, "M") / 2, [0, 0, 0], [0, -n(p, "L"), 0])],
+  rivet: (p) => {
+    const d = n(p, "d");
+    return [cyl(d, [0, 0, 0], [0, d * 0.35, 0]), cyl(d / 2, [0, 0.01, 0], [0, -n(p, "L"), 0])];
+  },
+  hinge: (p) => {
+    const H = n(p, "H"), W = n(p, "W");
+    return [cyl(4, [0, 0, 0], [0, H, 0]), box([3, 0, -1], [W, H, 1]), box([-W, 0, -1], [-3, H, 1])];
+  },
+  handle: (p) => {
+    const c = n(p, "c"), r = n(p, "D") / 2, H = n(p, "H");
+    return [cyl(r, [-c / 2, 0, 0], [-c / 2, 0, H]), cyl(r, [c / 2, 0, 0], [c / 2, 0, H]), cyl(r, [-c / 2 - r, 0, H], [c / 2 + r, 0, H])];
+  },
+  castor: (p) => {
+    const D = n(p, "D"), cx = D * 0.15, cy = -(16 + D * 0.55), w = D * 0.16;
+    return [
+      box([-D * 0.4, -6, -D * 0.4], [D * 0.4, 0, D * 0.4]),
+      cyl(D * 0.25, [0, -6, 0], [0, -16, 0]),
+      box([-D * 0.25, cy, w + 1], [cx + D * 0.1, -16, w + 4]),
+      box([-D * 0.25, cy, -w - 4], [cx + D * 0.1, -16, -w - 1]),
+      box([-D * 0.25, -22, -w - 4], [D * 0.25, -16, w + 4]),
+      cyl(D / 2, [cx, cy, -w], [cx, cy, w]),
+      cyl(4, [cx, cy, -w - 6], [cx, cy, w + 6]),
+    ];
+  },
+  levelling_foot: (p) => {
+    const D = n(p, "D"), m = n(p, "M"), Ln = n(p, "L");
+    return [cyl(D / 2, [0, 0, 0], [0, 12, 0]), cyl(m, [0, 12, 0], [0, 12 + m, 0]), cyl(m / 2, [0, 12 + m, 0], [0, 12 + m + Ln, 0]), hexPrism(HEX_S[String(p.M)] ?? m * 1.6, 12 + m + Ln * 0.6, m * 0.8, m / 2)];
+  },
+  grommet: (p) => {
+    const D = n(p, "D"), t = n(p, "t");
+    return [pipe(D / 2 + 4, D / 2 - 3, [0, -3, 0], [0, 0, 0]), pipe(D / 2, D / 2 - 3, [0, 0, 0], [0, t, 0]), pipe(D / 2 + 4, D / 2 - 3, [0, t, 0], [0, t + 3, 0])];
+  },
+  surge_protector: (p) => {
+    const k = Math.max(1, Math.round(n(p, "poles")));
+    const out = din(18 * k, 90, 68);
+    for (let i = 0; i < k; i++) out.push(box([-9 * k + 18 * i + 4, 50, 68], [-9 * k + 18 * i + 14, 58, 69]));
+    return out;
+  },
+  plc: (p) => {
+    const k = Math.max(0, Math.round(n(p, "modules")));
+    const out = din(90, 100, 75);
+    for (let i = 0; i < k; i++) out.push(...din(35, 100, 75).map((s) => s.translate([45 + 35 * i + 17.5, 0, 0]) as S));
+    out.push(box([-35, 60, 75], [5, 80, 76]));
+    return out;
+  },
+  hmi: (p) => {
+    const [W, H] = ({ "4": [140, 116], "7": [200, 146], "10": [276, 218], "15": [398, 300] } as Record<string, [number, number]>)[String(p.inch)] ?? [200, 146];
+    return [box([-W / 2, -H / 2, 0], [W / 2, H / 2, 6]), box([-W / 2 + 15, -H / 2 + 15, 6], [W / 2 - 15, H / 2 - 15, 6.5]), box([-W / 2 + 8, -H / 2 + 8, -50], [W / 2 - 8, H / 2 - 8, 0])];
+  },
+  signal_tower: (p, ports) => {
+    const k = Math.max(1, Math.round(n(p, "levels")));
+    const out: S[] = [cyl(6, [0, 0, 0], [0, -10, 0]), cyl(20, [0, 0, 0], [0, 30, 0])];
+    for (let i = 0; i < k; i++) out.push(cyl(25, [0, 30 + i * 40 + 0.5, 0], [0, 30 + (i + 1) * 40, 0]));
+    out.push(cyl(22, [0, 30 + k * 40, 0], [0, 40 + k * 40, 0]));
+    return [...out, ...stubs(ports)];
+  },
+  panel_fan: (p) => {
+    const A = n(p, "A"), out: S[] = [box([-A / 2 + 12, -A / 2 + 12, -70], [A / 2 - 12, A / 2 - 12, 0]), box([-A / 2, -A / 2, 0], [A / 2, A / 2, 4])];
+    for (let y = -A / 2 + 15; y < A / 2 - 10; y += 12) out.push(box([-A / 2 + 10, y, 4], [A / 2 - 10, y + 5, 12]));
+    return out;
+  },
+  panel_thermostat: () => [...din(35, 67, 45), cyl(9, [0, 33.5, 45], [0, 33.5, 50])],
+  din_socket: () => [...din(45, 85, 60), cyl(18, [0, 42.5, 60], [0, 42.5, 62])],
+  industrial_socket: (_p, ports) => [box([-45, -70, 0], [45, 40, 60]), cyl(30, [0, 0, 60], [0, -30, 100]), box([-32, -2, 60], [32, 4, 105]), ...stubs(ports)],
   frame_base: (p) => {
     const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
     const out: S[] = [];
