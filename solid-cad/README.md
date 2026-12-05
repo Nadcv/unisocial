@@ -25,8 +25,9 @@ O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num
 2. Descarregue o projeto (repositório privado Nadcv/solid-cad → **Code → Download ZIP**), descompacte-o e
    copie a pasta para o PC (por exemplo `C:\SolidCAD`).
 3. Dê dois cliques em **Abrir SolidCAD (Windows).bat** (ou **Abrir SolidCAD (Mac).command** no Mac).
-   Na primeira vez instala o que falta (alguns minutos); depois abre o navegador em http://localhost:5173.
-4. Para desligar, feche a janela preta.
+   Na primeira vez instala o que falta (alguns minutos). O SolidCAD abre numa **janela própria**, sem barra de
+   endereço (usa o Edge ou o Chrome do PC em modo aplicação; sem eles abre no navegador normal).
+4. A janela preta é o motor do programa: pode minimizá-la. Para desligar, feche-a.
 
 ### Atualização automática (GitHub)
 

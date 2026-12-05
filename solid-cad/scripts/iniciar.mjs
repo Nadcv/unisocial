@@ -5,6 +5,7 @@
 //   node scripts/iniciar.mjs --voltar     voltar a uma versão anterior
 //   node scripts/iniciar.mjs --sem-atualizar
 //   node scripts/iniciar.mjs --sim           instala a versão nova sem perguntar
+//   node scripts/iniciar.mjs --navegador     abre num separador do navegador em vez de janela própria
 //
 // Configuração opcional em atualizacao.json: { "repo": "dono/nome", "ramo": "main", "pasta": "", "ativo": true }
 // Repositório privado: chave de acesso só de leitura em .github_token (nunca é enviada para outro sítio).
@@ -12,6 +13,7 @@
 import { spawnSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -245,6 +247,52 @@ if (reinstall && !run("npm install --no-fund --no-audit")) {
   say("A instalação das bibliotecas falhou. Verifique a ligação à internet e volte a abrir.");
   process.exit(1);
 }
-say(`\nA abrir o SolidCAD ${localVersion()} no navegador. Feche esta janela para o desligar.`);
-const vite = spawn("npx vite --open", { cwd: APP, stdio: "inherit", shell: true });
+const PORT = 5173;
+const URL_APP = `http://localhost:${PORT}/`;
+
+/** O servidor do SolidCAD já está a responder? (sem proxy: pedido direto à máquina) */
+const alive = () =>
+  new Promise((res) => {
+    const req = http.get(URL_APP, { timeout: 1500 }, (r) => {
+      r.resume();
+      res(r.statusCode === 200);
+    });
+    req.on("error", () => res(false));
+    req.on("timeout", () => (req.destroy(), res(false)));
+  });
+
+/** Edge ou Chrome instalado (para abrir em modo aplicação), ou null */
+function appBrowser() {
+  const env = process.env;
+  const cands =
+    process.platform === "win32"
+      ? [env["ProgramFiles(x86)"], env.ProgramFiles, env.LOCALAPPDATA]
+          .filter(Boolean)
+          .flatMap((b) => [path.join(b, "Microsoft", "Edge", "Application", "msedge.exe"), path.join(b, "Google", "Chrome", "Application", "chrome.exe")])
+      : process.platform === "darwin"
+        ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+        : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
+  return cands.find((p) => fs.existsSync(p)) ?? null;
+}
+
+/** Abre o SolidCAD numa janela própria (sem barra de endereço); sem Edge/Chrome usa o navegador normal. */
+function openWindow() {
+  const exe = !args.includes("--navegador") && appBrowser();
+  if (exe) {
+    spawn(exe, [`--app=${URL_APP}`, "--start-maximized"], { detached: true, stdio: "ignore" }).unref();
+    return;
+  }
+  const cmd = process.platform === "win32" ? `start "" "${URL_APP}"` : process.platform === "darwin" ? `open "${URL_APP}"` : `xdg-open "${URL_APP}"`;
+  spawn(cmd, { shell: true, detached: true, stdio: "ignore" }).unref();
+}
+
+if (await alive()) {
+  // já está aberto noutra janela: só abre mais uma janela do programa
+  openWindow();
+  process.exit(0);
+}
+say(`\nA abrir o SolidCAD ${localVersion()}. Deixe esta janela aberta (pode minimizá-la); feche-a para desligar o programa.`);
+const vite = spawn(`npx vite --port ${PORT} --strictPort`, { cwd: APP, stdio: ["inherit", "ignore", "inherit"], shell: true });
 vite.on("exit", (code) => process.exit(code ?? 0));
+for (let i = 0; i < 120 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 500));
+openWindow();
