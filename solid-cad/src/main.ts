@@ -50,6 +50,8 @@ class App implements AppCtx {
 
   constructor() {
     this.layout();
+    this.kernel.onCrash = () =>
+      toast("O kernel geométrico ficou sem memória e foi reiniciado. O último modelo pode ser grande de mais para este computador: use a versão simplificada do fabricante.", "error");
     this.kernel.onBusy = (b) => {
       this.busyDot.classList.toggle("on", b);
       this.watchKernel(b);

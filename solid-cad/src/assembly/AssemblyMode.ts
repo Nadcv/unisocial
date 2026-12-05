@@ -5,6 +5,7 @@ import { companyDialog, dossier, pricesDialog, quoteDialog } from "../docs/DocsP
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import type { AssemblyDoc, Component, ExplodeStep, FaceGeom, Mate, MateType, PartDoc, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
+import type { BuildReply } from "../kernel/protocol.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { contextMenu, download, h, icon, modal, toast } from "../ui/dom.ts";
 import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
@@ -59,6 +60,9 @@ export class AssemblyMode implements Mode {
   private moving: { compId: string; mode: "translate" | "rotate" } | null = null;
   private tc: TransformControls | null = null;
   private proxy = new THREE.Object3D();
+  private rotPanel: HTMLElement | null = null;
+  private rotStep = 15; // graus; 0 = livre
+  private rotAngle = 90;
   private disposers: (() => void)[] = [];
   private hud: HTMLElement | null = null;
   private seq = 0;
@@ -162,14 +166,9 @@ export class AssemblyMode implements Mode {
       const p = this.ctx.store.doc<PartDoc>(c.partId);
       if (p) parts.set(p.id, p);
     }
-    const builds = await Promise.all([...parts.values()].map((p) => this.ctx.build(p).then((r) => [p.id, r] as const).catch(() => [p.id, null] as const)));
-    if (seq !== this.seq || !this.ctx.store.doc(this.asmId)) return;
-    const byPart = new Map(builds);
     const keep = new Set<string>();
-    asm.components.forEach((c, i) => {
-      const r = byPart.get(c.partId);
+    const show = (c: Component, i: number, r: BuildReply | null) => {
       const part = parts.get(c.partId);
-      keep.add(c.id);
       if (!r?.mesh || !part) {
         vp.setBody(c.id, null);
         this.shownKeys.delete(c.id);
@@ -184,7 +183,23 @@ export class AssemblyMode implements Mode {
         vp.setBodyMatrix(c.id, matrixOf(c.transform));
       }
       vp.setBodyVisible(c.id, !c.hidden);
-    });
+      vp.requestRender();
+    };
+    asm.components.forEach((c) => keep.add(c.id));
+    // as ligações não dependem do cálculo das peças: ficam logo disponíveis para encaixar
+    this.updateMarkers();
+    // cada peça aparece assim que fica calculada (uma peça pesada não atrasa as outras)
+    const compsDone = Promise.all(
+      [...parts.values()].map((p) =>
+        this.ctx
+          .build(p)
+          .catch(() => null)
+          .then((r) => {
+            if (seq !== this.seq || !this.ctx.store.doc(this.asmId)) return;
+            asm.components.forEach((c, i) => c.partId === p.id && show(c, i, r));
+          }),
+      ),
+    );
     // tubos e cabos (o que está a ser editado mostra-se a partir do rascunho)
     const get = (id: string) => this.ctx.store.doc(id);
     const list = (asm.tubes ?? []).filter((t) => t.id !== this.tubePM?.editingId);
@@ -213,6 +228,7 @@ export class AssemblyMode implements Mode {
         vp.setBodyVisible(key, !t.hidden);
       }),
     );
+    await compsDone;
     if (seq !== this.seq) return;
     for (const k of vp.bodyKeys()) if (!keep.has(k)) vp.setBody(k, null);
     this.applyExplode();
@@ -711,9 +727,12 @@ export class AssemblyMode implements Mode {
     this.tc.attach(this.proxy);
     this.tc.setMode(mode);
     this.tc.setSpace(mode === "rotate" ? "local" : "world");
-    this.tc.setRotationSnap(15 * DEG);
+    this.tc.setRotationSnap(this.rotStep ? this.rotStep * DEG : null);
     this.moving = { compId: c.id, mode };
-    this.ctx.hint(mode === "translate" ? "Arraste as setas para mover. Esc termina." : "Arraste os anéis para rodar (passos de 15°). Esc termina.");
+    this.ctx.hint(mode === "translate" ? "Arraste as setas para mover. Esc termina." : "Arraste os anéis ou escreva o ângulo no painel. Esc termina.");
+    this.rotPanel?.remove();
+    this.rotPanel = mode === "rotate" ? this.makeRotPanel(c) : null;
+    if (this.rotPanel) this.ctx.center.append(this.rotPanel);
     this.ctx.refreshRibbon();
     vp.requestRender();
   }
@@ -732,7 +751,90 @@ export class AssemblyMode implements Mode {
     });
   }
 
+  /** Ligações deste componente que estão encaixadas noutra peça ou num tubo (eixo para rodar sem desencaixar). */
+  private connectedPorts(c: Component): { id: string; name: string; pos: Vec3; dir: Vec3 }[] {
+    const get = (id: string) => this.ctx.store.doc<PartDoc>(id);
+    const mine = portsOfPart(get(c.partId));
+    const others: Vec3[] = [];
+    for (const k of this.asm.components) {
+      if (k.id === c.id) continue;
+      for (const q of portsOfPart(get(k.partId))) {
+        const w = worldPort(this.asm, get, k.id, q.id);
+        if (w) others.push(w.pos);
+      }
+    }
+    const tubeRefs = new Set<string>();
+    for (const t of this.asm.tubes ?? []) for (const e of [t.start, t.end]) if (e.componentId === c.id && e.portId) tubeRefs.add(e.portId);
+    const out: { id: string; name: string; pos: Vec3; dir: Vec3 }[] = [];
+    for (const q of mine) {
+      const w = worldPort(this.asm, get, c.id, q.id);
+      if (!w) continue;
+      if (tubeRefs.has(q.id) || others.some((o) => Math.hypot(o[0] - w.pos[0], o[1] - w.pos[1], o[2] - w.pos[2]) < 1)) out.push({ id: q.id, name: q.name || q.id, pos: w.pos, dir: w.dir });
+    }
+    return out;
+  }
+
+  /** Painel de rotação: passo dos anéis, ângulo escrito à mão e eixo (ligação encaixada ou X/Y/Z da peça). */
+  private makeRotPanel(c: Component): HTMLElement {
+    const ports = this.connectedPorts(c);
+    const axes: [string, string][] = [
+      ...ports.map((p, i) => [`p${i}`, `À volta da ligação ${p.name}`] as [string, string]),
+      ["x", "Eixo X da peça"],
+      ["y", "Eixo Y da peça"],
+      ["z", "Eixo Z da peça"],
+    ];
+    let axis = axes[0][0];
+    const stop = (e: Event) => e.stopPropagation();
+    const angle = h("input", { type: "number", step: "any", value: String(this.rotAngle), style: "width:70px", onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === "Enter") apply(1); }, onchange: (e: Event) => (this.rotAngle = Number((e.target as HTMLInputElement).value) || 0) }) as HTMLInputElement;
+    const apply = (sign: number) => {
+      this.rotAngle = Number(angle.value) || 0;
+      if (!this.rotAngle) return;
+      let pivot: THREE.Vector3, dir: THREE.Vector3;
+      if (axis.startsWith("p")) {
+        const p = worldPort(this.asm, (id) => this.ctx.store.doc<PartDoc>(id), c.id, ports[Number(axis.slice(1))].id);
+        if (!p) return;
+        pivot = new THREE.Vector3(...p.pos);
+        dir = new THREE.Vector3(...p.dir).normalize();
+      } else {
+        pivot = this.proxy.position.clone();
+        dir = new THREE.Vector3(axis === "x" ? 1 : 0, axis === "y" ? 1 : 0, axis === "z" ? 1 : 0).applyQuaternion(this.proxy.quaternion).normalize();
+      }
+      const q = new THREE.Quaternion().setFromAxisAngle(dir, sign * this.rotAngle * DEG);
+      this.proxy.position.sub(pivot).applyQuaternion(q).add(pivot);
+      this.proxy.quaternion.premultiply(q);
+      this.proxy.updateMatrix();
+      this.ctx.vp.setBodyMatrix(c.id, this.proxy.matrix);
+      this.commitMove();
+    };
+    const sel = (opts: [string, string][], val: string, on: (v: string) => void) =>
+      h("select", { onchange: (e: Event) => on((e.target as HTMLSelectElement).value), onkeydown: stop }, ...opts.map(([v, l]) => h("option", { value: v, selected: v === val }, l)));
+    return h(
+      "div",
+      { class: "rot-panel", onpointerdown: stop },
+      h("b", {}, "Rodar"),
+      h("label", {}, "Eixo ", sel(axes, axis, (v) => (axis = v))),
+      h("label", {}, "Ângulo ", angle, "°"),
+      h("button", { class: "btn", title: "Rodar no sentido contrário", onclick: () => apply(-1) }, "↺ −"),
+      h("button", { class: "btn primary", title: "Rodar (Enter)", onclick: () => apply(1) }, "↻ +"),
+      h(
+        "label",
+        { title: "Passo ao arrastar os anéis" },
+        "Anéis ",
+        sel(
+          [["0", "livre"], ["1", "1°"], ["5", "5°"], ["15", "15°"], ["45", "45°"], ["90", "90°"]],
+          String(this.rotStep),
+          (v) => {
+            this.rotStep = Number(v);
+            this.tc?.setRotationSnap(this.rotStep ? this.rotStep * DEG : null);
+          },
+        ),
+      ),
+    );
+  }
+
   private stopMove() {
+    this.rotPanel?.remove();
+    this.rotPanel = null;
     if (this.tc && !this.tubePM) this.tc.detach();
     if (this.moving) {
       this.moving = null;
@@ -1548,7 +1650,7 @@ export class AssemblyMode implements Mode {
     this.snap = {};
     this.setSel([c.id]);
     this.updateMarkers();
-    this.ctx.hint("Encaixado. Para rodar à volta do tubo use Rodar componente. Clique noutra ligação para continuar, Esc termina.");
+    this.ctx.hint("Encaixado. Para rodar à volta da ligação num ângulo à escolha use Rodar componente. Clique noutra ligação para continuar, Esc termina.");
   }
 
   private insertStraightPipe() {
