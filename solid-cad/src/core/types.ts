@@ -347,6 +347,15 @@ export interface AssemblyDoc {
   tubes?: Tube[];
   /** peças de substituição (códigos do fabricante) */
   spares?: SparePart[];
+  /** vista explodida / sequência de desmontagem (não altera as posições reais) */
+  explode?: ExplodeStep[];
+}
+
+/** Passo de explosão / desmontagem: os itens (componentes ou "tube:<id>") deslocam-se em conjunto. */
+export interface ExplodeStep {
+  id: string;
+  name?: string;
+  moves: { item: string; v: Vec3 }[];
 }
 
 /** Peça de substituição: código do fabricante, descrição, quantidade e componente 3D associado. */

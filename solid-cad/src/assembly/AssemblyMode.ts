@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import type { AssemblyDoc, Component, FaceGeom, Mate, MateType, PartDoc, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
+import type { AssemblyDoc, Component, ExplodeStep, FaceGeom, Mate, MateType, PartDoc, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { contextMenu, download, h, icon, modal, toast } from "../ui/dom.ts";
 import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
@@ -17,6 +17,7 @@ import { openLibrary } from "../library/LibraryPanel.ts";
 import { getLang, libFeatureOf, libraryPart } from "../library/parts.ts";
 import { defaultParams, libDef } from "../library/catalog.ts";
 import { SPARES_CONDENSING_UNIT, parseSpares } from "../piping/spares.ts";
+import { autoDisassembly, dirLabel, explodeOffsets, radialExplode, removedItems, type Box3 } from "./explode.ts";
 
 const MATE_LABEL: Record<MateType, string> = {
   coincident: "Coincidente",
@@ -66,6 +67,10 @@ export class AssemblyMode implements Mode {
   /** Encaixar ligações: null = desligado; {} = à espera da 1.ª ligação; {cid,pid} = à espera do destino */
   private snap: { cid?: string; pid?: string } | null = null;
   private ptProxy = new THREE.Object3D();
+  /** vista explodida: 0 = montado; n = n passos feitos (só visualização) */
+  private explodeT = 0;
+  private hideRemoved = false;
+  private playing = 0;
   private draftTimer = 0;
 
   constructor(ctx: AppCtx, asmId: string) {
@@ -121,6 +126,7 @@ export class AssemblyMode implements Mode {
   }
 
   deactivate() {
+    this.stopPlay();
     this.stopMove();
     for (const d of this.disposers) d();
     this.hud?.remove();
@@ -207,6 +213,7 @@ export class AssemblyMode implements Mode {
     );
     if (seq !== this.seq) return;
     for (const k of vp.bodyKeys()) if (!keep.has(k)) vp.setBody(k, null);
+    this.applyExplode();
     this.updateMarkers();
     this.applySelection();
     if (!this.fitted && asm.components.length) {
@@ -407,6 +414,11 @@ export class AssemblyMode implements Mode {
           [b("interference", "Verificar interferências", () => this.interference())],
         ],
       },
+      {
+        id: "explode",
+        label: "Explodir / desmontar",
+        groups: this.explodeRibbon(b),
+      },
     ];
   }
 
@@ -491,6 +503,33 @@ export class AssemblyMode implements Mode {
           }),
         );
       }
+    }
+    const steps = asm.explode ?? [];
+    if (steps.length) {
+      tree.append(h("div", { class: "tnode", style: "font-weight:600;margin-top:6px" }, icon("explode", 18), `Desmontagem (${steps.length} passos)`));
+      steps.forEach((st, i) => {
+        const done = this.explodeT >= i + 1 - 1e-9;
+        tree.append(
+          h(
+            "div",
+            {
+              class: "tnode" + (Math.abs(this.explodeT - (i + 1)) < 1e-9 ? " selected" : "") + (done ? "" : " suppressed"),
+              style: "--depth:1",
+              title: "Clique para ver o equipamento depois deste passo",
+              onclick: () => {
+                this.goToStep(i + 1);
+                this.setSel(st.moves.map((m) => (m.item.startsWith("tube:") ? m.item.slice(5) : m.item)));
+              },
+              oncontextmenu: (e: MouseEvent) => {
+                e.preventDefault();
+                this.stepMenu(i, e.clientX, e.clientY);
+              },
+            },
+            h("span", { class: "badge", style: "margin:0 4px 0 0;min-width:18px" }, String(i + 1)),
+            h("span", { class: "name" }, `${st.name ?? "Passo"} — ${dirLabel(st.moves[0]?.v ?? [0, 1, 0])}`),
+          ),
+        );
+      });
     }
     const body = h("div", { class: "panel-scroll" }, tree);
     if (!asm.components.length) body.append(h("div", { style: "padding:10px" }, msg("info", "Insira componentes da Biblioteca (compressores, condensadores, evaporadores, ventiladores, válvulas, peças mecânicas e elétricas) ou peças do projeto. O primeiro fica fixo (f).")));
@@ -639,6 +678,7 @@ export class AssemblyMode implements Mode {
   }
 
   private startMove(mode: "translate" | "rotate") {
+    this.collapse();
     const c = this.asm.components.find((k) => k.id === this.sel[0]);
     if (!c) return;
     if (c.fixed) return toast("O componente está fixo. Clique com o botão direito → Libertar.");
@@ -1086,9 +1126,367 @@ export class AssemblyMode implements Mode {
 
   // ------------------------------------------------------------ ligações (marcadores)
 
+  // ------------------------------------------------------------ vista explodida / desmontagem
+
+  private explodeRibbon(b: (ic: string, label: string, action: () => void, extra?: Partial<Extract<RibbonItem, { kind: "btn" }>>) => RibbonItem): RibbonItem[][] {
+    const steps = this.asm.explode ?? [];
+    const n = steps.length;
+    const items = this.selItems();
+    const slider = h("input", {
+      type: "range",
+      min: 0,
+      max: Math.max(1, n) * 100,
+      value: Math.round(this.explodeT * 100),
+      disabled: !n,
+      style: "width:150px",
+      title: "Arraste para explodir / recolher",
+      oninput: (e: Event) => {
+        this.stopPlay();
+        this.explodeT = Number((e.target as HTMLInputElement).value) / 100;
+        this.applyExplode();
+      },
+      onchange: () => this.renderLeft(),
+    }) as HTMLInputElement;
+    const stepTxt = h("div", { style: "font-size:11px;color:var(--muted);text-align:center" }, n ? `Passo ${fmt(Math.floor(this.explodeT + 1e-9), 0)} de ${n}` : "Sem passos");
+    const hide = h(
+      "label",
+      { style: "display:flex;gap:4px;align-items:center;font-size:12px;white-space:nowrap" },
+      h("input", { type: "checkbox", checked: this.hideRemoved, onchange: (e: Event) => ((this.hideRemoved = (e.target as HTMLInputElement).checked), this.applyExplode()) }),
+      "Esconder peças retiradas",
+    );
+    return [
+      [
+        b("explode", "Vista explodida", () => this.makeExplode("radial"), { title: "Afasta todas as peças do centro, de uma vez" }),
+        b("explode", "Desmontar peça a peça", () => this.makeExplode("sequence"), { title: "Cria a sequência de desmontagem: primeiro o que está mais por fora e por cima" }),
+        b("move", "Passo com a seleção", () => this.manualStep(), { disabled: !items.length, title: "Novo passo: os componentes/tubos selecionados saem numa direção" }),
+      ],
+      [
+        { kind: "stack", items: [{ kind: "el", el: slider }, { kind: "el", el: stepTxt }] },
+        {
+          kind: "stack",
+          items: [
+            b("rollback", "Montado", () => this.goToStep(0), { small: true, disabled: !n }),
+            b("undo", "Passo anterior", () => this.goToStep(Math.max(0, Math.ceil(this.explodeT - 1e-9) - 1)), { small: true, disabled: !n }),
+            b("redo", "Passo seguinte", () => this.goToStep(Math.min(n, Math.floor(this.explodeT + 1e-9) + 1)), { small: true, disabled: !n }),
+          ],
+        },
+        b(this.playing ? "close" : "explode", this.playing ? "Parar" : "Animar", () => (this.playing ? this.stopPlay() : this.play()), { disabled: !n }),
+        { kind: "el", el: hide },
+      ],
+      [b("note", "Lista de desmontagem", () => this.disassemblyList(), { disabled: !n }), b("trash", "Apagar explosão", () => this.clearExplode(), { disabled: !n })],
+    ];
+  }
+
+  /** Componentes e tubos selecionados, como itens da explosão ("tube:<id>" para tubos). */
+  private selItems(): string[] {
+    const asm = this.asm;
+    return this.sel.flatMap((s) => (asm.components.some((c) => c.id === s) ? [s] : (asm.tubes ?? []).some((t) => t.id === s) ? ["tube:" + s] : []));
+  }
+
+  /** Caixas envolventes (coordenadas da montagem) dos componentes visíveis e dos tubos. */
+  private itemBoxes(only?: string[]): Map<string, Box3> {
+    const asm = this.asm;
+    const out = new Map<string, Box3>();
+    for (const c of asm.components) {
+      if (c.hidden || (only && !only.includes(c.id))) continue;
+      const bb = this.ctx.cachedBuild(c.partId)?.props?.bbox;
+      if (!bb) continue;
+      const R = eulerToMat(c.transform.rotation);
+      const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+      for (const x of [bb[0][0], bb[1][0]]) for (const y of [bb[0][1], bb[1][1]]) for (const z of [bb[0][2], bb[1][2]]) {
+        const p = add(matMulVec(R, [x, y, z]), c.transform.position);
+        for (let k = 0; k < 3; k++) (min[k] = Math.min(min[k], p[k])), (max[k] = Math.max(max[k], p[k]));
+      }
+      out.set(c.id, { min, max });
+    }
+    const get = (id: string) => this.ctx.store.doc(id);
+    for (const t of asm.tubes ?? []) {
+      const key = "tube:" + t.id;
+      if (t.hidden || (only && !only.includes(key))) continue;
+      const path = tubeInfo(asm, get, t).path;
+      if (!path?.length) continue;
+      const r = t.od / 2 + (t.insulation ?? 0);
+      const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+      for (const p of path) for (let k = 0; k < 3; k++) (min[k] = Math.min(min[k], p[k] - r)), (max[k] = Math.max(max[k], p[k] + r));
+      out.set(key, { min, max });
+    }
+    return out;
+  }
+
+  /** Aplica os deslocamentos da vista explodida às malhas (sem reconstruir nada). */
+  private applyExplode() {
+    const vp = this.ctx.vp;
+    const asm = this.asm;
+    const steps = asm.explode ?? [];
+    const off = explodeOffsets(steps, this.explodeT);
+    const gone = this.hideRemoved ? removedItems(steps, this.explodeT) : new Set<string>();
+    for (const c of asm.components) {
+      if (!vp.bodyData(c.id)) continue;
+      if (this.moving?.compId === c.id && this.tc?.dragging) continue;
+      const o = off.get(c.id);
+      vp.setBodyMatrix(c.id, matrixOf(o ? { position: add(c.transform.position, o), rotation: c.transform.rotation } : c.transform));
+      vp.setBodyVisible(c.id, !c.hidden && !gone.has(c.id));
+    }
+    for (const t of asm.tubes ?? []) {
+      const key = "tube:" + t.id;
+      if (!vp.bodyData(key)) continue;
+      const o = off.get(key) ?? [0, 0, 0];
+      vp.setBodyMatrix(key, new THREE.Matrix4().makeTranslation(o[0], o[1], o[2]));
+      vp.setBodyVisible(key, !t.hidden && !gone.has(key));
+    }
+    // as marcas das ligações só fazem sentido com o equipamento montado
+    if (this.explodeT > 0 && (this.showPorts || this.snap)) {
+      this.showPorts = false;
+      this.snap = null;
+      this.updateMarkers();
+    }
+    this.ctx.vp.requestRender();
+  }
+
+  /** Volta a mostrar o equipamento montado (antes de editar posições, tubos ou encaixes). */
+  private collapse() {
+    this.stopPlay();
+    if (this.explodeT === 0) return;
+    this.explodeT = 0;
+    this.applyExplode();
+    this.ctx.refreshRibbon();
+    this.renderLeft();
+  }
+
+  private goToStep(t: number) {
+    this.stopPlay();
+    const from = this.explodeT;
+    const t0 = performance.now();
+    const dur = Math.min(900, 250 + Math.abs(t - from) * 450);
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      this.explodeT = from + (t - from) * e;
+      this.applyExplode();
+      if (k < 1) this.playing = requestAnimationFrame(tick);
+      else {
+        this.playing = 0;
+        this.explodeT = t;
+        this.ctx.refreshRibbon();
+        this.renderLeft();
+        const st = (this.asm.explode ?? [])[Math.round(t) - 1];
+        this.ctx.hint(t === 0 ? "Equipamento montado." : st ? `Passo ${Math.round(t)}: ${st.name ?? ""} ${dirLabel(st.moves[0].v)}.` : "");
+      }
+    };
+    this.playing = requestAnimationFrame(tick);
+  }
+
+  /** Anima a desmontagem completa (ou a montagem, se já estiver desmontado). */
+  private play() {
+    const n = (this.asm.explode ?? []).length;
+    if (!n) return;
+    const back = this.explodeT >= n - 1e-9;
+    const target = back ? 0 : n;
+    const t0 = performance.now(), from = this.explodeT;
+    const perStep = 700;
+    const dur = Math.abs(target - from) * perStep;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      this.explodeT = from + (target - from) * k;
+      this.applyExplode();
+      if (k < 1) this.playing = requestAnimationFrame(tick);
+      else {
+        this.playing = 0;
+        this.ctx.refreshRibbon();
+        this.renderLeft();
+      }
+    };
+    this.playing = requestAnimationFrame(tick);
+    this.ctx.refreshRibbon();
+  }
+
+  private stopPlay() {
+    if (this.playing) cancelAnimationFrame(this.playing);
+    const was = this.playing;
+    this.playing = 0;
+    if (was) this.ctx.refreshRibbon();
+  }
+
+  private makeExplode(kind: "radial" | "sequence") {
+    this.stopMove();
+    const asm = this.asm;
+    const boxes = this.itemBoxes();
+    if (boxes.size < 2) return toast("A montagem precisa de pelo menos dois componentes visíveis (e já calculados).");
+    const names = new Map<string, string>();
+    const groupOf = new Map<string, string>();
+    for (const c of asm.components) names.set(c.id, c.name.replace(/<\d+>$/, "")), groupOf.set(c.id, c.partId);
+    for (const t of asm.tubes ?? []) names.set("tube:" + t.id, t.name);
+    const steps = kind === "radial" ? radialExplode(boxes, 1) : autoDisassembly(boxes, { names, groupOf });
+    const apply = () => {
+      this.update((d) => (d.explode = steps));
+      this.explodeT = 0;
+      this.ctx.selectRibbonTab("explode");
+      requestAnimationFrame(() => (kind === "radial" ? this.goToStep(1) : this.play()));
+    };
+    if ((asm.explode ?? []).length) {
+      modal("Substituir a explosão?", h("p", {}, `Já existe uma explosão com ${asm.explode!.length} passo(s). Substituir pela nova?`), [{ label: "Cancelar" }, { label: "Substituir", primary: true, action: apply }]);
+    } else apply();
+  }
+
+  private manualStep() {
+    const items = this.selItems();
+    if (!items.length) return toast("Selecione primeiro os componentes ou tubos a retirar (Ctrl+clique para vários).");
+    const boxes = this.itemBoxes();
+    const all = [...boxes.values()];
+    const span = all.length ? Math.max(...[0, 1, 2].map((k) => Math.max(...all.map((b) => b.max[k])) - Math.min(...all.map((b) => b.min[k])))) : 300;
+    const v = { dir: "+Y", dist: Math.round(span * 0.6), name: "" };
+    const names = items.map((i) => (i.startsWith("tube:") ? (this.asm.tubes ?? []).find((t) => "tube:" + t.id === i)?.name : this.asm.components.find((c) => c.id === i)?.name.replace(/<\d+>$/, "")) ?? i);
+    v.name = `Retirar ${names[0]}${names.length > 1 ? ` (+${names.length - 1})` : ""}`;
+    const DIRS: [string, string][] = [["+Y", "Para cima (+Y)"], ["-Y", "Para baixo (−Y)"], ["+X", "Para a direita (+X)"], ["-X", "Para a esquerda (−X)"], ["+Z", "Para a frente (+Z)"], ["-Z", "Para trás (−Z)"], ["radial", "Afastar do centro"]];
+    const body = h(
+      "div",
+      {},
+      h("p", {}, `${items.length} item(s): ${names.join(", ")}`),
+      textField("Nome do passo", v.name, (x) => (v.name = x)),
+      selectField("Direção", v.dir, DIRS, (x) => (v.dir = x)),
+      numField("Distância", v.dist, (x) => (v.dist = x), { unit: "mm", min: 1, step: 10 }),
+      h("p", { class: "hint" }, "O passo junta-se ao fim da sequência. As posições reais não mudam."),
+    );
+    modal("Novo passo de desmontagem", body, [
+      { label: "Cancelar" },
+      {
+        label: "Criar passo",
+        primary: true,
+        action: () => {
+          let moves: ExplodeStep["moves"];
+          if (v.dir === "radial") {
+            const own = this.itemBoxes(items);
+            const cAll = all.length ? ([0, 1, 2].map((k) => (Math.max(...all.map((b) => b.max[k])) + Math.min(...all.map((b) => b.min[k]))) / 2) as Vec3) : ([0, 0, 0] as Vec3);
+            moves = items.map((item) => {
+              const b = own.get(item);
+              const c = b ? ([0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2) as Vec3) : cAll;
+              const d = c.map((x, k) => x - cAll[k]) as Vec3;
+              const L = Math.hypot(...d) || 1;
+              return { item, v: (L < 1e-6 ? [0, v.dist, 0] : d.map((x) => Math.round((x / L) * v.dist * 100) / 100)) as Vec3 };
+            });
+          } else {
+            const k = { X: 0, Y: 1, Z: 2 }[v.dir[1] as "X" | "Y" | "Z"];
+            const vec: Vec3 = [0, 0, 0];
+            vec[k] = (v.dir[0] === "-" ? -1 : 1) * v.dist;
+            moves = items.map((item) => ({ item, v: [...vec] as Vec3 }));
+          }
+          const step: ExplodeStep = { id: uid("x"), name: v.name.trim() || undefined, moves };
+          this.update((d) => (d.explode = [...(d.explode ?? []), step]));
+          const n = (this.asm.explode ?? []).length;
+          this.ctx.selectRibbonTab("explode");
+          this.goToStep(n);
+        },
+      },
+    ]);
+  }
+
+  private stepMenu(i: number, x: number, y: number) {
+    const steps = this.asm.explode ?? [];
+    const st = steps[i];
+    if (!st) return;
+    const move = (to: number) =>
+      this.update((d) => {
+        const list = d.explode ?? [];
+        const [s0] = list.splice(i, 1);
+        list.splice(to, 0, s0);
+      });
+    contextMenu(x, y, [
+      { label: "Ver este passo", icon: "eye", action: () => this.goToStep(i + 1) },
+      {
+        label: "Distância…",
+        icon: "measure",
+        action: () => {
+          const cur = Math.round(Math.max(...st.moves.map((m) => Math.hypot(...m.v))));
+          const v = Number(prompt("Distância do passo (mm):", String(cur))?.replace(",", "."));
+          if (!(v > 0) || !cur) return;
+          this.update((d) => {
+            const s0 = (d.explode ?? [])[i];
+            if (s0) s0.moves = s0.moves.map((m) => ({ ...m, v: m.v.map((c) => Math.round(((c * v) / cur) * 100) / 100) as Vec3 }));
+          });
+          this.applyExplode();
+        },
+      },
+      {
+        label: "Mudar o nome…",
+        icon: "note",
+        action: () => {
+          const name = prompt("Nome do passo:", st.name ?? "");
+          if (name === null) return;
+          this.update((d) => {
+            const s0 = (d.explode ?? [])[i];
+            if (s0) s0.name = name.trim() || undefined;
+          });
+        },
+      },
+      { label: "Mais cedo", icon: "undo", action: () => move(i - 1), disabled: i === 0 },
+      { label: "Mais tarde", icon: "redo", action: () => move(i + 1), disabled: i === steps.length - 1 },
+      "-",
+      {
+        label: "Eliminar passo",
+        icon: "trash",
+        action: () => {
+          this.update((d) => (d.explode = (d.explode ?? []).filter((_, k) => k !== i)));
+          this.explodeT = Math.min(this.explodeT, (this.asm.explode ?? []).length);
+          this.applyExplode();
+        },
+      },
+    ]);
+  }
+
+  private clearExplode() {
+    this.stopPlay();
+    this.explodeT = 0;
+    this.update((d) => delete d.explode);
+    this.applyExplode();
+  }
+
+  /** Instruções de desmontagem (e de montagem, pela ordem inversa): imprimir ou CSV. */
+  private disassemblyList() {
+    const asm = this.asm;
+    const steps = asm.explode ?? [];
+    const nameOf = (item: string) =>
+      item.startsWith("tube:") ? ((asm.tubes ?? []).find((t) => "tube:" + t.id === item)?.name ?? item) : (asm.components.find((c) => c.id === item)?.name ?? item);
+    const rows = steps.map((s, i) => {
+      const dist = Math.round(Math.max(...s.moves.map((m) => Math.hypot(...m.v))));
+      return [String(i + 1), s.name ?? "", s.moves.map((m) => nameOf(m.item)).join(", "), dirLabel(s.moves[0]?.v ?? [0, 1, 0]), String(dist)];
+    });
+    const head = ["Passo", "Operação", "Peças", "Direção", "Distância (mm)"];
+    const table = (title: string, list: string[][]) =>
+      h(
+        "div",
+        {},
+        h("h4", { style: "margin:8px 0 4px" }, title),
+        h("table", { class: "datatable" }, h("thead", {}, h("tr", {}, ...head.map((x) => h("th", {}, x)))), h("tbody", {}, ...list.map((r) => h("tr", {}, ...r.map((x) => h("td", {}, x)))))),
+      );
+    const assembly = [...steps].reverse().map((s, i) => {
+      const r = rows[steps.length - 1 - i];
+      const v = s.moves[0]?.v ?? [0, 1, 0];
+      return [String(i + 1), (s.name ?? "").replace(/^Retirar/, "Montar"), r[2], dirLabel([-v[0], -v[1], -v[2]]), r[4]];
+    });
+    const body = h("div", { style: "max-height:60vh;overflow:auto" }, table("Desmontagem", rows), table("Montagem (ordem inversa)", assembly));
+    modal(`Desmontagem — ${asm.name}`, body, [
+      { label: "Fechar" },
+      { label: "Exportar CSV", action: () => (download(`${asm.name} - desmontagem.csv`, "\ufeff" + csv([head, ...rows]), "text/csv"), false) },
+      {
+        label: "Imprimir",
+        primary: true,
+        action: () => {
+          const w = window.open("", "_blank");
+          if (!w) return toast("O navegador bloqueou a janela.", "error"), false;
+          const tbl = (title: string, list: string[][]) =>
+            `<h2>${title}</h2><table><tr>${head.map((x) => `<th>${x}</th>`).join("")}</tr>${list.map((r) => `<tr>${r.map((x) => `<td>${x.replace(/</g, "&lt;")}</td>`).join("")}</tr>`).join("")}</table>`;
+          w.document.write(`<!doctype html><meta charset="utf-8"><title>${asm.name}</title><style>body{font:12px Arial;margin:16mm}table{border-collapse:collapse;width:100%;margin-bottom:8mm}td,th{border:1px solid #888;padding:3px 5px;text-align:left}th{background:#eee}</style><h1>${asm.name.replace(/</g, "&lt;")}</h1>${tbl("Desmontagem", rows)}${tbl("Montagem (ordem inversa)", assembly)}<script>setTimeout(()=>print(),300)<\/script>`);
+          w.document.close();
+          return false;
+        },
+      },
+    ]);
+  }
+
   // ------------------------------------------------------------ encaixar ligações (acessórios)
 
   private toggleSnap(on: boolean) {
+    if (on) this.collapse();
     if (on && this.tubePM) this.cancelTube();
     this.snap = on ? {} : null;
     this.stopMove();
@@ -1258,6 +1656,7 @@ export class AssemblyMode implements Mode {
   }
 
   newTube(kind: "pipe" | "cable", start?: TubeEnd) {
+    this.collapse();
     this.stopMove();
     this.pm = null;
     const cable = kind === "cable";
