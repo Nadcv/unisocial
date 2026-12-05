@@ -22,15 +22,15 @@ O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num
 ## Abrir no computador
 
 1. Instale o **Node.js** (versão LTS, 20 ou mais recente) em https://nodejs.org.
-2. Descarregue este projeto (GitHub → **Code → Download ZIP**), descompacte-o e copie a pasta `solid-cad`
-   para o PC (por exemplo `C:\SolidCAD`).
+2. Descarregue o projeto (repositório privado Nadcv/solid-cad → **Code → Download ZIP**), descompacte-o e
+   copie a pasta para o PC (por exemplo `C:\SolidCAD`).
 3. Dê dois cliques em **Abrir SolidCAD (Windows).bat** (ou **Abrir SolidCAD (Mac).command** no Mac).
    Na primeira vez instala o que falta (alguns minutos); depois abre o navegador em http://localhost:5173.
 4. Para desligar, feche a janela preta.
 
 ### Atualização automática (GitHub)
 
-* As versões novas ficam no repositório no GitHub (Nadcv/unisocial, pasta `solid-cad`), no ramo **main**.
+* As versões novas ficam no **repositório privado** Nadcv/solid-cad, no ramo **main**.
   Uma versão só chega ao PC depois de ser aprovada (junta ao ramo main). A versão é a do `package.json`
   e aparece no título da Ajuda.
 * Ao abrir, o programa pergunta ao GitHub se há versão mais recente; se houver, mostra o que mudou e pergunta
@@ -43,9 +43,12 @@ O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num
   **Voltar a versao anterior (Windows).bat** (ou `node scripts/iniciar.mjs --voltar`). Se algo falhar a meio,
   repõe sozinho os ficheiros que estavam. Tudo fica em `atualizacoes.log`.
 * Sem internet o programa abre normalmente, só não procura versões.
-* Outro repositório/ramo: crie `atualizacao.json` com `{ "repo": "dono/nome", "ramo": "main", "pasta": "solid-cad" }`
-  (`"ativo": false` desliga a procura). Repositório privado: ponha uma chave de acesso só de leitura
-  (GitHub → Settings → Developer settings → Fine-grained tokens, *Contents: Read-only*) no ficheiro `.github_token`.
+* **Chave de acesso** (o repositório é privado): GitHub → Settings → Developer settings → Fine-grained tokens →
+  Generate new token; Repository access: *Only select repositories* → `solid-cad`; Permissions → Contents:
+  **Read-only**. Guarde a chave num ficheiro `.github_token` na pasta do programa (fica fora dos dados e não é
+  substituída pelas atualizações). Sem chave o programa abre, mas não encontra versões.
+* Outro repositório/ramo: crie `atualizacao.json` com `{ "repo": "dono/nome", "ramo": "main", "pasta": "" }`
+  (`"pasta"` é a subpasta do programa no repositório; `"ativo": false` desliga a procura).
 
 ## Executar (linha de comandos)
 

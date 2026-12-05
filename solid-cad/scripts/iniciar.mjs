@@ -6,7 +6,7 @@
 //   node scripts/iniciar.mjs --sem-atualizar
 //   node scripts/iniciar.mjs --sim           instala a versão nova sem perguntar
 //
-// Configuração opcional em atualizacao.json: { "repo": "dono/nome", "ramo": "main", "pasta": "solid-cad", "ativo": true }
+// Configuração opcional em atualizacao.json: { "repo": "dono/nome", "ramo": "main", "pasta": "", "ativo": true }
 // Repositório privado: chave de acesso só de leitura em .github_token (nunca é enviada para outro sítio).
 
 import { spawnSync, spawn } from "node:child_process";
@@ -32,7 +32,7 @@ const log = (msg) => {
 const say = (msg) => console.log(msg);
 
 function config() {
-  const def = { repo: "Nadcv/unisocial", ramo: "main", pasta: "solid-cad", ativo: true };
+  const def = { repo: "Nadcv/solid-cad", ramo: "main", pasta: "", ativo: true };
   try {
     return { ...def, ...JSON.parse(fs.readFileSync(path.join(APP, "atualizacao.json"), "utf8")) };
   } catch {
