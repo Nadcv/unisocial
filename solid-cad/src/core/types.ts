@@ -349,6 +349,60 @@ export interface AssemblyDoc {
   spares?: SparePart[];
   /** vista explodida / sequência de desmontagem (não altera as posições reais) */
   explode?: ExplodeStep[];
+  /** cálculo frigorífico, carga de fluido, registo de fugas e orçamento */
+  refrig?: RefrigDesign;
+  quote?: QuoteData;
+}
+
+/** Dados do cálculo frigorífico de uma montagem (valores do formulário). */
+export interface RefrigDesign {
+  cycle?: { fluid: string; q0: number; te: number; tc: number; sh: number; sc: number };
+  room?: Record<string, number | string>;
+  /** comprimentos equivalentes (m) e subidas por linha */
+  lines?: Record<"suction" | "discharge" | "liquid", { len: number; riser: boolean }>;
+  system?: "inch" | "metric";
+  /** carga mínima do compressor (0–1) para verificar o óleo em carga parcial */
+  minLoad?: number;
+  volumes?: { condenserL: number; evaporatorL: number; receiverL: number; extraKg: number };
+  /** carga real (kg) indicada na chapa, se conhecida */
+  nameplateKg?: number;
+  leaks?: LeakRecord[];
+  /** dados do equipamento para o dossiê */
+  info?: { client?: string; site?: string; serial?: string; installer?: string; certNo?: string; date?: string };
+}
+
+export interface LeakRecord {
+  id: string;
+  date: string;
+  kind: "check" | "leak" | "charge" | "recover" | "repair";
+  kg: number;
+  tech: string;
+  note: string;
+}
+
+export interface QuoteLine {
+  id: string;
+  name: string;
+  detail: string;
+  qty: number;
+  unit: string;
+  price: number;
+  /** false = linha manual (não vem da lista de materiais) */
+  auto?: boolean;
+}
+
+export interface QuoteData {
+  number?: string;
+  client?: string;
+  hours: number;
+  rate: number;
+  margin: number;
+  vat: number;
+  travel: number;
+  /** linhas acrescentadas à mão e preços alterados por linha */
+  manual: QuoteLine[];
+  overrides?: Record<string, number>;
+  notes?: string;
 }
 
 /** Passo de explosão / desmontagem: os itens (componentes ou "tube:<id>") deslocam-se em conjunto. */

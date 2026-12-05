@@ -1,5 +1,6 @@
 // Modo Montagem: componentes, manipulador 3D e relações de posicionamento.
 
+import { openRefrig } from "../refrig/RefrigPanel.ts";
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import type { AssemblyDoc, Component, ExplodeStep, FaceGeom, Mate, MateType, PartDoc, Transform, Tube, TubeEnd, Vec3 } from "../core/types.ts";
@@ -412,6 +413,14 @@ export class AssemblyMode implements Mode {
           ],
           [b("bendTable", "Tabela de dobragem", () => this.bendTables(selTube && !isCable(selTube) ? [selTube] : undefined)), b("mass", "Lista de cabos", () => this.cableList())],
           [b("interference", "Verificar interferências", () => this.interference())],
+        ],
+      },
+      {
+        id: "refrig",
+        label: "Cálculo frigorífico",
+        groups: [
+          [b("refrig", "Balanço térmico", () => openRefrig(this.ctx, this.asmId, "room")), b("tube", "Dimensionar tubagem", () => openRefrig(this.ctx, this.asmId, "pipes"))],
+          [b("valve", "Carga de fluido e F-gas", () => openRefrig(this.ctx, this.asmId, "charge")), b("mass", "Registo e manutenção", () => openRefrig(this.ctx, this.asmId, "log"))],
         ],
       },
       {

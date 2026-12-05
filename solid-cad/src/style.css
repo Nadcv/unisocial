@@ -1568,3 +1568,84 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- cálculo frigorífico */
+.rf-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line2, #d5dce4);
+  margin-bottom: 10px;
+}
+.rf-tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  padding: 6px 12px;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+.rf-tab.active {
+  background: #fff;
+  border-color: var(--line2, #d5dce4);
+  margin-bottom: -1px;
+  font-weight: 600;
+}
+.rf-cols {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 14px;
+}
+.rf-in {
+  max-height: 66vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.rf-out {
+  max-height: 66vh;
+  overflow: auto;
+  min-width: 0;
+}
+.rf-out h4 {
+  margin: 12px 0 6px;
+}
+.rf-big {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 14px;
+}
+.rf-big b {
+  font-size: 24px;
+  color: #1c6dd0;
+}
+.rf-sub,
+.muted {
+  color: #6b7785;
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+.rf-out .datatable td {
+  white-space: normal;
+}
+.warn-text {
+  color: #c2410c;
+}
+.ok-text {
+  color: #2b8a3e;
+}
+.rf-list {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.rf-newlog {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 800px) {
+  .rf-cols {
+    grid-template-columns: 1fr;
+  }
+}
