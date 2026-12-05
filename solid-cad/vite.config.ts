@@ -66,9 +66,21 @@ function modelProxy(): Plugin {
   };
 }
 
+/** Lista de todos os ficheiros da versão compilada, para o service worker os guardar logo ao instalar. */
+function precacheList(): Plugin {
+  return {
+    name: "solidcad-precache",
+    apply: "build",
+    generateBundle(_, bundle) {
+      const files = Object.keys(bundle).filter((f) => !f.endsWith(".map"));
+      this.emitFile({ type: "asset", fileName: "precache.json", source: JSON.stringify(files) });
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [modelProxy()],
+  plugins: [modelProxy(), precacheList()],
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
   optimizeDeps: { exclude: ["replicad-opencascadejs"] },
   worker: { format: "es" },

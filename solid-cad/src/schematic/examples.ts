@@ -86,6 +86,44 @@ export function refrigerationExample(): SchematicDoc {
   return d;
 }
 
+/** Central frigorífica: compressores em paralelo com coletores de aspiração e descarga. */
+export function centralExample(n = 3): SchematicDoc {
+  const d = newSchematic("Esquema frigorífico — central", "refr");
+  txt(d, 20, 25, `CENTRAL FRIGORÍFICA — ${n} COMPRESSORES EM PARALELO`, 4);
+  const xs = Array.from({ length: n }, (_, i) => 70 + i * 45);
+  const xd = xs[n - 1] + 30, xa = xs[0] - 30;
+  xs.forEach((x, i) => {
+    const cp = place(d, "r_compressor", x, 170, { tag: `CP${i + 1}`, label: `Compressor ${i + 1}` });
+    connect(d, pinPos(cp, "desc"), [x + 10, 120], "r_discharge", { hFirst: false });
+    connect(d, pinPos(cp, "asp"), [x - 10, 205], "r_suction", { hFirst: false });
+    const ps = place(d, "r_ps", x + 22, 145, { tag: `PS${i + 1}`, label: "AP" });
+    connect(d, [x + 10, 140], pinPos(ps, "1"), "r_capillary");
+  });
+  connect(d, [xs[0] + 10, 120], [xd, 120], "r_discharge", { label: "Coletor de descarga" });
+  connect(d, [xa, 205], [xs[n - 1] - 10, 205], "r_suction", { label: "Coletor de aspiração" });
+  const cd = place(d, "r_condenser", xd + 40, 80, { tag: "CD1", label: "Condensador a ar" });
+  place(d, "r_fan", xd + 40, 60, { tag: "VT1" });
+  connect(d, [xd, 120], pinPos(cd, "ent"), "r_discharge", { hFirst: false });
+  const rl = place(d, "r_receiver", xd + 100, 80, { tag: "RL1", label: "Recipiente de líquido" });
+  connect(d, pinPos(cd, "sai"), pinPos(rl, "ent"), "r_liquid");
+  const X = xd + 140;
+  const fd = place(d, "r_filter", X, 235, { tag: "FD1", label: "Filtro secador", mirror: true });
+  const vl = place(d, "r_sight", X - 40, 235, { tag: "VL1", label: "Visor", mirror: true });
+  const vs = place(d, "r_solenoid", X - 80, 235, { tag: "VS1", label: "Solenoide de líquido", mirror: true });
+  const ve = place(d, "r_txv", X - 120, 235, { tag: "VE1", label: "Válvula de expansão", mirror: true });
+  const ev = place(d, "r_evaporator", X - 180, 235, { tag: "EV1", label: "Evaporador", mirror: true });
+  place(d, "r_fan", X - 180, 262, { tag: "VT2" });
+  connect(d, pinPos(rl, "sai"), pinPos(fd, "ent"), "r_liquid", { via: [[X + 40, 80], [X + 40, 235]] });
+  connect(d, pinPos(fd, "sai"), pinPos(vl, "ent"), "r_liquid");
+  connect(d, pinPos(vl, "sai"), pinPos(vs, "ent"), "r_liquid");
+  connect(d, pinPos(vs, "sai"), pinPos(ve, "ent"), "r_liquid");
+  connect(d, pinPos(ve, "sai"), pinPos(ev, "ent"), "r_liquid");
+  connect(d, pinPos(ev, "sai"), [xa, 205], "r_suction", { via: [[xa, 235]] });
+  const lp = place(d, "r_ps", xa - 20, 225, { tag: `PS${n + 1}`, label: "BP central" });
+  connect(d, [xa, 215], pinPos(lp, "1"), "r_capillary");
+  return d;
+}
+
 /** Central hidráulica com cilindro de duplo efeito. */
 export function hydraulicExample(): SchematicDoc {
   const d = newSchematic("Esquema hidráulico — cilindro", "mech");

@@ -227,6 +227,7 @@ export class DrawingMode implements Mode {
   }
 
   render() {
+    if (!this.svg) return;
     const d = this.doc;
     const [W, H] = SHEETS[d.sheet];
     this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -522,7 +523,7 @@ export class DrawingMode implements Mode {
       cell(x + 110, y + 14, 35, 11, "Data", d.title.date),
       cell(x + 145, y + 14, 35, 11, "Escala", scales.join(", ") || "—"),
       cell(x, y + 25, 110, 11, "Empresa", d.title.company || "—"),
-      cell(x + 110, y + 25, 35, 11, "Folha / Unid.", `${d.sheet} · mm`),
+      cell(x + 110, y + 25, 35, 11, "Folha / Unid.", `${d.sheet} · mm${this.pageText(d)}`),
       `<rect x="${x + 145}" y="${y + 25}" width="35" height="11" fill="none" stroke="#000" stroke-width="0.35"/>`,
       `<text x="${x + 146.2}" y="${y + 27.6}" font-size="1.9" fill="#444" font-family="Arial, sans-serif">Projeção (1.º diedro)</text>`,
       symbol,
@@ -772,7 +773,7 @@ export class DrawingMode implements Mode {
           [b("dimension", "Cota", () => this.setTool(this.tool === "dim" ? "select" : "dim"), { active: this.tool === "dim" }), b("dimension", "Cotas automáticas", () => this.autoDims()), b("note", "Nota", () => this.setTool("note"), { active: this.tool === "note" })],
           [b("bendTable", "Tabela de dobragem", () => this.addTable("bend")), b("mass", "Lista de materiais", () => this.addTable("bom")), b("tube", "Lista de cabos", () => this.addTable("cables")), b("valve", "Peças de substituição", () => this.addTable("spares"))],
           [b("fit", "Ajustar folha", () => this.fitSheet())],
-          [b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print())],
+          [b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print()), b("pdf", "Imprimir todos os desenhos", () => void printAllDrawings(this.ctx))],
         ],
       },
     ];
@@ -942,6 +943,22 @@ export class DrawingMode implements Mode {
     download(`${this.doc.name}.svg`, this.fullSVG(), "image/svg+xml");
   }
 
+  /** "· 2/5" quando o projeto tem vários desenhos. */
+  private pageText(d: DrawingDoc) {
+    const list = this.ctx.store.project.docs.filter((x) => x.kind === "drawing");
+    return list.length > 1 ? ` · ${list.findIndex((x) => x.id === d.id) + 1}/${list.length}` : "";
+  }
+
+  /** Calcula todas as vistas (sem abrir o desenho) e devolve o SVG da folha. */
+  async printableSVG(): Promise<string> {
+    for (let pass = 0; pass < 3; pass++) {
+      const pending = this.doc.views.map((v) => this.viewGeo(v).pending).filter(Boolean);
+      if (!pending.length) break;
+      await Promise.allSettled(pending);
+    }
+    return this.fullSVG().replace(/^<\?xml[^>]*>\s*/, "");
+  }
+
   private print() {
     const d = this.doc;
     const [W, H] = SHEETS[d.sheet];
@@ -953,6 +970,21 @@ export class DrawingMode implements Mode {
     w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${this.fullSVG().replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
     w.document.close();
   }
+}
+
+/** Imprime (ou guarda em PDF) todos os desenhos do projeto num só documento, cada um no seu formato. */
+export async function printAllDrawings(ctx: AppCtx) {
+  const list = ctx.store.project.docs.filter((d): d is DrawingDoc => d.kind === "drawing");
+  if (!list.length) return toast("O projeto não tem desenhos.", "error");
+  const w = window.open("", "_blank");
+  if (!w) return toast("O navegador bloqueou a janela de impressão.", "error");
+  w.document.write("<p style='font:14px sans-serif'>A calcular as vistas de " + list.length + " desenho(s)…</p>");
+  const pages: string[] = [];
+  for (const d of list) pages.push(`<div class="pg ${d.sheet}">${await new DrawingMode(ctx, d.id).printableSVG()}</div>`);
+  const css = (Object.keys(SHEETS) as SheetSize[]).map((k) => `@page ${k}{size:${SHEETS[k][0]}mm ${SHEETS[k][1]}mm;margin:0}.pg.${k}{page:${k}}.pg.${k} svg{width:${SHEETS[k][0]}mm;height:${SHEETS[k][1]}mm}`).join("");
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><title>${esc(ctx.store.project.name)} — desenhos</title><style>${css}html,body{margin:0}.pg{break-after:page}.pg:last-child{break-after:auto}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
+  w.document.close();
 }
 
 /** Vértices (extremos de segmentos/arcos) de caminhos SVG, em coordenadas da vista. */

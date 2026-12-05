@@ -15,6 +15,7 @@ import { newSchematic } from "./schematic/model.ts";
 import { DISCIPLINES } from "./schematic/symbols.ts";
 import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
+import { TEMPLATES } from "./core/templates.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
@@ -271,7 +272,40 @@ class App implements AppCtx {
         h("button", { onclick: () => (close(), this.addSchematic(k)) }, icon("schematic"), h("b", {}, `Esquema ${name.toLowerCase()}`), h("small", {}, SCH_DESC[k])),
       ),
     );
-    const close = modal("Novo documento", body, [{ label: "Cancelar" }]);
+    const close = modal("Novo documento", body, [
+      { label: "Projeto a partir de modelo…", action: () => this.templateDialog() },
+      { label: "Cancelar" },
+    ]);
+  }
+
+  /** Novo projeto a partir de um modelo (substitui o projeto atual; Ctrl+Z volta atrás). */
+  templateDialog() {
+    const body = h(
+      "div",
+      {},
+      h("p", { class: "msg info" }, "O projeto atual é substituído (pode voltar atrás com Ctrl+Z). Guarde-o antes se quiser uma cópia em ficheiro."),
+      h(
+        "div",
+        { class: "chooser" },
+        ...TEMPLATES.map((t) =>
+          h(
+            "button",
+            {
+              onclick: () => {
+                close();
+                this.builds.clear();
+                this.store.replace(t.build());
+                toast(`Projeto "${t.name}" criado: montagem, desenho, esquemas e cálculo frigorífico.`, "ok");
+              },
+            },
+            icon("refrig"),
+            h("b", {}, t.name),
+            h("small", {}, t.desc),
+          ),
+        ),
+      ),
+    );
+    const close = modal("Novo projeto a partir de modelo", body, [{ label: "Cancelar" }]);
   }
 
   addSchematic(disc: SchDiscipline) {
@@ -556,11 +590,22 @@ class App implements AppCtx {
         h("li", {}, h("b", {}, "Ligação (W)"), ": clique de pino em pino (círculos verdes); os cantos ficam a 90°. Ao mover um símbolo, as ligações acompanham."),
         h("li", {}, "Contactos com a mesma identificação da bobina (K1) são do mesmo aparelho. ", h("b", {}, "Renumerar"), ", ", h("b", {}, "Lista de material"), " e ", h("b", {}, "Lista de ligações"), " (CSV); separador Folha: exemplos, SVG e PDF."),
         h("li", {}, "Plantas de instalações: pesquise ", h("b", {}, "simbologia portuguesa"), " (pontos de luz, interruptores, comutadores, tomadas, quadro…) ou ", h("b", {}, "ITED"), " (tomadas PC/CC/FO, ATE, PD)."),
+        h("li", {}, h("b", {}, "Nova folha"), " acrescenta folhas ao projeto (1/3, 2/3…). Por baixo de cada bobina aparece o ", h("b", {}, "espelho de contactos"), " com a folha e a zona (ex.: /2.3B) e junto de cada contacto a referência da bobina."),
+        h("li", {}, h("b", {}, "Lista de bornes"), " (por régua, lado do quadro e lado do campo), ", h("b", {}, "Material do projeto"), " (esquemas + montagens 3D) e ", h("b", {}, "Imprimir todas as folhas"), "."),
+      ),
+      h("h3", {}, "Cálculo frigorífico e documentação"),
+      h("ul", {},
+        h("li", {}, "Numa montagem, separador ", h("b", {}, "Cálculo frigorífico"), ": balanço térmico da câmara, dimensionamento da tubagem (aspiração, descarga e líquido, com verificação dos tubos desenhados e do retorno de óleo), carga de fluido e obrigações F-gas, registo de fugas e intervenções."),
+        h("li", {}, "Separador ", h("b", {}, "Documentação"), ": ", h("b", {}, "Orçamento"), " (lista de materiais + a sua tabela de preços colada do Excel, mão de obra, deslocação, margem e IVA), ", h("b", {}, "Dossiê técnico"), " (lista de materiais, cálculo, cabos, F-gas, manutenção e esquemas) e ", h("b", {}, "Dados da empresa"), "."),
+        h("li", {}, h("b", {}, "Novo documento"), " → ", h("b", {}, "Projeto a partir de modelo"), ": câmara de conservação, câmara de congelados, grupo condensador ou central, já com montagem, desenho, esquemas e cálculo."),
+        h("li", {}, "Nos desenhos, ", h("b", {}, "Imprimir todos os desenhos"), " junta todas as folhas num só PDF, cada uma no seu formato."),
       ),
       h("h3", {}, "CNC"),
       h("ul", {},
         h("li", {}, "Numa peça, separador ", h("b", {}, "CNC"), " → ", h("b", {}, "Enviar para CNC"), ": escolha a máquina (fresadora, laser, plasma, jato de água), a fresa ou o kerf e a profundidade."),
         h("li", {}, "A pré-visualização mostra a ordem de corte (furos primeiro) e avisa se a ferramenta não cabe. Exporte ", h("b", {}, "G-code"), " (.nc), ", h("b", {}, "DXF"), " ou ", h("b", {}, "SVG"), "."),
+        h("li", {}, h("b", {}, "Furação"), ": furos pequenos com ciclos G81/G83 (furo simples ou com descarga de apara); ", h("b", {}, "Bolsos"), ": rebaixos que não atravessam a peça são esvaziados em zigue-zague."),
+        h("li", {}, h("b", {}, "Encaixar numa chapa"), ": várias peças (e quantidades) arrumadas numa chapa, com o aproveitamento. ", h("b", {}, "Nova chapa dobrada"), " + ", h("b", {}, "Tabela de dobras"), ": abas, fator K, planificação com linhas de dobra no DXF."),
         h("li", {}, "Confirme sempre o G-code no simulador da máquina antes de cortar: Z0 é o topo do material."),
       ),
       h("h3", {}, "Rato"),
@@ -575,7 +620,7 @@ class App implements AppCtx {
         h("li", {}, "Ctrl+Z / Ctrl+Y: desfazer/refazer · Delete: eliminar · Ctrl+S: guardar"),
         h("li", {}, "No esboço: L linha, R retângulo, C círculo, A arco, D cota, T aparar"),
       ),
-      h("p", { class: "msg info" }, "O projeto é gravado automaticamente no navegador. Use Guardar para ter uma cópia em ficheiro."),
+      h("p", { class: "msg info" }, "O projeto é gravado automaticamente no navegador. Use Guardar para ter uma cópia em ficheiro. Publicada num servidor (npm run build), a aplicação pode ser instalada no telemóvel, tablet ou PC e funciona sem internet depois da primeira abertura."),
       h(
         "div",
         { class: "btnrow" },
@@ -591,6 +636,7 @@ class App implements AppCtx {
           },
           "Abrir projeto de exemplo",
         ),
+        h("button", { class: "btn", onclick: () => (document.querySelector(".modal-back")?.remove(), this.templateDialog()) }, "Projeto a partir de modelo"),
         h(
           "button",
           {
@@ -651,3 +697,7 @@ if (!localStorage.getItem("solidcad.visited")) {
   localStorage.setItem("solidcad.visited", "1");
   if (app.store.parts.length === 1 && app.store.parts[0].features.length === 0) app.store.replace(exampleProject());
 }
+
+// aplicação instalável e a funcionar sem internet (só na versão compilada)
+if (import.meta.env.PROD && "serviceWorker" in navigator && location.protocol !== "file:")
+  window.addEventListener("load", () => void navigator.serviceWorker.register(`./sw.js?v=${__APP_VERSION__}`).catch(() => {}));
