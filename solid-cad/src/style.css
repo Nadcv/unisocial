@@ -51,6 +51,7 @@ textarea {
 #app {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
 }
 
@@ -106,6 +107,8 @@ textarea {
   margin-left: 12px;
   overflow-x: auto;
   flex: 1;
+  min-width: 0;
+  scrollbar-width: thin;
 }
 
 .doctab {
@@ -1452,4 +1455,38 @@ textarea {
   border-radius: 3px;
   font: inherit;
   font-size: 12px;
+}
+
+/* ------------------------------------------------ ecrãs pequenos (portáteis 1366×768) */
+@media (max-width: 1500px), (max-height: 820px) {
+  .ribbon-tab {
+    padding: 3px 10px;
+  }
+  .ribbon-body {
+    min-height: 0;
+    padding: 2px 4px;
+  }
+  .rgroup {
+    padding-right: 3px;
+    margin-right: 2px;
+  }
+  .rbtn {
+    min-width: 46px;
+    max-width: 68px;
+    padding: 2px 2px;
+    font-size: 10.5px;
+    gap: 1px;
+  }
+  .rbtn .ico svg {
+    width: 20px;
+    height: 20px;
+  }
+  .rbtn.small {
+    padding: 1px 4px;
+    font-size: 11px;
+  }
+  .rbtn.small .ico svg {
+    width: 15px;
+    height: 15px;
+  }
 }
