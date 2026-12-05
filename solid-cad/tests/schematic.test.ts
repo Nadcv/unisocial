@@ -84,3 +84,38 @@ test("exemplo elétrico: compressor ligado à rede através de Q1, Q2 e K1", () 
   const branch = list.find((n) => n.pins.includes("Q1:2"))!;
   assert.ok(branch.pins.includes("Q2:1") && branch.pins.includes("Q3:1"), "derivação para o ventilador");
 });
+
+test("várias folhas: referências cruzadas, zonas, bornes e material do projeto", async () => {
+  const { crossRefs, zoneOf, terminalList, projectBom, pageOf } = await import("../src/schematic/xref.ts");
+  const a = newSchematic("Potência");
+  const b = newSchematic("Comando");
+  const k1 = place(b, "e_coil", 60, 60, { tag: "K1" });
+  const c1 = place(a, "e_contactor3", 100, 100, { tag: "K1" });
+  const c2 = place(b, "e_no", 120, 60, { tag: "K1" });
+  const c3 = place(b, "e_nc", 140, 60, { tag: "K1" });
+  const docs = [a, b];
+  assert.deepEqual(pageOf(docs, b.id), { n: 2, of: 2 });
+  assert.equal(zoneOf(a, [12, 12]), "1A");
+  const x = crossRefs(docs);
+  const mirror = x.get(k1.id)!.mirror!;
+  assert.equal(mirror.length, 3);
+  assert.ok(mirror.some((m) => m.startsWith("1-2") && m.includes("/1.")));
+  assert.ok(mirror.some((m) => m.startsWith("13-14 NA")));
+  assert.ok(mirror.some((m) => m.startsWith("21-22 NF")));
+  assert.equal(x.get(c1.id)!.ref, `/2.${zoneOf(b, [60, 60])}`);
+  assert.ok(x.get(c2.id)!.ref && x.get(c3.id)!.ref);
+  // bornes: régua X1 com dois bornes ligados a um motor
+  const t1 = place(a, "e_terminal", 200, 100, { tag: "X1", value: "1" });
+  const t2 = place(a, "e_terminal", 210, 100, { tag: "X1", value: "2" });
+  const m = place(a, "e_motor1", 205, 150, { tag: "M1" });
+  connect(a, pinPos(t1, "2"), pinPos(m, pinsOf(m)[0].id), "e_power", { label: "1" });
+  connect(a, pinPos(t2, "2"), pinPos(m, pinsOf(m)[1].id), "e_neutral");
+  const tl = terminalList(docs);
+  assert.equal(tl.length, 2);
+  assert.equal(tl[0].strip, "X1");
+  assert.ok(tl[0].outer.startsWith("M1:"), tl[0].outer);
+  assert.equal(tl[0].wires, "1");
+  const pb = projectBom(docs, [{ name: "Compressor", detail: "ZB38", qty: 1, unit: "un", asm: "Grupo" }]);
+  assert.ok(pb.some((r) => r.where.includes("K1")));
+  assert.ok(pb.some((r) => r.where.includes("Grupo")));
+});

@@ -9,6 +9,9 @@ import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
 import { bomTableSize, esc, schematicFile, schematicSVG } from "./render.ts";
 import { schematicExamples } from "./examples.ts";
+import { crossRefs, pageOf, projectBom, schematicSheets, terminalList } from "./xref.ts";
+import { bomRows, type DocGetter } from "../piping/assemblyItems.ts";
+import type { AssemblyDoc } from "../core/types.ts";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
@@ -155,7 +158,7 @@ export class SchematicMode implements Mode {
     if (this.tool === "wire" && this.wirePts.length) preview = { pts: [...this.wirePts, ...this.routeTo(this.wireTarget()).slice(1)], style: this.wireStyleId };
     const ghost = this.tool === "place" && this.placeSym ? { sym: this.placeSym, x: snap(this.mouse[0]), y: snap(this.mouse[1]), rot: this.placeRot, mirror: this.placeMirror } : null;
     const marquee = this.drag?.kind === "marquee" ? ([...this.drag.start, ...this.drag.end] as [number, number, number, number]) : null;
-    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, marquee });
+    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, marquee, ...this.projectOpts(d.id) });
   }
 
   // ------------------------------------------------------------ ferramentas
@@ -563,16 +566,18 @@ export class SchematicMode implements Mode {
             b("relations", "Renumerar", () => this.renumberAll(), false, "Renumera Q1, K1, M1… de cima para baixo e da esquerda para a direita"),
             b("bendTable", "Lista de material", () => this.bomDialog()),
             b("mate", "Lista de ligações", () => this.netDialog()),
+            b("port", "Lista de bornes", () => this.terminalDialog(), false, "Réguas de bornes: o que liga a cada borne, por dentro e por fora"),
           ],
+          [b("mass", "Material do projeto", () => this.projectBomDialog(), false, "Lista única: todos os esquemas e montagens 3D do projeto")],
         ],
       },
       {
         id: "sheet",
         label: "Folha",
         groups: [
-          [b("bendTable", this.doc.bom ? "Retirar lista da folha" : "Lista na folha", () => this.toggleBom())],
+          [b("newDoc", "Nova folha", () => this.newSheet(), false, "Acrescenta uma folha a seguir a esta (as referências cruzadas e a numeração abrangem todas as folhas)"), b("bendTable", this.doc.bom ? "Retirar lista da folha" : "Lista na folha", () => this.toggleBom())],
           [b("library", "Exemplos", () => this.examplesDialog(), false, "Esquemas prontos para adaptar")],
-          [b("fit", "Ajustar folha (F)", () => this.fitSheet()), b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print())],
+          [b("fit", "Ajustar folha (F)", () => this.fitSheet()), b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print()), b("pdf", "Imprimir todas as folhas", () => this.printAll())],
         ],
       },
     ];
@@ -792,10 +797,68 @@ export class SchematicMode implements Mode {
     const close = modal("Esquemas de exemplo", body, [{ label: "Cancelar" }]);
   }
 
+  private projectOpts(id: string) {
+    const docs = this.ctx.store.project.docs;
+    return { xref: crossRefs(docs), page: pageOf(docs, id) };
+  }
+
+  private newSheet() {
+    const cur = this.doc;
+    const n = schematicSheets(this.ctx.store.project.docs).length + 1;
+    const base = cur.name.replace(/\s*—\s*folha \d+$/i, "");
+    const doc: SchematicDoc = { ...newSchematicLike(cur), name: `${base} — folha ${n}` };
+    this.ctx.store.update((p) => {
+      const i = p.docs.findIndex((d) => d.id === cur.id);
+      p.docs.splice(i + 1, 0, doc);
+      p.activeId = doc.id;
+    });
+    toast(`Folha ${n} criada. As bobinas e contactos com a mesma identificação ficam com referências cruzadas entre folhas.`);
+  }
+
+  private terminalDialog() {
+    const rows = terminalList(this.ctx.store.project.docs);
+    const head = ["Régua", "Borne", "Ligação interna (quadro)", "Ligação externa (campo)", "N.º de fio", "Folha / zona"];
+    const table = h("table", { class: "datatable" }, h("tr", {}, ...head.map((t) => h("th", {}, t))), ...rows.map((r) => h("tr", {}, ...[r.strip, r.terminal, r.inner, r.outer, r.wires || "—", r.sheet].map((x) => h("td", {}, x)))));
+    modal("Lista de bornes (todas as folhas)", h("div", { class: "wide-table" }, rows.length ? table : msg("info", "Não há bornes nos esquemas. Use o símbolo Borne (X); a mesma identificação (X1) agrupa os bornes na mesma régua e a referência dá o número do borne.")), [
+      { label: "Fechar" },
+      { label: "Exportar CSV", primary: true, action: () => (download("lista de bornes.csv", "\ufeff" + toCsv([head, ...rows.map((r) => [r.strip, r.terminal, r.inner, r.outer, r.wires, r.sheet])]), "text/csv"), false) },
+    ]);
+  }
+
+  private projectBomDialog() {
+    const docs = this.ctx.store.project.docs;
+    const get: DocGetter = (id) => docs.find((d) => d.id === id);
+    const asmRows = docs
+      .filter((d): d is AssemblyDoc => d.kind === "assembly")
+      .flatMap((a) => bomRows(a, get, () => undefined).map((r) => ({ name: r.name, detail: r.detail, qty: r.qty, unit: r.unit, asm: a.name })));
+    const rows = projectBom(docs, asmRows);
+    const head = ["N.º", "Designação", "Referência / detalhe", "Qt.", "Unid.", "Esquema (identificações) · montagens"];
+    const table = h("table", { class: "datatable" }, h("tr", {}, ...head.map((t) => h("th", {}, t))), ...rows.map((r) => h("tr", {}, ...[String(r.n), r.name, r.ref || "—", String(r.qty), r.unit, r.where].map((x, i) => h("td", { class: i === 3 ? "num" : "" }, x)))));
+    modal("Lista de material do projeto", h("div", { class: "wide-table", style: "max-height:65vh" }, rows.length ? table : msg("info", "O projeto ainda não tem equipamentos.")), [
+      { label: "Fechar" },
+      { label: "Exportar CSV", primary: true, action: () => (download("lista de material do projeto.csv", "\ufeff" + toCsv([head, ...rows.map((r) => [r.n, r.name, r.ref, r.qty, r.unit, r.where])]), "text/csv"), false) },
+    ]);
+  }
+
+  private printAll() {
+    const docs = this.ctx.store.project.docs;
+    const sheets = schematicSheets(docs);
+    const w = window.open("", "_blank");
+    if (!w) return void toast("O navegador bloqueou a janela.", "error");
+    const xref = crossRefs(docs);
+    const pages = sheets.map((d, i) => {
+      const [W, H] = SHEETS[d.sheet];
+      return `<div class="pg" style="width:${W}mm;height:${H}mm">${schematicFile(d, { xref, page: { n: i + 1, of: sheets.length } }).replace(/^<\?xml[^>]*>/, "").replace(/<svg /, `<svg style="width:${W}mm;height:${H}mm" `)}</div>`;
+    });
+    const [W0, H0] = SHEETS[sheets[0]?.sheet ?? "A3"];
+    w.document.write(`<!doctype html><html><head><title>Esquemas</title><style>@page{size:${W0}mm ${H0}mm;margin:0}html,body{margin:0}.pg{page-break-after:always;overflow:hidden}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
+    w.document.close();
+  }
+
   // ------------------------------------------------------------ exportar
 
   private exportSVG() {
-    download(`${this.doc.name}.svg`, schematicFile(this.doc), "image/svg+xml");
+    download(`${this.doc.name}.svg`, schematicFile(this.doc, this.projectOpts(this.doc.id)), "image/svg+xml");
   }
 
   private print() {
@@ -806,7 +869,7 @@ export class SchematicMode implements Mode {
       toast("O navegador bloqueou a janela. A exportar SVG em alternativa.", "error");
       return this.exportSVG();
     }
-    w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${schematicFile(d).replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
+    w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${schematicFile(d, this.projectOpts(d.id)).replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
     w.document.close();
   }
 }
@@ -821,6 +884,10 @@ export function symbolPreview(def: SymbolDef): SVGSVGElement {
   s.setAttribute("height", "34");
   s.innerHTML = `<g stroke="currentColor" stroke-width="0.6" fill="none" stroke-linecap="round">${def.svg}</g>`;
   return s;
+}
+
+function newSchematicLike(cur: SchematicDoc): SchematicDoc {
+  return { id: uid("sch"), kind: "schematic", name: cur.name, sheet: cur.sheet, discipline: cur.discipline, symbols: [], wires: [], texts: [], bom: null, title: { ...cur.title } };
 }
 
 const toCsv = (rows: (string | number)[][]) => rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");

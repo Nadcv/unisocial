@@ -4,6 +4,7 @@
 import type { SchematicDoc, Vec2 } from "../core/types.ts";
 import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
 import { symbolDef, wireStyle } from "./symbols.ts";
+import type { XRef } from "./xref.ts";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = `font-family="Arial, sans-serif"`;
@@ -20,6 +21,10 @@ export interface RenderOpts {
   ghost?: { sym: string; x: number; y: number; rot: number; mirror?: boolean } | null;
   /** retângulo de seleção */
   marquee?: [number, number, number, number] | null;
+  /** referências cruzadas do projeto (bobina ↔ contactos) */
+  xref?: Map<string, XRef>;
+  /** número da folha no projeto */
+  page?: { n: number; of: number };
 }
 
 const SEL = "#1a73e8";
@@ -90,6 +95,13 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     lines.forEach((t, i) =>
       out.push(`<text x="${tx}" y="${y0 + 2.6 + i * 2.9}" font-size="${i ? 2.1 : 2.6}" ${i ? "" : 'font-weight="bold"'} fill="${i ? "#333" : color}" ${FONT} pointer-events="none">${esc(t)}</text>`),
     );
+    const xr = o.xref?.get(s.id);
+    if (xr?.ref) out.push(`<text x="${tx}" y="${y0 + 2.6 + lines.length * 2.9}" font-size="1.9" fill="#666" ${FONT} pointer-events="none">${esc(xr.ref)}</text>`);
+    if (xr?.mirror?.length) {
+      const cx = (x0 + x1) / 2;
+      out.push(`<path d="M${cx - 7} ${y1 + 1.5}H${cx + 7}" stroke="#666" stroke-width="0.2" pointer-events="none"/>`);
+      xr.mirror.forEach((m, i) => out.push(`<text x="${cx}" y="${y1 + 4 + i * 2.5}" font-size="1.8" text-anchor="middle" fill="#444" ${FONT} pointer-events="none">${esc(m)}</text>`));
+    }
     if (def.pinLabels)
       for (const p of pinsOf(s, def)) out.push(`<text x="${p.pos[0] + 0.8}" y="${p.pos[1] + (p.pos[1] < (y0 + y1) / 2 ? 2.2 : -0.8)}" font-size="1.6" fill="#555" ${FONT} pointer-events="none">${esc(p.id)}</text>`);
     if (o.showPins)
@@ -108,7 +120,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
   }
 
   if (d.bom) out.push(bomTableSVG(d, d.bom.x, d.bom.y, !!o.interactive && sel.has("bom")));
-  out.push(titleBlockSVG(d));
+  out.push(titleBlockSVG(d, o.page));
 
   // pré-visualizações do editor
   if (o.preview && o.preview.pts.length > 1) {
@@ -127,7 +139,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
   return out.join("");
 }
 
-function titleBlockSVG(d: SchematicDoc): string {
+function titleBlockSVG(d: SchematicDoc, page?: { n: number; of: number }): string {
   const [W, H] = SHEETS[d.sheet];
   const w = 180, hh = 36;
   const x = W - 10 - w, y = H - 10 - hh;
@@ -144,7 +156,7 @@ function titleBlockSVG(d: SchematicDoc): string {
     cell(x + 110, y + 14, 35, 11, "Data", d.title.date),
     cell(x + 145, y + 14, 35, 11, "Revisão", d.title.revision || "—"),
     cell(x, y + 25, 110, 11, "Empresa", d.title.company || "—"),
-    cell(x + 110, y + 25, 70, 11, "Folha", `${d.sheet} · sem escala`),
+    cell(x + 110, y + 25, 70, 11, "Folha", page && page.of > 1 ? `${page.n} / ${page.of} · ${d.sheet}` : `${d.sheet} · sem escala`),
     `</g>`,
   ].join("");
 }
@@ -179,7 +191,7 @@ export function bomTableSize(d: SchematicDoc): [number, number] {
 }
 
 /** Ficheiro SVG completo (para exportar ou imprimir). */
-export function schematicFile(d: SchematicDoc): string {
+export function schematicFile(d: SchematicDoc, o: Pick<RenderOpts, "xref" | "page"> = {}): string {
   const [W, H] = SHEETS[d.sheet];
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">${schematicSVG(d)}</svg>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">${schematicSVG(d, o)}</svg>`;
 }
