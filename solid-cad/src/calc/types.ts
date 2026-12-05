@@ -1,0 +1,84 @@
+// Calculadoras de engenharia (elétrica, telecomunicações, mecânica, eletrónica): cada uma declara os
+// campos de entrada e uma função pura que devolve o resultado, para a interface ser genérica.
+
+export type Val = number | string;
+export type Vals = Record<string, Val>;
+
+export interface Field {
+  key: string;
+  label: string;
+  unit?: string;
+  def: Val;
+  /** lista de opções [valor, texto] (campo de escolha) */
+  options?: [string, string][];
+  step?: number;
+  min?: number;
+  /** só mostrar quando a condição se verifica */
+  show?: (v: Vals) => boolean;
+  help?: string;
+}
+
+export type Level = "ok" | "warn" | "error";
+
+export interface Result {
+  /** resultado principal (texto grande) */
+  main?: [string, string];
+  rows: [string, string][];
+  /** verificações: [nível, texto] */
+  checks: [Level, string][];
+  notes?: string[];
+}
+
+export type Area = "elec" | "tele" | "mech" | "elet";
+
+export interface Calc {
+  id: string;
+  area: Area;
+  name: string;
+  desc: string;
+  fields: Field[];
+  run: (v: Vals) => Result;
+}
+
+export const AREAS: [Area, string][] = [
+  ["elec", "Elétrica"],
+  ["tele", "Telecomunicações"],
+  ["mech", "Mecânica"],
+  ["elet", "Eletrónica"],
+];
+
+export const num = (v: Vals, k: string) => {
+  const x = v[k];
+  const n = typeof x === "number" ? x : Number(String(x).replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+export const str = (v: Vals, k: string) => String(v[k] ?? "");
+
+/** Número em português com casas decimais fixas ("1 234,5"). */
+export const f = (x: number, d = 2) =>
+  Number.isFinite(x) ? x.toLocaleString("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+
+/** Valor com prefixo SI ("4,7 kΩ", "220 nF"). */
+export function si(x: number, unit: string, digits = 3): string {
+  if (!Number.isFinite(x)) return "—";
+  if (x === 0) return `0 ${unit}`;
+  const P: [number, string][] = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const a = Math.abs(x);
+  const [m, p] = P.find(([m]) => a >= m * 0.9995) ?? P[P.length - 1];
+  const v = x / m;
+  return `${Number(v.toPrecision(digits)).toLocaleString("pt-PT", { maximumFractionDigits: 6 })} ${p}${unit}`;
+}
+
+/** Primeiro valor da lista ≥ x (ou o último). */
+export const nextUp = (list: number[], x: number) => list.find((s) => s >= x - 1e-9) ?? list[list.length - 1];
+
+/** Interpolação linear numa tabela [x, y] ordenada. */
+export function interp(t: [number, number][], x: number): number {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++)
+    if (x <= t[i][0]) {
+      const [x0, y0] = t[i - 1], [x1, y1] = t[i];
+      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    }
+  return t[t.length - 1][1];
+}

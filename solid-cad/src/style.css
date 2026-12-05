@@ -1660,3 +1660,53 @@ textarea {
 .datatable tr.unpriced td {
   background: #fff6d6;
 }
+.calc-cols {
+  display: grid;
+  grid-template-columns: 200px 370px minmax(320px, 1fr);
+  gap: 14px;
+  min-height: 60vh;
+}
+.calc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-right: 1px solid var(--line2, #d5dce4);
+  padding-right: 8px;
+}
+.calc-item {
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+.calc-item:hover {
+  background: #eef3f9;
+}
+.calc-item.active {
+  background: #dce8f7;
+  font-weight: 600;
+}
+.calc-help {
+  color: #6b7785;
+  font-size: 11px;
+  margin: 0 0 8px;
+}
+.calc-table td:last-child {
+  text-align: right;
+}
+.calc .msg {
+  margin: 6px 0;
+}
+@media (max-width: 900px) {
+  .calc-cols {
+    grid-template-columns: 1fr;
+  }
+  .calc-list {
+    border-right: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

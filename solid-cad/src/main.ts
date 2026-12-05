@@ -16,6 +16,7 @@ import { DISCIPLINES } from "./schematic/symbols.ts";
 import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
 import { TEMPLATES } from "./core/templates.ts";
+import { openCalcs } from "./calc/CalcPanel.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
@@ -99,6 +100,7 @@ class App implements AppCtx {
       q("redo", "Refazer (Ctrl+Y)", () => s.redo(), !s.canRedo()),
       q("export", "Exportar…", (/* */) => this.exportMenu()),
       h("button", { class: "qbtn lib-btn", title: "Biblioteca de componentes (frigoríficos, mecânicos e elétricos) e modelos 3D da internet", onclick: () => this.library() }, icon("library", 18), h("span", {}, "Biblioteca")),
+      h("button", { class: "qbtn lib-btn", title: "Cálculos de elétrica, telecomunicações, mecânica e eletrónica", onclick: () => openCalcs() }, icon("calc", 18), h("span", {}, "Cálculos")),
     );
     const tabs = h("div", { class: "doctabs" });
     for (const d of s.project.docs) {
@@ -598,6 +600,7 @@ class App implements AppCtx {
         h("li", {}, "Numa montagem, separador ", h("b", {}, "Cálculo frigorífico"), ": balanço térmico da câmara, dimensionamento da tubagem (aspiração, descarga e líquido, com verificação dos tubos desenhados e do retorno de óleo), carga de fluido e obrigações F-gas, registo de fugas e intervenções."),
         h("li", {}, "Separador ", h("b", {}, "Documentação"), ": ", h("b", {}, "Orçamento"), " (lista de materiais + a sua tabela de preços colada do Excel, mão de obra, deslocação, margem e IVA), ", h("b", {}, "Dossiê técnico"), " (lista de materiais, cálculo, cabos, F-gas, manutenção e esquemas) e ", h("b", {}, "Dados da empresa"), "."),
         h("li", {}, h("b", {}, "Novo documento"), " → ", h("b", {}, "Projeto a partir de modelo"), ": câmara de conservação, câmara de congelados, grupo condensador ou central, já com montagem, desenho, esquemas e cálculo."),
+        h("li", {}, h("b", {}, "Cálculos"), " (barra de cima): ", h("b", {}, "elétrica"), " (cabo e proteção, motor, fator de potência, terra, energia), ", h("b", {}, "telecomunicações"), " (orçamento ótico/GPON, cobre e PoE, TV em coaxial, Wi-Fi, CCTV, UPS), ", h("b", {}, "mecânica"), " (aperto de parafusos, vigas, polias, cilindros) e ", h("b", {}, "eletrónica"), " (lei de Ohm, LED, divisor, código de cores, RC, regulador, 555). O resultado atualiza-se ao escrever e pode ser impresso."),
         h("li", {}, "Nos desenhos, ", h("b", {}, "Imprimir todos os desenhos"), " junta todas as folhas num só PDF, cada uma no seu formato."),
       ),
       h("h3", {}, "CNC"),
