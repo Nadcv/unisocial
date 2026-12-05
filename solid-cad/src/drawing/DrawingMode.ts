@@ -1,0 +1,849 @@
+// Modo Desenho: folha com vistas projetadas (linhas visíveis/ocultas), cotas e legenda.
+
+import type { AssemblyDoc, DrawingDim, DrawingDoc, DrawingView, PartDoc, SheetSize, Vec2, ViewDir } from "../core/types.ts";
+import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
+import type { PlacedPart, ViewReply } from "../kernel/protocol.ts";
+import { download, h, icon, modal, toast } from "../ui/dom.ts";
+import { checkField, group, msg, numField, selectField, textField } from "../ui/forms.ts";
+import { fmt, uid } from "../core/math.ts";
+
+const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
+const SCALES = [10, 5, 4, 2, 1.5, 1, 0.5, 0.4, 0.25, 0.2, 0.1, 0.05, 0.04, 0.02, 0.01];
+const DIR_LABEL: Record<ViewDir, string> = { front: "Frente", back: "Trás", top: "Topo", bottom: "Baixo", left: "Esquerda", right: "Direita", iso: "Isométrica" };
+const SVGNS = "http://www.w3.org/2000/svg";
+
+const scaleLabel = (s: number) => (s >= 1 ? `${fmt(s, 2)}:1` : `1:${fmt(1 / s, 2)}`);
+
+type Tool = "select" | "dim" | "note" | "place";
+
+interface ViewGeo {
+  key: string;
+  reply: ViewReply | null;
+  vertices: Vec2[];
+  pending?: Promise<void>;
+  error?: string;
+}
+
+export class DrawingMode implements Mode {
+  private ctx: AppCtx;
+  private docId: string;
+  private wrap!: HTMLElement;
+  private svg!: SVGSVGElement;
+  private zoom = 2;
+  private pan: Vec2 = [20, 20];
+  private geo = new Map<string, ViewGeo>();
+  private sel: string | null = null;
+  private tool: Tool = "select";
+  private dimPick: { viewId: string; p1?: Vec2; p2?: Vec2; orient: DrawingDim["orient"] } | null = null;
+  private placeDir: ViewDir = "front";
+  private placeSource = "";
+  private mouse: Vec2 = [0, 0];
+  private drag: { kind: "view" | "dim" | "note" | "pan"; id: string; start: Vec2; orig: Vec2; moved: boolean } | null = null;
+  private disposers: (() => void)[] = [];
+  private renderQueued = false;
+
+  constructor(ctx: AppCtx, docId: string) {
+    this.ctx = ctx;
+    this.docId = docId;
+  }
+
+  get doc(): DrawingDoc {
+    return this.ctx.store.doc<DrawingDoc>(this.docId)!;
+  }
+
+  activate() {
+    this.wrap = h("div", { class: "sheet-wrap" });
+    this.svg = document.createElementNS(SVGNS, "svg");
+    this.wrap.append(this.svg);
+    this.ctx.center.append(this.wrap);
+    const w = this.wrap;
+    const down = (e: PointerEvent) => this.onDown(e);
+    const move = (e: PointerEvent) => this.onMove(e);
+    const up = () => this.onUp();
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = w.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const k = Math.exp(-e.deltaY * 0.0015);
+      const nz = Math.min(20, Math.max(0.3, this.zoom * k));
+      this.pan = [mx - ((mx - this.pan[0]) * nz) / this.zoom, my - ((my - this.pan[1]) * nz) / this.zoom];
+      this.zoom = nz;
+      this.applyPanZoom();
+    };
+    const ctxm = (e: MouseEvent) => e.preventDefault();
+    w.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    w.addEventListener("wheel", wheel, { passive: false });
+    w.addEventListener("contextmenu", ctxm);
+    this.disposers.push(() => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    });
+    this.placeSource = this.ctx.store.project.docs.find((d) => d.kind !== "drawing")?.id ?? "";
+    requestAnimationFrame(() => this.fitSheet());
+    this.renderLeft();
+    this.render();
+  }
+
+  deactivate() {
+    for (const d of this.disposers) d();
+    this.wrap?.remove();
+  }
+
+  onStoreChange() {
+    if (!this.ctx.store.doc(this.docId)) return;
+    if (this.sel && !this.doc.views.some((v) => v.id === this.sel) && !this.doc.dims.some((d) => d.id === this.sel) && !this.doc.notes.some((n) => n.id === this.sel)) this.sel = null;
+    this.renderLeft();
+    this.render();
+  }
+
+  private update(fn: (d: DrawingDoc) => void, silent = false) {
+    const f = (p: { docs: unknown[] }) => fn((p.docs as DrawingDoc[]).find((d) => d.id === this.docId)!);
+    if (silent) this.ctx.store.silent(f as any);
+    else this.ctx.store.update(f as any);
+  }
+
+  // ------------------------------------------------------------ geometria das vistas
+
+  private sourceItems(sourceId: string): PlacedPart[] | null {
+    const src = this.ctx.store.doc(sourceId);
+    if (!src) return null;
+    if (src.kind === "part") return [{ part: src }];
+    if (src.kind === "assembly")
+      return (src as AssemblyDoc).components
+        .filter((c) => !c.hidden)
+        .map((c) => ({ part: this.ctx.store.doc<PartDoc>(c.partId)!, transform: c.transform }))
+        .filter((i) => i.part);
+    return null;
+  }
+
+  private viewGeo(v: DrawingView): ViewGeo {
+    const items = this.sourceItems(v.sourceId);
+    const key = JSON.stringify([v.dir, v.showHidden, items?.map((i) => [i.part.features, i.part.rollback, i.transform])]);
+    let g = this.geo.get(v.id);
+    if (g && g.key === key) return g;
+    g = { key, reply: g?.reply ?? null, vertices: g?.vertices ?? [] };
+    this.geo.set(v.id, g);
+    if (!items) {
+      g.error = "Documento de origem em falta";
+      return g;
+    }
+    const entry = g;
+    entry.pending = this.ctx.kernel
+      .project(items, [{ dir: v.dir, showHidden: v.showHidden }])
+      .then(([r]) => {
+        if (this.geo.get(v.id) !== entry) return;
+        entry.reply = r;
+        entry.vertices = verticesOf(r.visible);
+        entry.error = undefined;
+        entry.pending = undefined;
+        this.autoLayout();
+        this.queueRender();
+      })
+      .catch((e) => {
+        entry.error = (e as Error).message;
+        entry.pending = undefined;
+        this.queueRender();
+      });
+    return g;
+  }
+
+  /** Escala e posições automáticas para vistas novas (scale = 0). */
+  private autoLayout() {
+    const d = this.doc;
+    const pending = d.views.filter((v) => v.scale === 0);
+    if (!pending.length) return;
+    const size = (v: DrawingView) => {
+      const b = this.geo.get(v.id)?.reply?.bounds;
+      return b ? [b[1][0] - b[0][0], b[1][1] - b[0][1]] : null;
+    };
+    if (pending.some((v) => !this.geo.get(v.id)?.reply)) return; // espera por todas
+    const [W, H] = SHEETS[d.sheet];
+    const front = pending.find((v) => v.dir === "front") ?? pending[0];
+    const top = pending.find((v) => v.parentId === front.id && (v.dir === "top" || v.dir === "bottom"));
+    const side = pending.find((v) => v.parentId === front.id && (v.dir === "left" || v.dir === "right"));
+    const fs = size(front) ?? [50, 50];
+    const ts = top ? (size(top) ?? [0, 0]) : [0, 0];
+    const ss = side ? (size(side) ?? [0, 0]) : [0, 0];
+    const usableW = W - 20 - 30;
+    const usableH = H - 20 - 45 - 30;
+    const needW = fs[0] + ss[0] * 1.0 + Math.max(fs[0], fs[1]) * 0.8; // espaço para a isométrica
+    const needH = fs[1] + ts[1];
+    let s = SCALES[SCALES.length - 1];
+    for (const k of SCALES) {
+      if (needW * k <= usableW * 0.95 && needH * k <= usableH * 0.95) {
+        s = k;
+        break;
+      }
+    }
+    const gap = 18;
+    const x0 = 10 + 18 + (fs[0] * s) / 2;
+    const y0 = 10 + 18 + (fs[1] * s) / 2;
+    this.update((doc) => {
+      for (const v of doc.views) {
+        if (v.scale !== 0) continue;
+        v.scale = s;
+        const vs = size(v) ?? [0, 0];
+        if (v.id === front.id) {
+          v.x = x0;
+          v.y = y0;
+        } else if (v.parentId === front.id && (v.dir === "top" || v.dir === "bottom")) {
+          v.x = x0;
+          v.y = y0 + (fs[1] * s) / 2 + gap + (vs[1] * s) / 2;
+        } else if (v.parentId === front.id && (v.dir === "left" || v.dir === "right")) {
+          v.x = x0 + (fs[0] * s) / 2 + gap + (vs[0] * s) / 2;
+          v.y = y0;
+        } else {
+          v.x = W - 10 - 18 - (vs[0] * s) / 2;
+          v.y = 10 + 18 + (vs[1] * s) / 2;
+        }
+      }
+    }, true);
+  }
+
+  // ------------------------------------------------------------ desenho da folha
+
+  private queueRender() {
+    if (this.renderQueued) return;
+    this.renderQueued = true;
+    requestAnimationFrame(() => {
+      this.renderQueued = false;
+      this.render();
+    });
+  }
+
+  private applyPanZoom() {
+    const [W, H] = SHEETS[this.doc.sheet];
+    this.svg.setAttribute("width", String(W * this.zoom));
+    this.svg.setAttribute("height", String(H * this.zoom));
+    this.svg.style.transform = `translate(${this.pan[0]}px, ${this.pan[1]}px)`;
+  }
+
+  private fitSheet() {
+    const [W, H] = SHEETS[this.doc.sheet];
+    const r = this.wrap.getBoundingClientRect();
+    this.zoom = Math.min((r.width - 40) / W, (r.height - 40) / H);
+    this.pan = [(r.width - W * this.zoom) / 2, (r.height - H * this.zoom) / 2];
+    this.applyPanZoom();
+  }
+
+  render() {
+    const d = this.doc;
+    const [W, H] = SHEETS[d.sheet];
+    this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    this.applyPanZoom();
+    this.svg.innerHTML = this.sheetSVG(d, true);
+  }
+
+  /** SVG completo da folha (também usado para exportar). */
+  sheetSVG(d: DrawingDoc, interactive: boolean): string {
+    const [W, H] = SHEETS[d.sheet];
+    const out: string[] = [];
+    out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+    out.push(`<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#000" stroke-width="0.5"/>`);
+    // marcas de centragem
+    out.push(`<path d="M${W / 2} 0V10M${W / 2} ${H}v-10M0 ${H / 2}H10M${W} ${H / 2}h-10" stroke="#000" stroke-width="0.35"/>`);
+    for (const v of d.views) out.push(this.viewSVG(v, interactive));
+    for (const dim of d.dims) out.push(this.dimSVG(dim, interactive));
+    for (const n of d.notes) {
+      const sel = interactive && this.sel === n.id;
+      out.push(
+        `<text data-note="${n.id}" x="${n.x}" y="${n.y}" font-size="${n.size}" font-family="Arial, sans-serif" fill="${sel ? "#1a73e8" : "#000"}" style="cursor:move">${esc(n.text)
+          .split("\n")
+          .map((l, i) => `<tspan x="${n.x}" dy="${i ? n.size * 1.25 : 0}">${l}</tspan>`)
+          .join("")}</text>`,
+      );
+    }
+    out.push(this.titleBlock(d));
+    // pré-visualização da cota a ser criada
+    if (interactive && this.tool === "dim" && this.dimPick?.p1) {
+      const v = d.views.find((x) => x.id === this.dimPick!.viewId);
+      if (v) {
+        const a = this.toSheet(v, this.dimPick.p1);
+        out.push(`<circle cx="${a[0]}" cy="${a[1]}" r="0.8" fill="#e07000"/>`);
+        if (this.dimPick.p2) {
+          const tmp: DrawingDim = { id: "_tmp", viewId: v.id, p1: this.dimPick.p1, p2: this.dimPick.p2, orient: this.dimPick.orient, offset: this.previewOffset(v) };
+          out.push(this.dimSVG(tmp, false, "#e07000"));
+        }
+      }
+    }
+    return out.join("");
+  }
+
+  private viewTransform(v: DrawingView): { s: number; tx: number; ty: number } | null {
+    const b = this.geo.get(v.id)?.reply?.bounds;
+    if (!b || !v.scale) return null;
+    const cx = (b[0][0] + b[1][0]) / 2, cy = (b[0][1] + b[1][1]) / 2;
+    return { s: v.scale, tx: v.x - v.scale * cx, ty: v.y + v.scale * cy };
+  }
+
+  /** Coordenadas da vista (x direita, y cima, mm reais) → folha. */
+  private toSheet(v: DrawingView, p: Vec2): Vec2 {
+    const t = this.viewTransform(v);
+    if (!t) return [v.x, v.y];
+    return [t.tx + t.s * p[0], t.ty - t.s * p[1]];
+  }
+
+  private fromSheet(v: DrawingView, p: Vec2): Vec2 {
+    const t = this.viewTransform(v);
+    if (!t) return [0, 0];
+    return [(p[0] - t.tx) / t.s, (t.ty - p[1]) / t.s];
+  }
+
+  private viewBox(v: DrawingView) {
+    const b = this.geo.get(v.id)?.reply?.bounds;
+    if (!b || !v.scale) return { x: v.x - 15, y: v.y - 10, w: 30, h: 20 };
+    const w = (b[1][0] - b[0][0]) * v.scale, hh = (b[1][1] - b[0][1]) * v.scale;
+    return { x: v.x - w / 2 - 3, y: v.y - hh / 2 - 3, w: w + 6, h: hh + 6 };
+  }
+
+  private viewSVG(v: DrawingView, interactive: boolean): string {
+    const g = this.viewGeo(v);
+    const out: string[] = [];
+    const box = this.viewBox(v);
+    if (interactive) {
+      const sel = this.sel === v.id;
+      out.push(`<rect data-view="${v.id}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="transparent" stroke="${sel ? "#1a73e8" : "none"}" stroke-dasharray="2 1" stroke-width="0.3" style="cursor:move"/>`);
+    }
+    if (g.error) {
+      out.push(`<text x="${v.x}" y="${v.y}" font-size="3" text-anchor="middle" fill="#c00">${esc(g.error)}</text>`);
+      return out.join("");
+    }
+    const t = this.viewTransform(v);
+    if (!g.reply || !t) {
+      out.push(`<text x="${v.x}" y="${v.y}" font-size="3" text-anchor="middle" fill="#888">a calcular vista…</text>`);
+      return out.join("");
+    }
+    const sw = 0.35 / t.s;
+    out.push(`<g transform="translate(${t.tx} ${t.ty}) scale(${t.s} ${-t.s})" fill="none" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none">`);
+    if (v.showHidden && g.reply.hidden.length)
+      out.push(`<path d="${g.reply.hidden.join(" ")}" stroke="#555" stroke-width="${sw * 0.7}" stroke-dasharray="${3 / t.s} ${1.5 / t.s}"/>`);
+    out.push(`<path d="${g.reply.visible.join(" ")}" stroke="#000" stroke-width="${sw}"/>`);
+    out.push(`</g>`);
+    const label = `${v.label ?? DIR_LABEL[v.dir]}${v.dir === "iso" ? "" : ""}  (${scaleLabel(v.scale)})`;
+    out.push(`<text x="${v.x}" y="${box.y + box.h + 4}" font-size="2.8" font-family="Arial, sans-serif" text-anchor="middle" fill="#333" style="pointer-events:none">${esc(label)}</text>`);
+    return out.join("");
+  }
+
+  private dimGeom(dim: DrawingDim) {
+    const v = this.doc.views.find((x) => x.id === dim.viewId);
+    if (!v) return null;
+    const a = this.toSheet(v, dim.p1), b = this.toSheet(v, dim.p2);
+    let value: number;
+    let a2: Vec2, b2: Vec2;
+    if (dim.orient === "horizontal") {
+      value = Math.abs(dim.p2[0] - dim.p1[0]);
+      const y = Math.min(a[1], b[1]) - dim.offset;
+      a2 = [a[0], y];
+      b2 = [b[0], y];
+    } else if (dim.orient === "vertical") {
+      value = Math.abs(dim.p2[1] - dim.p1[1]);
+      const x = Math.max(a[0], b[0]) + dim.offset;
+      a2 = [x, a[1]];
+      b2 = [x, b[1]];
+    } else {
+      value = Math.hypot(dim.p2[0] - dim.p1[0], dim.p2[1] - dim.p1[1]);
+      const ux = (b[0] - a[0]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1), uy = (b[1] - a[1]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+      const nx = uy, ny = -ux;
+      a2 = [a[0] + nx * dim.offset, a[1] + ny * dim.offset];
+      b2 = [b[0] + nx * dim.offset, b[1] + ny * dim.offset];
+    }
+    return { a, b, a2, b2, value };
+  }
+
+  private dimSVG(dim: DrawingDim, interactive: boolean, color?: string): string {
+    const g = this.dimGeom(dim);
+    if (!g) return "";
+    const { a, b, a2, b2, value } = g;
+    const col = color ?? (interactive && this.sel === dim.id ? "#1a73e8" : "#000");
+    const ext = (p: Vec2, q: Vec2) => {
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      const L = Math.hypot(dx, dy);
+      if (L < 0.01) return "";
+      const ux = dx / L, uy = dy / L;
+      return `M${p[0] + ux * 1} ${p[1] + uy * 1}L${q[0] + ux * 1.5} ${q[1] + uy * 1.5}`;
+    };
+    const L = Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) || 1;
+    const ux = (b2[0] - a2[0]) / L, uy = (b2[1] - a2[1]) / L;
+    const ah = 2.5, aw = 0.8;
+    const arrow = (p: Vec2, dx: number, dy: number) => `M${p[0]} ${p[1]}L${p[0] + dx * ah - dy * aw} ${p[1] + dy * ah + dx * aw}L${p[0] + dx * ah + dy * aw} ${p[1] + dy * ah - dx * aw}Z`;
+    const mid: Vec2 = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2];
+    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    if (ang > 90) ang -= 180;
+    if (ang < -90) ang += 180;
+    const text = fmt(value, 2);
+    return [
+      `<g data-dim="${dim.id}" style="cursor:move">`,
+      `<path d="${ext(a, a2)}${ext(b, b2)}" stroke="${col}" stroke-width="0.18" fill="none"/>`,
+      `<path d="M${a2[0]} ${a2[1]}L${b2[0]} ${b2[1]}" stroke="${col}" stroke-width="0.25"/>`,
+      `<path d="${arrow(a2, ux, uy)}${arrow(b2, -ux, -uy)}" fill="${col}"/>`,
+      `<text x="${mid[0]}" y="${mid[1] - 1}" font-size="3.5" font-family="Arial, sans-serif" text-anchor="middle" fill="${col}" transform="rotate(${ang} ${mid[0]} ${mid[1]})">${text}</text>`,
+      `<rect x="${mid[0] - 6}" y="${mid[1] - 5}" width="12" height="6" fill="transparent"/>`,
+      `</g>`,
+    ].join("");
+  }
+
+  private titleBlock(d: DrawingDoc): string {
+    const [W, H] = SHEETS[d.sheet];
+    const w = 180, hh = 36;
+    const x = W - 10 - w, y = H - 10 - hh;
+    const scales = [...new Set(d.views.filter((v) => v.scale).map((v) => scaleLabel(v.scale)))];
+    const cell = (cx: number, cy: number, cw: number, ch: number, label: string, value: string, big = false) =>
+      `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" fill="none" stroke="#000" stroke-width="0.35"/>` +
+      `<text x="${cx + 1.2}" y="${cy + 2.6}" font-size="1.9" fill="#444" font-family="Arial, sans-serif">${esc(label)}</text>` +
+      `<text x="${cx + 1.5}" y="${cy + ch - 2}" font-size="${big ? 4.5 : 3}" font-family="Arial, sans-serif" ${big ? 'font-weight="bold"' : ""}>${esc(value)}</text>`;
+    const src = d.views[0] ? this.ctx.store.doc(d.views[0].sourceId) : null;
+    // símbolo do 1.º diedro
+    const sx = x + 152, sy = y + 24;
+    const symbol = `<g stroke="#000" stroke-width="0.3" fill="none"><path d="M${sx} ${sy + 2}l9 -2v8l-9 -2z"/><circle cx="${sx + 18}" cy="${sy + 4}" r="4"/><circle cx="${sx + 18}" cy="${sy + 4}" r="2"/><path d="M${sx - 1} ${sy + 4}h11M${sx + 12} ${sy + 4}h12M${sx + 18} ${sy - 1}v10" stroke-dasharray="1 0.6" stroke-width="0.18"/></g>`;
+    return [
+      `<g>`,
+      cell(x, y, 110, 14, "Título", src?.name ?? d.name, true),
+      cell(x + 110, y, 70, 14, "N.º do desenho", d.title.drawingNo || d.name),
+      cell(x, y + 14, 55, 11, "Material", d.title.material || (src?.kind === "part" ? (src as PartDoc).material.name : "—")),
+      cell(x + 55, y + 14, 55, 11, "Desenhou", d.title.author || "—"),
+      cell(x + 110, y + 14, 35, 11, "Data", d.title.date),
+      cell(x + 145, y + 14, 35, 11, "Escala", scales.join(", ") || "—"),
+      cell(x, y + 25, 110, 11, "Empresa", d.title.company || "—"),
+      cell(x + 110, y + 25, 35, 11, "Folha / Unid.", `${d.sheet} · mm`),
+      `<rect x="${x + 145}" y="${y + 25}" width="35" height="11" fill="none" stroke="#000" stroke-width="0.35"/>`,
+      `<text x="${x + 146.2}" y="${y + 27.6}" font-size="1.9" fill="#444" font-family="Arial, sans-serif">Projeção (1.º diedro)</text>`,
+      symbol,
+      `</g>`,
+    ].join("");
+  }
+
+  // ------------------------------------------------------------ interação
+
+  private sheetPos(e: PointerEvent | MouseEvent): Vec2 {
+    const r = this.svg.getBoundingClientRect();
+    const [W] = SHEETS[this.doc.sheet];
+    const k = W / r.width;
+    return [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
+  }
+
+  private viewAt(p: Vec2): DrawingView | null {
+    for (const v of [...this.doc.views].reverse()) {
+      const b = this.viewBox(v);
+      if (p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h) return v;
+    }
+    return null;
+  }
+
+  private snapVertex(v: DrawingView, p: Vec2): Vec2 | null {
+    const g = this.geo.get(v.id);
+    if (!g) return null;
+    const local = this.fromSheet(v, p);
+    let best: Vec2 | null = null;
+    let bd = 2.5 / v.scale; // 2.5 mm de folha
+    for (const q of g.vertices) {
+      const d = Math.hypot(q[0] - local[0], q[1] - local[1]);
+      if (d < bd) {
+        bd = d;
+        best = q;
+      }
+    }
+    return best;
+  }
+
+  private previewOffset(v: DrawingView): number {
+    const dp = this.dimPick!;
+    const a = this.toSheet(v, dp.p1!), b = this.toSheet(v, dp.p2!);
+    if (dp.orient === "horizontal") return Math.max(4, Math.min(a[1], b[1]) - this.mouse[1]);
+    if (dp.orient === "vertical") return Math.max(4, this.mouse[0] - Math.max(a[0], b[0]));
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+    return (this.mouse[0] - a[0]) * nx + (this.mouse[1] - a[1]) * ny;
+  }
+
+  private onDown(e: PointerEvent) {
+    const p = this.sheetPos(e);
+    this.mouse = p;
+    if (e.button === 1 || e.button === 2) {
+      this.drag = { kind: "pan", id: "", start: [e.clientX, e.clientY], orig: [...this.pan] as Vec2, moved: false };
+      this.wrap.classList.add("panning");
+      return;
+    }
+    if (e.button !== 0) return;
+    if (this.tool === "place") {
+      if (!this.placeSource) return toast("Escolha o documento de origem.");
+      const v: DrawingView = { id: uid("v"), sourceId: this.placeSource, dir: this.placeDir, x: p[0], y: p[1], scale: this.doc.views[0]?.scale || 1, showHidden: this.placeDir !== "iso", label: DIR_LABEL[this.placeDir] };
+      this.update((d) => d.views.push(v));
+      this.sel = v.id;
+      this.setTool("select");
+      return;
+    }
+    if (this.tool === "note") {
+      const text = prompt("Texto da nota:", "NOTA:\nArestas vivas quebradas 0,5 x 45°");
+      if (text) this.update((d) => d.notes.push({ id: uid("n"), x: p[0], y: p[1], text, size: 3.5 }));
+      this.setTool("select");
+      return;
+    }
+    if (this.tool === "dim") {
+      const v = this.dimPick ? this.doc.views.find((x) => x.id === this.dimPick!.viewId) : this.viewAt(p);
+      if (!v) return;
+      if (!this.dimPick) this.dimPick = { viewId: v.id, orient: "aligned" };
+      const dp = this.dimPick;
+      if (!dp.p1) {
+        const s = this.snapVertex(v, p);
+        if (!s) return this.ctx.status("Clique perto de um vértice da vista.");
+        dp.p1 = s;
+      } else if (!dp.p2) {
+        const s = this.snapVertex(v, p);
+        if (!s) return this.ctx.status("Clique perto de um vértice da vista.");
+        dp.p2 = s;
+        const dx = Math.abs(s[0] - dp.p1[0]), dy = Math.abs(s[1] - dp.p1[1]);
+        dp.orient = dy < 1e-6 ? "horizontal" : dx < 1e-6 ? "vertical" : "aligned";
+      } else {
+        const dim: DrawingDim = { id: uid("d"), viewId: v.id, p1: dp.p1, p2: dp.p2, orient: dp.orient, offset: this.previewOffset(v) };
+        this.dimPick = null;
+        this.update((d) => d.dims.push(dim));
+        return;
+      }
+      this.queueRender();
+      return;
+    }
+    // seleção / arraste
+    const t = e.target as Element;
+    const dimEl = t.closest("[data-dim]");
+    const noteEl = t.closest("[data-note]");
+    if (dimEl) {
+      const id = dimEl.getAttribute("data-dim")!;
+      const dim = this.doc.dims.find((d) => d.id === id)!;
+      this.sel = id;
+      this.drag = { kind: "dim", id, start: p, orig: [dim.offset, 0], moved: false };
+    } else if (noteEl) {
+      const id = noteEl.getAttribute("data-note")!;
+      const n = this.doc.notes.find((x) => x.id === id)!;
+      this.sel = id;
+      this.drag = { kind: "note", id, start: p, orig: [n.x, n.y], moved: false };
+    } else {
+      const v = this.viewAt(p);
+      this.sel = v?.id ?? null;
+      if (v) this.drag = { kind: "view", id: v.id, start: p, orig: [v.x, v.y], moved: false };
+    }
+    this.renderLeft();
+    this.render();
+  }
+
+  private onMove(e: PointerEvent) {
+    if (!this.wrap.isConnected) return;
+    const p = this.sheetPos(e);
+    this.mouse = p;
+    const d = this.drag;
+    if (!d) {
+      if (this.tool === "dim" && this.dimPick?.p2) this.queueRender();
+      return;
+    }
+    if (d.kind === "pan") {
+      this.pan = [d.orig[0] + e.clientX - d.start[0], d.orig[1] + e.clientY - d.start[1]];
+      this.applyPanZoom();
+      return;
+    }
+    const dx = p[0] - d.start[0], dy = p[1] - d.start[1];
+    if (!d.moved && Math.hypot(dx, dy) < 0.8) return;
+    if (!d.moved) this.ctx.store.begin();
+    d.moved = true;
+    if (d.kind === "view") {
+      this.update((doc) => {
+        const v = doc.views.find((x) => x.id === d.id)!;
+        let nx = d.orig[0] + dx, ny = d.orig[1] + dy;
+        // vistas projetadas mantêm o alinhamento com a vista principal
+        const parent = v.parentId ? doc.views.find((x) => x.id === v.parentId) : null;
+        if (parent) {
+          if (v.dir === "top" || v.dir === "bottom") nx = parent.x;
+          else ny = parent.y;
+        }
+        const ddx = nx - v.x, ddy = ny - v.y;
+        v.x = nx;
+        v.y = ny;
+        for (const c of doc.views)
+          if (c.parentId === v.id) {
+            c.x += ddx;
+            c.y += ddy;
+          }
+      }, true);
+    } else if (d.kind === "dim") {
+      this.update((doc) => {
+        const dim = doc.dims.find((x) => x.id === d.id)!;
+        const g = this.dimGeom({ ...dim, offset: 0 });
+        if (!g) return;
+        if (dim.orient === "horizontal") dim.offset = Math.min(g.a[1], g.b[1]) - p[1];
+        else if (dim.orient === "vertical") dim.offset = p[0] - Math.max(g.a[0], g.b[0]);
+        else {
+          const L = Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) || 1;
+          dim.offset = (p[0] - g.a[0]) * ((g.b[1] - g.a[1]) / L) + (p[1] - g.a[1]) * (-(g.b[0] - g.a[0]) / L);
+        }
+      }, true);
+    } else if (d.kind === "note") {
+      this.update((doc) => {
+        const n = doc.notes.find((x) => x.id === d.id)!;
+        n.x = d.orig[0] + dx;
+        n.y = d.orig[1] + dy;
+      }, true);
+    }
+  }
+
+  private onUp() {
+    const d = this.drag;
+    this.drag = null;
+    this.wrap?.classList.remove("panning");
+    if (d && d.kind !== "pan" && d.moved) this.ctx.store.commit();
+  }
+
+  onKey(e: KeyboardEvent): boolean {
+    if (e.key === "Escape") {
+      this.dimPick = null;
+      this.setTool("select");
+      this.sel = null;
+      this.render();
+      return true;
+    }
+    if (e.key === "Delete" && this.sel) {
+      const id = this.sel;
+      this.update((d) => {
+        const kill = new Set([id, ...d.views.filter((v) => v.parentId === id).map((v) => v.id)]);
+        d.views = d.views.filter((v) => !kill.has(v.id));
+        d.dims = d.dims.filter((x) => x.id !== id && !kill.has(x.viewId));
+        d.notes = d.notes.filter((n) => n.id !== id);
+      });
+      this.sel = null;
+      return true;
+    }
+    if (e.key === "f" || e.key === "F") {
+      this.fitSheet();
+      return true;
+    }
+    return false;
+  }
+
+  private setTool(t: Tool) {
+    this.tool = t;
+    this.dimPick = null;
+    this.wrap.style.cursor = t === "select" ? "default" : "crosshair";
+    this.ctx.hint(
+      t === "dim"
+        ? "Cota: clique em dois vértices de uma vista e depois onde colocar a linha de cota."
+        : t === "note"
+          ? "Clique onde quer colocar a nota."
+          : t === "place"
+            ? `Clique na folha para colocar a vista ${DIR_LABEL[this.placeDir]}.`
+            : "",
+    );
+    this.ctx.refreshRibbon();
+    this.render();
+  }
+
+  // ------------------------------------------------------------ friso e painel
+
+  tabs(): RibbonTab[] {
+    const b = (ic: string, label: string, action: () => void, extra: Partial<Extract<RibbonItem, { kind: "btn" }>> = {}): RibbonItem => ({ kind: "btn", icon: ic, label, action, ...extra });
+    return [
+      {
+        id: "drawing",
+        label: "Desenho",
+        groups: [
+          [b("views3", "3 vistas padrão", () => this.standardViews()), b("modelView", "Vista de modelo", () => this.modelViewDialog(), { active: this.tool === "place" })],
+          [b("dimension", "Cota", () => this.setTool(this.tool === "dim" ? "select" : "dim"), { active: this.tool === "dim" }), b("dimension", "Cotas automáticas", () => this.autoDims()), b("note", "Nota", () => this.setTool("note"), { active: this.tool === "note" })],
+          [b("fit", "Ajustar folha", () => this.fitSheet())],
+          [b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print())],
+        ],
+      },
+    ];
+  }
+
+  private renderLeft() {
+    const left = this.ctx.left;
+    left.innerHTML = "";
+    const d = this.doc;
+    const head = h("div", { class: "panel-head" }, icon("drawing", 18), h("span", {}, d.name));
+    const body = h("div", { class: "pm" });
+    const sel = d.views.find((v) => v.id === this.sel);
+    if (sel) {
+      body.append(
+        group(
+          `Vista: ${sel.label ?? DIR_LABEL[sel.dir]}`,
+          selectField("Orientação", sel.dir, (Object.keys(DIR_LABEL) as ViewDir[]).map((k) => [k, DIR_LABEL[k]] as [ViewDir, string]), (v) => this.update((x) => {
+            const vv = x.views.find((q) => q.id === sel.id)!;
+            vv.dir = v;
+            vv.label = DIR_LABEL[v];
+          })),
+          selectField("Escala", String(sel.scale), SCALES.map((s) => [String(s), scaleLabel(s)] as [string, string]), (v) => this.update((x) => {
+            const vv = x.views.find((q) => q.id === sel.id)!;
+            vv.scale = Number(v);
+            for (const c of x.views) if (c.parentId === vv.id) c.scale = vv.scale;
+          })),
+          checkField("Mostrar linhas ocultas", sel.showHidden, (v) => this.update((x) => (x.views.find((q) => q.id === sel.id)!.showHidden = v))),
+          textField("Etiqueta", sel.label ?? "", (v) => this.update((x) => (x.views.find((q) => q.id === sel.id)!.label = v))),
+          h("button", { class: "btn danger", onclick: () => this.onKey(new KeyboardEvent("keydown", { key: "Delete" })) }, "Eliminar vista"),
+        ),
+      );
+    }
+    const selNote = d.notes.find((n) => n.id === this.sel);
+    if (selNote) {
+      const ta = h("textarea", { rows: 4, style: "width:100%", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }, selNote.text) as HTMLTextAreaElement;
+      ta.addEventListener("change", () => this.update((x) => (x.notes.find((n) => n.id === selNote.id)!.text = ta.value)));
+      body.append(group("Nota", ta, numField("Altura do texto", selNote.size, (v) => this.update((x) => (x.notes.find((n) => n.id === selNote.id)!.size = v)), { unit: "mm" })));
+    }
+    body.append(
+      group(
+        "Folha",
+        selectField("Formato", d.sheet, [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"]], (v) => {
+          this.update((x) => (x.sheet = v));
+          requestAnimationFrame(() => this.fitSheet());
+        }),
+      ),
+      group(
+        "Legenda",
+        textField("N.º desenho", d.title.drawingNo, (v) => this.update((x) => (x.title.drawingNo = v))),
+        textField("Desenhou", d.title.author, (v) => this.update((x) => (x.title.author = v))),
+        textField("Empresa", d.title.company, (v) => this.update((x) => (x.title.company = v))),
+        textField("Material", d.title.material, (v) => this.update((x) => (x.title.material = v))),
+        textField("Data", d.title.date, (v) => this.update((x) => (x.title.date = v))),
+      ),
+    );
+    if (!d.views.length) body.prepend(msg("info", "Use \"3 vistas padrão\" para criar Frente, Topo, Esquerda e Isométrica de uma peça ou montagem."));
+    body.append(
+      group(
+        "Navegação",
+        h("div", { style: "color:var(--muted);font-size:12px;line-height:1.45" }, "Roda: zoom · Botão direito/meio: deslocar · Arraste vistas, cotas e notas · Delete elimina · F ajusta a folha"),
+      ),
+    );
+    left.append(head, h("div", { class: "panel-scroll" }, body));
+  }
+
+  private sourcesOptions(): [string, string][] {
+    return this.ctx.store.project.docs.filter((x) => x.kind !== "drawing").map((x) => [x.id, `${x.kind === "part" ? "Peça" : "Montagem"}: ${x.name}`]);
+  }
+
+  private standardViews() {
+    const opts = this.sourcesOptions();
+    if (!opts.length) return toast("Não há peças nem montagens no projeto.");
+    let src = this.placeSource || opts[0][0];
+    const body = h(
+      "div",
+      { style: "min-width:340px;display:flex;flex-direction:column;gap:8px" },
+      selectField("Modelo", src, opts, (v) => (src = v)),
+      msg("info", "Cria Frente, Topo (por baixo), Esquerda (à direita) e Isométrica, em projeção europeia (1.º diedro)."),
+    );
+    modal("3 vistas padrão", body, [
+      { label: "Cancelar" },
+      {
+        label: "Criar",
+        primary: true,
+        action: () => {
+          this.placeSource = src;
+          const sd = this.ctx.store.doc(src);
+          this.update((d) => {
+            d.views = [];
+            d.dims = [];
+            const f = uid("v");
+            d.views.push(
+              { id: f, sourceId: src, dir: "front", x: 0, y: 0, scale: 0, showHidden: true, label: "Frente" },
+              { id: uid("v"), sourceId: src, dir: "top", x: 0, y: 0, scale: 0, showHidden: true, parentId: f, label: "Topo" },
+              { id: uid("v"), sourceId: src, dir: "left", x: 0, y: 0, scale: 0, showHidden: true, parentId: f, label: "Esquerda" },
+              { id: uid("v"), sourceId: src, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
+            );
+            if (sd?.kind === "part") d.title.material = (sd as PartDoc).material.name;
+          });
+        },
+      },
+    ]);
+  }
+
+  private modelViewDialog() {
+    const opts = this.sourcesOptions();
+    if (!opts.length) return toast("Não há peças nem montagens no projeto.");
+    if (!this.placeSource) this.placeSource = opts[0][0];
+    const body = h(
+      "div",
+      { style: "min-width:320px;display:flex;flex-direction:column;gap:8px" },
+      selectField("Modelo", this.placeSource, opts, (v) => (this.placeSource = v)),
+      selectField("Orientação", this.placeDir, (Object.keys(DIR_LABEL) as ViewDir[]).map((k) => [k, DIR_LABEL[k]] as [ViewDir, string]), (v) => (this.placeDir = v)),
+    );
+    modal("Vista de modelo", body, [{ label: "Cancelar" }, { label: "Colocar", primary: true, action: () => this.setTool("place") }]);
+  }
+
+  /** Cotas totais (largura/altura) nas vistas ortogonais. */
+  private autoDims() {
+    const d = this.doc;
+    const add: DrawingDim[] = [];
+    for (const v of d.views) {
+      if (v.dir === "iso") continue;
+      const b = this.geo.get(v.id)?.reply?.bounds;
+      if (!b) continue;
+      const g = this.geo.get(v.id)!;
+      const near = (p: Vec2) => g.vertices.reduce((best, q) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(best[0] - p[0], best[1] - p[1]) ? q : best), g.vertices[0] ?? p);
+      const bl = near([b[0][0], b[1][1]]), br = near([b[1][0], b[1][1]]);
+      const tr = near([b[1][0], b[1][1]]), btm = near([b[1][0], b[0][1]]);
+      add.push({ id: uid("d"), viewId: v.id, p1: [b[0][0], bl[1]], p2: [b[1][0], br[1]], orient: "horizontal", offset: 7 });
+      add.push({ id: uid("d"), viewId: v.id, p1: [tr[0], b[1][1]], p2: [btm[0], b[0][1]], orient: "vertical", offset: 7 });
+    }
+    if (!add.length) return toast("As vistas ainda estão a ser calculadas.");
+    this.update((doc) => {
+      const auto = new Set(doc.views.map((v) => v.id));
+      doc.dims = doc.dims.filter((x) => !(auto.has(x.viewId) && (x.offset === 7)));
+      doc.dims.push(...add);
+    });
+  }
+
+  // ------------------------------------------------------------ exportação
+
+  private fullSVG() {
+    const d = this.doc;
+    const [W, H] = SHEETS[d.sheet];
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="${SVGNS}" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">${this.sheetSVG(d, false)}</svg>`;
+  }
+
+  private exportSVG() {
+    if (this.doc.views.some((v) => !this.geo.get(v.id)?.reply)) toast("Algumas vistas ainda estão a ser calculadas.");
+    download(`${this.doc.name}.svg`, this.fullSVG(), "image/svg+xml");
+  }
+
+  private print() {
+    const d = this.doc;
+    const [W, H] = SHEETS[d.sheet];
+    const w = window.open("", "_blank");
+    if (!w) {
+      toast("O navegador bloqueou a janela. A exportar SVG em alternativa.", "error");
+      return this.exportSVG();
+    }
+    w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${this.fullSVG().replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
+    w.document.close();
+  }
+}
+
+/** Vértices (extremos de segmentos/arcos) de caminhos SVG, em coordenadas da vista. */
+export function verticesOf(paths: string[]): Vec2[] {
+  const out: Vec2[] = [];
+  const seen = new Set<string>();
+  const push = (x: number, y: number) => {
+    const k = `${x.toFixed(4)},${y.toFixed(4)}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push([x, y]);
+  };
+  for (const d of paths) {
+    const re = /([MLCQAZHV])([^MLCQAZHV]*)/gi;
+    let m: RegExpExecArray | null;
+    let cx = 0, cy = 0;
+    while ((m = re.exec(d))) {
+      const cmd = m[1].toUpperCase();
+      const n = m[2].trim().split(/[\s,]+/).filter(Boolean).map(Number);
+      const stride = cmd === "C" ? 6 : cmd === "A" ? 7 : cmd === "Q" ? 4 : cmd === "H" || cmd === "V" ? 1 : 2;
+      for (let i = 0; i + stride <= n.length; i += stride) {
+        if (cmd === "H") cx = n[i];
+        else if (cmd === "V") cy = n[i];
+        else {
+          cx = n[i + stride - 2];
+          cy = n[i + stride - 1];
+        }
+        push(cx, cy);
+      }
+    }
+  }
+  return out;
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

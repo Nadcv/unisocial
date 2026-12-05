@@ -1,0 +1,552 @@
+import "./style.css";
+import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
+import { Kernel } from "./kernel/client.ts";
+import type { BuildReply } from "./kernel/protocol.ts";
+import type { AnyDoc, PartDoc, Project } from "./core/types.ts";
+import { Viewport3D } from "./ui/Viewport3D.ts";
+import { contextMenu, download, h, icon, modal, pickFile, toast } from "./ui/dom.ts";
+import type { AppCtx, Mode, RibbonItem } from "./ui/context.ts";
+import { PartMode } from "./part/PartMode.ts";
+import { AssemblyMode } from "./assembly/AssemblyMode.ts";
+import { DrawingMode } from "./drawing/DrawingMode.ts";
+import { exampleProject } from "./core/example.ts";
+
+const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing" } as const;
+const DOC_KIND = { part: "Peça", assembly: "Montagem", drawing: "Desenho" } as const;
+
+class App implements AppCtx {
+  store = new Store();
+  kernel = new Kernel();
+  vp!: Viewport3D;
+  center!: HTMLElement;
+  left!: HTMLElement;
+  private root = document.getElementById("app")!;
+  private titlebar!: HTMLElement;
+  private ribbonEl!: HTMLElement;
+  private statusText!: HTMLElement;
+  private statusSketch!: HTMLElement;
+  private busyDot!: HTMLElement;
+  private hintEl!: HTMLElement;
+  private mode: Mode | null = null;
+  private modeDocId = "";
+  private ribbonTab = "";
+  private builds = new Map<string, { key: string; promise: Promise<BuildReply>; reply?: BuildReply }>();
+
+  constructor() {
+    this.layout();
+    this.kernel.onBusy = (b) => this.busyDot.classList.toggle("on", b);
+    this.kernel.ready
+      .then(() => this.status("Kernel OpenCascade pronto."))
+      .catch((e) => this.status("Falha a carregar o kernel: " + e.message));
+    this.store.subscribe(() => this.onStore());
+    this.onStore();
+    window.addEventListener("keydown", (e) => this.onKey(e));
+    window.addEventListener("beforeunload", () => {
+      try {
+        localStorage.setItem("solidcad.project.v1", JSON.stringify(this.store.project));
+      } catch {
+        /* ignorar */
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ layout
+
+  private layout() {
+    this.root.innerHTML = "";
+    this.titlebar = h("div", { class: "titlebar" });
+    this.ribbonEl = h("div", { class: "ribbon" });
+    this.left = h("div", { class: "leftpanel" });
+    this.center = h("div", { class: "center" });
+    this.vp = new Viewport3D(this.center);
+    this.hintEl = h("div", { class: "hint" });
+    this.center.append(this.hintEl);
+    this.statusText = h("span", { class: "grow" }, "A carregar o kernel…");
+    this.statusSketch = h("span", { class: "pill", style: "display:none" });
+    this.busyDot = h("span", { class: "busy", title: "Kernel ocupado" });
+    const status = h(
+      "div",
+      { class: "statusbar" },
+      this.busyDot,
+      this.statusText,
+      this.statusSketch,
+      h("span", { class: "pill", title: "Sistema de unidades: milímetro, grama, segundo" }, "MMGS"),
+    );
+    this.root.append(this.titlebar, this.ribbonEl, h("div", { class: "main" }, this.left, this.center), status);
+  }
+
+  private renderTitlebar() {
+    const s = this.store;
+    const tb = this.titlebar;
+    tb.innerHTML = "";
+    const q = (ic: string, title: string, fn: () => void, disabled = false) =>
+      h("button", { class: "qbtn", title, onclick: fn, disabled }, icon(ic, 18));
+    tb.append(
+      h("div", { class: "brand" }, icon("part", 20), "SolidCAD", h("small", {}, s.project.name)),
+      q("newDoc", "Novo documento (Ctrl+N)", () => this.newDocDialog()),
+      q("open", "Abrir projeto (Ctrl+O)", () => this.openProject()),
+      q("save", "Guardar projeto (Ctrl+S)", () => this.saveProject()),
+      q("undo", "Desfazer (Ctrl+Z)", () => s.undo(), !s.canUndo()),
+      q("redo", "Refazer (Ctrl+Y)", () => s.redo(), !s.canRedo()),
+      q("export", "Exportar…", (/* */) => this.exportMenu()),
+    );
+    const tabs = h("div", { class: "doctabs" });
+    for (const d of s.project.docs) {
+      const tab = h(
+        "div",
+        {
+          class: "doctab" + (d.id === s.project.activeId ? " active" : ""),
+          title: `${DOC_KIND[d.kind]}: ${d.name}`,
+          onclick: () => this.activate(d.id),
+          oncontextmenu: (e: MouseEvent) => {
+            e.preventDefault();
+            this.docMenu(d, e.clientX, e.clientY);
+          },
+        },
+        icon(DOC_ICON[d.kind], 16),
+        d.name,
+        h(
+          "span",
+          {
+            class: "x",
+            title: "Fechar (eliminar do projeto)",
+            onclick: (e: MouseEvent) => {
+              e.stopPropagation();
+              this.deleteDoc(d);
+            },
+          },
+          "×",
+        ),
+      );
+      tabs.append(tab);
+    }
+    tabs.append(h("button", { class: "qbtn", title: "Novo documento", onclick: () => this.newDocDialog() }, "+"));
+    tb.append(tabs, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18)));
+  }
+
+  // ------------------------------------------------------------ friso
+
+  refreshRibbon() {
+    const tabs = this.mode?.tabs() ?? [];
+    if (!tabs.some((t) => t.id === this.ribbonTab)) this.ribbonTab = tabs[0]?.id ?? "";
+    const el = this.ribbonEl;
+    el.innerHTML = "";
+    const bar = h("div", { class: "ribbon-tabs" });
+    for (const t of tabs)
+      bar.append(
+        h(
+          "button",
+          {
+            class: "ribbon-tab" + (t.id === this.ribbonTab ? " active" : ""),
+            onclick: () => {
+              this.ribbonTab = t.id;
+              this.refreshRibbon();
+            },
+          },
+          t.label,
+        ),
+      );
+    const body = h("div", { class: "ribbon-body" });
+    const tab = tabs.find((t) => t.id === this.ribbonTab);
+    const renderItem = (it: RibbonItem): HTMLElement => {
+      if (it.kind === "el") return it.el;
+      if (it.kind === "stack") return h("div", { class: "rstack" }, it.items.map(renderItem));
+      return h(
+        "button",
+        {
+          class: "rbtn" + (it.small ? " small" : "") + (it.active ? " active" : ""),
+          disabled: !!it.disabled,
+          title: it.title ?? it.label,
+          onclick: it.action,
+        },
+        icon(it.icon),
+        h("span", {}, it.label),
+      );
+    };
+    for (const g of tab?.groups ?? []) body.append(h("div", { class: "rgroup" }, g.map(renderItem)));
+    el.append(bar, body);
+  }
+
+  selectRibbonTab(id: string) {
+    this.ribbonTab = id;
+    this.refreshRibbon();
+  }
+
+  // ------------------------------------------------------------ estado
+
+  status(text: string) {
+    this.statusText.textContent = text;
+  }
+
+  hint(text: string) {
+    this.hintEl.textContent = text;
+  }
+
+  sketchStatus(s: { status: string; dof: number } | null) {
+    const el = this.statusSketch;
+    if (!s) {
+      el.style.display = "none";
+      return;
+    }
+    el.style.display = "";
+    const label: Record<string, string> = {
+      under: `Subdefinido (${s.dof} GL)`,
+      full: "Totalmente definido",
+      over: "Sobredefinido",
+      conflict: "Conflito — não resolvido",
+    };
+    el.className = "pill " + s.status;
+    el.textContent = label[s.status] ?? s.status;
+  }
+
+  // ------------------------------------------------------------ reconstruções
+
+  build(part: PartDoc): Promise<BuildReply> {
+    const key = JSON.stringify([part.features, part.rollback]);
+    const hit = this.builds.get(part.id);
+    if (hit && hit.key === key) return hit.promise;
+    const entry: { key: string; promise: Promise<BuildReply>; reply?: BuildReply } = { key, promise: null as any };
+    entry.promise = this.kernel.build(part).then((r) => {
+      entry.reply = r;
+      return r;
+    });
+    this.builds.set(part.id, entry);
+    return entry.promise;
+  }
+
+  cachedBuild(partId: string) {
+    return this.builds.get(partId)?.reply;
+  }
+
+  // ------------------------------------------------------------ documentos
+
+  private onStore() {
+    this.renderTitlebar();
+    const active = this.store.active;
+    if (active.id !== this.modeDocId || !this.mode) this.switchMode(active);
+    else this.mode.onStoreChange();
+    document.title = `${active.name} — SolidCAD`;
+  }
+
+  private switchMode(doc: AnyDoc) {
+    this.mode?.deactivate();
+    this.hint("");
+    this.sketchStatus(null);
+    this.modeDocId = doc.id;
+    this.left.innerHTML = "";
+    if (doc.kind === "part") this.mode = new PartMode(this, doc.id);
+    else if (doc.kind === "assembly") this.mode = new AssemblyMode(this, doc.id);
+    else this.mode = new DrawingMode(this, doc.id);
+    this.vp.el.style.display = doc.kind === "drawing" ? "none" : "";
+    this.ribbonTab = "";
+    this.mode.activate();
+    this.refreshRibbon();
+  }
+
+  activate(id: string) {
+    if (this.store.project.activeId === id) return;
+    this.store.silent((p) => (p.activeId = id));
+  }
+
+  newDocDialog() {
+    const body = h(
+      "div",
+      { class: "chooser" },
+      h("button", { onclick: () => (close(), this.addDoc("part")) }, icon("part"), h("b", {}, "Peça"), h("small", {}, "Modelo 3D de um único componente")),
+      h("button", { onclick: () => (close(), this.addDoc("assembly")) }, icon("assembly"), h("b", {}, "Montagem"), h("small", {}, "Peças posicionadas com relações")),
+      h("button", { onclick: () => (close(), this.addDoc("drawing")) }, icon("drawing"), h("b", {}, "Desenho"), h("small", {}, "Folha 2D com vistas e cotas")),
+    );
+    const close = modal("Novo documento", body, [{ label: "Cancelar" }]);
+  }
+
+  addDoc(kind: AnyDoc["kind"]) {
+    const name = this.store.nextName(kind === "part" ? "Peça" : kind === "assembly" ? "Montagem" : "Desenho");
+    const doc = kind === "part" ? newPart(name) : kind === "assembly" ? newAssembly(name) : newDrawing(name);
+    this.store.update((p) => {
+      p.docs.push(doc);
+      p.activeId = doc.id;
+    });
+  }
+
+  private deleteDoc(d: AnyDoc) {
+    const users = this.store.project.docs.filter(
+      (x) =>
+        (x.kind === "assembly" && x.components.some((c) => c.partId === d.id)) ||
+        (x.kind === "drawing" && x.views.some((v) => v.sourceId === d.id)),
+    );
+    const body = h(
+      "div",
+      {},
+      h("p", {}, `Eliminar "${d.name}" do projeto?`),
+      users.length ? h("p", { class: "msg warn" }, `É usado em: ${users.map((u) => u.name).join(", ")}. As referências ficam em falta.`) : null,
+      h("p", { style: "color:var(--muted)" }, "Pode desfazer com Ctrl+Z."),
+    );
+    modal("Eliminar documento", body, [
+      { label: "Cancelar" },
+      {
+        label: "Eliminar",
+        primary: true,
+        action: () => {
+          this.store.update((p) => {
+            p.docs = p.docs.filter((x) => x.id !== d.id);
+            if (!p.docs.length) {
+              const np = newPart("Peça1");
+              p.docs.push(np);
+            }
+            if (!p.docs.some((x) => x.id === p.activeId)) p.activeId = p.docs[0].id;
+          });
+        },
+      },
+    ]);
+  }
+
+  private docMenu(d: AnyDoc, x: number, y: number) {
+    contextMenu(x, y, [
+      { label: "Mudar nome…", icon: "sketch", action: () => this.renameDoc(d) },
+      {
+        label: "Duplicar",
+        icon: "newDoc",
+        action: () => {
+          const copy = structuredClone(d);
+          copy.id = d.kind + "_" + Math.random().toString(36).slice(2, 9);
+          copy.name = this.store.nextName(d.name.replace(/\d+$/, ""));
+          this.store.update((p) => {
+            p.docs.push(copy);
+            p.activeId = copy.id;
+          });
+        },
+      },
+      ...(d.kind === "part"
+        ? [
+            { label: "Criar desenho desta peça", icon: "drawing", action: () => this.drawingFor(d.id) },
+            { label: "Criar montagem com esta peça", icon: "assembly", action: () => this.assemblyFor(d.id) },
+          ]
+        : []),
+      "-",
+      { label: "Eliminar", icon: "trash", action: () => this.deleteDoc(d) },
+    ]);
+  }
+
+  drawingFor(sourceId: string) {
+    const src = this.store.doc(sourceId)!;
+    const doc = newDrawing(this.store.nextName("Desenho"));
+    doc.title.drawingNo = src.name;
+    if (src.kind === "part") doc.title.material = src.material.name;
+    doc.views = [
+      { id: "v_front", sourceId, dir: "front", x: 0, y: 0, scale: 0, showHidden: true, label: "Frente" },
+      { id: "v_top", sourceId, dir: "top", x: 0, y: 0, scale: 0, showHidden: true, parentId: "v_front", label: "Topo" },
+      { id: "v_left", sourceId, dir: "left", x: 0, y: 0, scale: 0, showHidden: true, parentId: "v_front", label: "Esquerda" },
+      { id: "v_iso", sourceId, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
+    ];
+    this.store.update((p) => {
+      p.docs.push(doc);
+      p.activeId = doc.id;
+    });
+  }
+
+  assemblyFor(partId: string) {
+    const part = this.store.doc(partId)!;
+    const doc = newAssembly(this.store.nextName("Montagem"));
+    doc.components.push({ id: "c_" + Math.random().toString(36).slice(2, 8), partId, name: `${part.name}<1>`, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, fixed: true });
+    this.store.update((p) => {
+      p.docs.push(doc);
+      p.activeId = doc.id;
+    });
+  }
+
+  private renameDoc(d: AnyDoc) {
+    const inp = h("input", { type: "text", value: d.name, style: "width:100%" }) as HTMLInputElement;
+    modal("Mudar nome", inp, [
+      { label: "Cancelar" },
+      {
+        label: "OK",
+        primary: true,
+        action: () => {
+          const v = inp.value.trim();
+          if (!v) return false;
+          this.store.update((p) => {
+            const x = p.docs.find((q) => q.id === d.id);
+            if (x) x.name = v;
+          });
+        },
+      },
+    ]);
+    setTimeout(() => inp.select());
+  }
+
+  // ------------------------------------------------------------ ficheiros
+
+  saveProject() {
+    const p = this.store.project;
+    download(`${p.name || "projeto"}.solidcad.json`, JSON.stringify(p, null, 1), "application/json");
+    toast("Projeto guardado.", "ok");
+  }
+
+  async openProject() {
+    const f = await pickFile(".json,.solidcad.json,.step,.stp");
+    if (!f) return;
+    const text = await f.text();
+    if (/\.(step|stp)$/i.test(f.name)) return this.importStepAsPart(f.name, text);
+    try {
+      const p = JSON.parse(text) as Project;
+      if (p.version !== 1 || !Array.isArray(p.docs)) throw new Error("formato desconhecido");
+      if (!p.docs.some((d) => d.id === p.activeId)) p.activeId = p.docs[0].id;
+      this.builds.clear();
+      this.store.replace(p);
+      toast(`Projeto "${p.name}" aberto.`, "ok");
+    } catch (e) {
+      toast("Não foi possível abrir: " + (e as Error).message, "error");
+    }
+  }
+
+  async importStepAsPart(name: string, text: string) {
+    this.status("A importar STEP…");
+    try {
+      const faces = await this.kernel.checkStep(text);
+      const part = newPart(this.store.nextName(name.replace(/\.(step|stp)$/i, "") || "Importada"));
+      part.features.push({ id: "imp_" + Math.random().toString(36).slice(2, 8), type: "import", name: "Corpo importado", format: "step", data: text });
+      this.store.update((p) => {
+        p.docs.push(part);
+        p.activeId = part.id;
+      });
+      toast(`STEP importado (${faces} faces).`, "ok");
+    } catch (e) {
+      toast("STEP inválido: " + (e as Error).message, "error");
+    }
+  }
+
+  private exportMenu() {
+    const d = this.store.active;
+    const r = this.titlebar.getBoundingClientRect();
+    const items: Parameters<typeof contextMenu>[2] = [];
+    if (d.kind !== "drawing") {
+      items.push(
+        { label: "STEP (.step) — para outros CAD", icon: "export", action: () => this.export3d("step") },
+        { label: "STL (.stl) — para impressão 3D", icon: "export", action: () => this.export3d("stl") },
+        { label: "Imagem (.png)", icon: "export", action: () => this.exportPng() },
+      );
+    } else {
+      items.push({ label: "Use os botões do separador Desenho para SVG/PDF", icon: "drawing", action: () => {}, disabled: true });
+    }
+    items.push("-", { label: "Projeto completo (.json)", icon: "save", action: () => this.saveProject() });
+    contextMenu(r.left + 220, r.bottom, items);
+  }
+
+  async export3d(format: "step" | "stl") {
+    const d = this.store.active;
+    const items =
+      d.kind === "part"
+        ? [{ part: d }]
+        : d.kind === "assembly"
+          ? d.components
+              .filter((c) => !c.hidden)
+              .map((c) => ({ part: this.store.doc<PartDoc>(c.partId)!, transform: c.transform }))
+              .filter((i) => i.part)
+          : [];
+    if (!items.length) return toast("Nada para exportar.", "error");
+    this.status(`A exportar ${format.toUpperCase()}…`);
+    try {
+      const buf = await this.kernel.export(format, items);
+      download(`${d.name}.${format}`, buf, format === "step" ? "application/step" : "model/stl");
+      this.status(`${format.toUpperCase()} exportado (${(buf.byteLength / 1024).toFixed(0)} KB).`);
+    } catch (e) {
+      toast("Falha na exportação: " + (e as Error).message, "error");
+    }
+  }
+
+  private exportPng() {
+    const url = this.vp.screenshot();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${this.store.active.name}.png`;
+    a.click();
+  }
+
+  private help() {
+    const body = h(
+      "div",
+      { style: "line-height:1.5;max-width:560px" },
+      h("h3", { style: "margin-top:0" }, "Como trabalhar"),
+      h("ol", {},
+        h("li", {}, "Separador ", h("b", {}, "Esboço"), " → ", h("b", {}, "Esboço"), ": escolha um plano (Frente, Topo, Direita) ou uma face plana."),
+        h("li", {}, "Desenhe com Linha, Retângulo, Círculo… As relações horizontais/verticais e coincidentes são criadas sozinhas."),
+        h("li", {}, "Use ", h("b", {}, "Cota inteligente"), " para dar medidas. Azul = subdefinido, preto = totalmente definido, vermelho = conflito."),
+        h("li", {}, "Saia do esboço (✓ no canto) e use ", h("b", {}, "Ressalto extrudido"), ", ", h("b", {}, "Corte extrudido"), ", ", h("b", {}, "Revolução"), "…"),
+        h("li", {}, "Selecione arestas no modelo e use ", h("b", {}, "Boleado"), " ou ", h("b", {}, "Chanfre"), "."),
+        h("li", {}, "Clique com o botão direito na árvore para editar, suprimir, retroceder ou eliminar operações."),
+      ),
+      h("h3", {}, "Rato"),
+      h("ul", {},
+        h("li", {}, "Botão esquerdo: rodar (fora do esboço) / selecionar"),
+        h("li", {}, "Botão do meio: rodar · Botão direito: deslocar · Roda: zoom no cursor"),
+        h("li", {}, "Ctrl+clique: acrescentar à seleção"),
+      ),
+      h("h3", {}, "Teclado"),
+      h("ul", {},
+        h("li", {}, "F: ajustar ao ecrã · Ctrl+1..7: vistas padrão · Esc: cancelar"),
+        h("li", {}, "Ctrl+Z / Ctrl+Y: desfazer/refazer · Delete: eliminar · Ctrl+S: guardar"),
+        h("li", {}, "No esboço: L linha, R retângulo, C círculo, A arco, D cota, T aparar"),
+      ),
+      h("p", { class: "msg info" }, "O projeto é gravado automaticamente no navegador. Use Guardar para ter uma cópia em ficheiro."),
+      h(
+        "div",
+        { class: "btnrow" },
+        h(
+          "button",
+          {
+            class: "btn",
+            onclick: () => {
+              this.builds.clear();
+              this.store.replace(exampleProject());
+              document.querySelector(".modal-back")?.remove();
+            },
+          },
+          "Abrir projeto de exemplo",
+        ),
+        h(
+          "button",
+          {
+            class: "btn danger",
+            onclick: () => {
+              this.builds.clear();
+              this.store.newProject();
+              document.querySelector(".modal-back")?.remove();
+            },
+          },
+          "Projeto novo (vazio)",
+        ),
+      ),
+    );
+    modal("SolidCAD — Ajuda", body, [{ label: "Fechar", primary: true }]);
+  }
+
+  // ------------------------------------------------------------ teclado
+
+  private onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (this.mode?.onKey(e)) {
+      e.preventDefault();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (k === "z" && !e.shiftKey) this.store.undo();
+      else if (k === "y" || (k === "z" && e.shiftKey)) this.store.redo();
+      else if (k === "s") this.saveProject();
+      else if (k === "o") this.openProject();
+      else if (k === "n") this.newDocDialog();
+      else return;
+      e.preventDefault();
+    }
+  }
+}
+
+const app = new App();
+(window as any).solidcad = app;
+
+// primeira visita: abrir o exemplo para haver algo para ver
+if (!localStorage.getItem("solidcad.visited")) {
+  localStorage.setItem("solidcad.visited", "1");
+  if (app.store.parts.length === 1 && app.store.parts[0].features.length === 0) app.store.replace(exampleProject());
+}

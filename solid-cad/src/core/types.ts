@@ -1,0 +1,370 @@
+// Modelo de dados do SolidCAD. Tudo aqui é JSON puro (serializável), para poder ir
+// para o histórico de desfazer, para o autosave e para o Web Worker do kernel.
+
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
+
+// ---------------------------------------------------------------- Esboço
+
+export interface SketchPoint {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface LineEntity {
+  id: string;
+  type: "line";
+  p1: string;
+  p2: string;
+  construction?: boolean;
+}
+
+export interface CircleEntity {
+  id: string;
+  type: "circle";
+  c: string;
+  r: number;
+  construction?: boolean;
+}
+
+/** Arco no sentido anti-horário, de p1 para p2, centrado em c. */
+export interface ArcEntity {
+  id: string;
+  type: "arc";
+  c: string;
+  p1: string;
+  p2: string;
+  construction?: boolean;
+}
+
+export interface PointEntity {
+  id: string;
+  type: "point";
+  p: string;
+  construction?: boolean;
+}
+
+export type SketchEntity = LineEntity | CircleEntity | ArcEntity | PointEntity;
+
+/** Relações geométricas (sem valor) e cotas (com valor). */
+export type ConstraintType =
+  | "coincident" // a,b: pontos
+  | "horizontal" // a: linha  (ou a,b: pontos)
+  | "vertical" // a: linha (ou a,b: pontos)
+  | "parallel" // a,b: linhas
+  | "perpendicular" // a,b: linhas
+  | "equal" // a,b: linhas (comprimento) ou círculos/arcos (raio)
+  | "tangent" // a: linha|arco|círculo, b: arco|círculo
+  | "concentric" // a,b: círculos/arcos
+  | "midpoint" // a: ponto, b: linha
+  | "pointOnLine" // a: ponto, b: linha
+  | "pointOnCircle" // a: ponto, b: círculo/arco
+  | "fix" // a: ponto
+  | "symmetric" // a,b: pontos, c: linha
+  | "collinear" // a,b: linhas
+  // cotas
+  | "distance" // a,b: pontos   | a: linha (comprimento)
+  | "hdistance" // a,b: pontos
+  | "vdistance" // a,b: pontos
+  | "pointLineDistance" // a: ponto, b: linha
+  | "radius" // a: círculo/arco
+  | "diameter" // a: círculo/arco
+  | "angle"; // a,b: linhas
+
+export interface Constraint {
+  id: string;
+  type: ConstraintType;
+  a: string;
+  b?: string;
+  c?: string;
+  value?: number;
+  /** cotas: posição do texto, relativa ao meio dos elementos */
+  offset?: Vec2;
+}
+
+export interface SketchData {
+  points: SketchPoint[];
+  entities: SketchEntity[];
+  constraints: Constraint[];
+}
+
+// ---------------------------------------------------------------- Planos
+
+export type StdPlane = "front" | "top" | "right";
+
+/** Referencial de um plano no mundo (Y para cima, como no SolidWorks). */
+export interface PlaneFrame {
+  origin: Vec3;
+  xDir: Vec3;
+  normal: Vec3;
+}
+
+export type PlaneRef =
+  | { kind: "std"; plane: StdPlane }
+  | { kind: "feature"; featureId: string }
+  /** plano capturado de uma face plana no momento da criação */
+  | { kind: "face"; frame: PlaneFrame };
+
+// ---------------------------------------------------------------- Operações
+
+export type BoolOp = "add" | "cut";
+export type EndCondition = "blind" | "midplane" | "throughAll";
+
+export interface FeatureBase {
+  id: string;
+  name: string;
+  suppressed?: boolean;
+}
+
+export interface SketchFeature extends FeatureBase {
+  type: "sketch";
+  plane: PlaneRef;
+  sketch: SketchData;
+}
+
+export interface PlaneFeature extends FeatureBase {
+  type: "plane";
+  base: PlaneRef;
+  offset: number;
+  /** rotação em graus em torno do eixo X local do plano base */
+  angle?: number;
+}
+
+export interface ExtrudeFeature extends FeatureBase {
+  type: "extrude";
+  sketchId: string;
+  op: BoolOp;
+  end: EndCondition;
+  depth: number;
+  reverse?: boolean;
+  /** segunda direção (só com "blind") */
+  depth2?: number;
+  /** ângulo de saída em graus (opcional, só para extrusões simples) */
+  draft?: number;
+}
+
+export interface RevolveFeature extends FeatureBase {
+  type: "revolve";
+  sketchId: string;
+  op: BoolOp;
+  /** id de uma linha do esboço (normalmente de construção) ou eixo do esboço */
+  axis: string | "sketchX" | "sketchY";
+  angle: number;
+}
+
+/** Referência estável a uma aresta: ponto médio e tipo, guardados no momento da seleção. */
+export interface EdgeRef {
+  mid: Vec3;
+  kind?: string;
+  /** arestas circulares: identificadas pelo centro e raio (o ponto médio depende da parametrização) */
+  center?: Vec3;
+  radius?: number;
+}
+
+/** Referência estável a uma face: centro e normal. */
+export interface FaceRef {
+  center: Vec3;
+  normal?: Vec3;
+}
+
+export interface FilletFeature extends FeatureBase {
+  type: "fillet";
+  radius: number;
+  edges: EdgeRef[];
+  allEdges?: boolean;
+}
+
+export interface ChamferFeature extends FeatureBase {
+  type: "chamfer";
+  distance: number;
+  edges: EdgeRef[];
+  allEdges?: boolean;
+}
+
+export interface ShellFeature extends FeatureBase {
+  type: "shell";
+  thickness: number;
+  faces: FaceRef[];
+}
+
+export interface LinearPatternFeature extends FeatureBase {
+  type: "linearPattern";
+  features: string[];
+  direction: Vec3;
+  spacing: number;
+  count: number;
+  direction2?: Vec3;
+  spacing2?: number;
+  count2?: number;
+}
+
+export interface CircularPatternFeature extends FeatureBase {
+  type: "circularPattern";
+  features: string[];
+  axisOrigin: Vec3;
+  axisDir: Vec3;
+  count: number;
+  /** ângulo total em graus (360 = espaçamento igual) */
+  angle: number;
+}
+
+export interface MirrorFeature extends FeatureBase {
+  type: "mirror";
+  plane: PlaneRef;
+  /** vazio = espelhar o corpo inteiro */
+  features: string[];
+}
+
+export interface ImportFeature extends FeatureBase {
+  type: "import";
+  format: "step";
+  /** conteúdo do ficheiro em texto */
+  data: string;
+}
+
+export type Feature =
+  | SketchFeature
+  | PlaneFeature
+  | ExtrudeFeature
+  | RevolveFeature
+  | FilletFeature
+  | ChamferFeature
+  | ShellFeature
+  | LinearPatternFeature
+  | CircularPatternFeature
+  | MirrorFeature
+  | ImportFeature;
+
+export type FeatureType = Feature["type"];
+
+export interface Material {
+  name: string;
+  /** g/cm³ */
+  density: number;
+  color: string;
+}
+
+export interface PartDoc {
+  id: string;
+  kind: "part";
+  name: string;
+  features: Feature[];
+  /** índice da barra de retrocesso: operações com índice >= rollback ficam desligadas */
+  rollback?: number;
+  material: Material;
+}
+
+// ---------------------------------------------------------------- Montagem
+
+export interface Transform {
+  position: Vec3;
+  /** rotação em graus (X, depois Y, depois Z) */
+  rotation: Vec3;
+}
+
+export interface Component {
+  id: string;
+  partId: string;
+  name: string;
+  transform: Transform;
+  fixed?: boolean;
+  hidden?: boolean;
+  color?: string;
+}
+
+/** Geometria de uma face, em coordenadas locais da peça. */
+export interface FaceGeom {
+  kind: "plane" | "cylinder" | "other";
+  center: Vec3;
+  normal?: Vec3;
+  axisOrigin?: Vec3;
+  axisDir?: Vec3;
+  radius?: number;
+}
+
+export interface MateRef {
+  componentId: string;
+  face: FaceGeom;
+}
+
+export type MateType = "coincident" | "parallel" | "distance" | "concentric" | "perpendicular";
+
+export interface Mate {
+  id: string;
+  type: MateType;
+  a: MateRef;
+  b: MateRef;
+  value?: number;
+  /** alinhado (normais no mesmo sentido) em vez de oposto */
+  aligned?: boolean;
+  suppressed?: boolean;
+}
+
+export interface AssemblyDoc {
+  id: string;
+  kind: "assembly";
+  name: string;
+  components: Component[];
+  mates: Mate[];
+}
+
+// ---------------------------------------------------------------- Desenho
+
+export type ViewDir = "front" | "back" | "top" | "bottom" | "left" | "right" | "iso";
+
+export interface DrawingView {
+  id: string;
+  /** peça ou montagem */
+  sourceId: string;
+  dir: ViewDir;
+  /** centro da vista na folha, em mm */
+  x: number;
+  y: number;
+  scale: number;
+  showHidden: boolean;
+  /** vista ligada a outra (alinhamento de projeção) */
+  parentId?: string;
+  label?: string;
+}
+
+export interface DrawingDim {
+  id: string;
+  viewId: string;
+  /** pontos em coordenadas do modelo projetadas na vista (mm reais, antes da escala) */
+  p1: Vec2;
+  p2: Vec2;
+  orient: "aligned" | "horizontal" | "vertical";
+  /** distância da linha de cota aos pontos, em mm de folha */
+  offset: number;
+}
+
+export interface DrawingNote {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+}
+
+export type SheetSize = "A4" | "A3" | "A2";
+
+export interface DrawingDoc {
+  id: string;
+  kind: "drawing";
+  name: string;
+  sheet: SheetSize;
+  views: DrawingView[];
+  dims: DrawingDim[];
+  notes: DrawingNote[];
+  title: { author: string; company: string; material: string; drawingNo: string; date: string };
+}
+
+export type AnyDoc = PartDoc | AssemblyDoc | DrawingDoc;
+
+export interface Project {
+  version: 1;
+  name: string;
+  docs: AnyDoc[];
+  activeId: string;
+}

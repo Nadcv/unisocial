@@ -1,0 +1,57 @@
+import type { FaceGeom, PartDoc, Transform, Vec3, ViewDir } from "../core/types.ts";
+import type { EdgeInfo } from "./build.ts";
+
+export interface MeshData {
+  vertices: Float32Array;
+  normals: Float32Array;
+  triangles: Uint32Array;
+  /** start/count em índices de triângulo (×3), face = índice em faces[] */
+  faceGroups: { start: number; count: number; face: number }[];
+  lines: Float32Array;
+  edgeGroups: { start: number; count: number; edge: number }[];
+  faces: (FaceGeom & { area: number })[];
+  edges: EdgeInfo[];
+}
+
+export interface MassProps {
+  volume: number; // mm³
+  area: number; // mm²
+  centerOfMass: Vec3;
+  bbox: [Vec3, Vec3];
+}
+
+export interface BuildReply {
+  partId: string;
+  mesh: MeshData | null;
+  props: MassProps | null;
+  errors: Record<string, string>;
+  warnings: Record<string, string>;
+  ms: number;
+}
+
+export interface PlacedPart {
+  part: PartDoc;
+  transform?: Transform;
+}
+
+export interface ViewRequest {
+  dir: ViewDir;
+  showHidden: boolean;
+}
+
+export interface ViewReply {
+  visible: string[];
+  hidden: string[];
+  /** limites em coordenadas da vista (x para a direita, y para cima) */
+  bounds: [[number, number], [number, number]] | null;
+}
+
+export type Request =
+  | { type: "init" }
+  | { type: "build"; part: PartDoc }
+  | { type: "export"; format: "step" | "stl"; items: PlacedPart[] }
+  | { type: "project"; items: PlacedPart[]; views: ViewRequest[] }
+  | { type: "checkStep"; data: string };
+
+export type Envelope = { id: number } & Request;
+export type Reply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
