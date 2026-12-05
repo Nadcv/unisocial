@@ -5,6 +5,4 @@ if ! command -v node >/dev/null 2>&1; then
   read -r -p "Enter para fechar"
   exit 1
 fi
-[ -d node_modules ] || { echo "A instalar o SolidCAD pela primeira vez, aguarde..."; npm install; }
-echo "A abrir o SolidCAD no navegador. Feche esta janela para o desligar."
-npx vite --open
+exec node scripts/iniciar.mjs "$@"

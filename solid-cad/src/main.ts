@@ -558,7 +558,7 @@ class App implements AppCtx {
         ),
       ),
     );
-    modal("SolidCAD — Ajuda", body, [{ label: "Fechar", primary: true }]);
+    modal(`SolidCAD ${__APP_VERSION__} — Ajuda`, body, [{ label: "Fechar", primary: true }]);
   }
 
   // ------------------------------------------------------------ teclado

@@ -1,0 +1,70 @@
+// Funções puras do atualizador (testadas em tests/update.test.ts).
+
+/** "1.2.3" → [1,2,3]; inválida → null */
+export function parseVersion(v) {
+  const nums = String(v ?? "").match(/\d+/g);
+  if (!nums) return null;
+  const out = nums.slice(0, 3).map(Number);
+  while (out.length < 3) out.push(0);
+  return out;
+}
+
+/** true se a versão remota for mais recente do que a local */
+export function newer(remote, local) {
+  const a = parseVersion(remote), b = parseVersion(local);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+
+const str = (buf, start, len) => {
+  const s = buf.subarray(start, start + len);
+  const z = s.indexOf(0);
+  return (z >= 0 ? s.subarray(0, z) : s).toString("utf8");
+};
+
+/** Lê um tar (já descomprimido): [{ path, type: "file" | "dir", data }]. Entende cabeçalhos pax e GNU. */
+export function readTar(buf) {
+  const out = [];
+  let off = 0, longName = null, paxPath = null;
+  while (off + 512 <= buf.length) {
+    const h = buf.subarray(off, off + 512);
+    if (h.every((b) => b === 0)) break;
+    const name = str(h, 0, 100), prefix = str(h, 345, 155);
+    const size = parseInt(str(h, 124, 12).trim() || "0", 8);
+    const type = String.fromCharCode(h[156] || 48);
+    const data = buf.subarray(off + 512, off + 512 + size);
+    off += 512 + Math.ceil(size / 512) * 512;
+    if (type === "x" || type === "g") {
+      if (type === "x") {
+        const m = data.toString("utf8").match(/\d+ path=([^\n]*)\n/);
+        if (m) paxPath = m[1];
+      }
+      continue;
+    }
+    if (type === "L") {
+      longName = str(data, 0, data.length);
+      continue;
+    }
+    const path = paxPath ?? longName ?? (prefix ? prefix + "/" + name : name);
+    paxPath = longName = null;
+    if (type === "0" || type === "\0" || type === "7") out.push({ path, type: "file", data });
+    else if (type === "5") out.push({ path, type: "dir", data: Buffer.alloc(0) });
+  }
+  return out;
+}
+
+/** Caminho do tarball do GitHub ("dono-repo-sha/solid-cad/src/x.ts") → caminho relativo à pasta do programa ("src/x.ts"). */
+export function relPath(tarPath, subdir) {
+  const parts = tarPath.split("/").filter(Boolean).slice(1); // tira a pasta de topo do GitHub
+  const sub = subdir ? subdir.split("/").filter(Boolean) : [];
+  for (let i = 0; i < sub.length; i++) if (parts[i] !== sub[i]) return null;
+  const rest = parts.slice(sub.length);
+  if (!rest.length || rest.some((p) => p === ".." || p === "." || p.includes("\\") || p.includes(":"))) return null;
+  return rest.join("/");
+}
+
+/** Ficheiros e pastas que são dados ou instalação local: o atualizador nunca lhes toca. */
+export const KEEP = ["node_modules", "dist", "_atualizacao", "Versoes_anteriores", ".github_token", "atualizacao.json", "atualizacoes.log", "Projetos"];
+
+export const isKept = (rel) => KEEP.includes(rel.split("/")[0]);

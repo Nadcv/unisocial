@@ -21,11 +21,31 @@ O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num
 
 ## Abrir no computador
 
-1. Instale o **Node.js** (versão LTS) em https://nodejs.org.
-2. Descarregue este projeto (GitHub → ramo `claude/programa-complexo-6e8sty` → **Code → Download ZIP**) e descompacte-o.
-3. Abra a pasta `solid-cad` e faça duplo clique em **Abrir SolidCAD (Windows).bat** (ou **Abrir SolidCAD (Mac).command** no Mac).
+1. Instale o **Node.js** (versão LTS, 20 ou mais recente) em https://nodejs.org.
+2. Descarregue este projeto (GitHub → **Code → Download ZIP**), descompacte-o e copie a pasta `solid-cad`
+   para o PC (por exemplo `C:\SolidCAD`).
+3. Dê dois cliques em **Abrir SolidCAD (Windows).bat** (ou **Abrir SolidCAD (Mac).command** no Mac).
    Na primeira vez instala o que falta (alguns minutos); depois abre o navegador em http://localhost:5173.
 4. Para desligar, feche a janela preta.
+
+### Atualização automática (GitHub)
+
+* As versões novas ficam no repositório no GitHub (Nadcv/unisocial, pasta `solid-cad`), no ramo **main**.
+  Uma versão só chega ao PC depois de ser aprovada (junta ao ramo main). A versão é a do `package.json`
+  e aparece no título da Ajuda.
+* Ao abrir, o programa pergunta ao GitHub se há versão mais recente; se houver, mostra o que mudou e pergunta
+  se quer instalar. Descarrega, confirma que o ficheiro está completo e que é mesmo a versão anunciada,
+  troca os ficheiros do programa e, se as bibliotecas mudaram, corre o `npm install` sozinho.
+* **Nunca mexe nos dados**: os projetos e a biblioteca ficam no navegador (IndexedDB) e os ficheiros
+  `node_modules`, `Projetos`, `atualizacao.json`, `.github_token`, `Versoes_anteriores` e `atualizacoes.log`
+  ficam iguais.
+* A versão que estava fica em `Versoes_anteriores\` (as 5 últimas). Para voltar atrás:
+  **Voltar a versao anterior (Windows).bat** (ou `node scripts/iniciar.mjs --voltar`). Se algo falhar a meio,
+  repõe sozinho os ficheiros que estavam. Tudo fica em `atualizacoes.log`.
+* Sem internet o programa abre normalmente, só não procura versões.
+* Outro repositório/ramo: crie `atualizacao.json` com `{ "repo": "dono/nome", "ramo": "main", "pasta": "solid-cad" }`
+  (`"ativo": false` desliga a procura). Repositório privado: ponha uma chave de acesso só de leitura
+  (GitHub → Settings → Developer settings → Fine-grained tokens, *Contents: Read-only*) no ficheiro `.github_token`.
 
 ## Executar (linha de comandos)
 

@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
+
+const VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**
@@ -66,6 +69,7 @@ function modelProxy(): Plugin {
 export default defineConfig({
   base: "./",
   plugins: [modelProxy()],
+  define: { __APP_VERSION__: JSON.stringify(VERSION) },
   optimizeDeps: { exclude: ["replicad-opencascadejs"] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },
