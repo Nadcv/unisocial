@@ -19,7 +19,15 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 
 O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num Web Worker; a visualização usa three.js.
 
-## Executar
+## Abrir no computador
+
+1. Instale o **Node.js** (versão LTS) em https://nodejs.org.
+2. Descarregue este projeto (GitHub → ramo `claude/programa-complexo-6e8sty` → **Code → Download ZIP**) e descompacte-o.
+3. Abra a pasta `solid-cad` e faça duplo clique em **Abrir SolidCAD (Windows).bat** (ou **Abrir SolidCAD (Mac).command** no Mac).
+   Na primeira vez instala o que falta (alguns minutos); depois abre o navegador em http://localhost:5173.
+4. Para desligar, feche a janela preta.
+
+## Executar (linha de comandos)
 
 ```bash
 npm install
