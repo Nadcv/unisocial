@@ -149,3 +149,12 @@ test("encaixar ligações: a curva fica na ponta do tubo, virada para ele", asyn
     assert.ok(Math.abs(got.dir[i] + target.dir[i]) < 1e-3, "direções opostas");
   }
 });
+
+test("cabos: medidas únicas e os de dados vão para Telecomunicações na lista de materiais", async () => {
+  const { CABLE_SIZES } = await import("../src/piping/catalog.ts");
+  const keys = CABLE_SIZES.map((c) => c.key);
+  assert.equal(new Set(keys).size, keys.length);
+  const data = CABLE_SIZES.filter((c) => c.data);
+  assert.ok(data.some((c) => c.key.startsWith("FO")) && data.some((c) => c.key.startsWith("CAT6")));
+  for (const c of data) assert.ok(c.coresText && c.od > 0);
+});

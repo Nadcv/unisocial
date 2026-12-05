@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { dnOd, libDef, od, vesselDims, type LibPort, type Params } from "../library/catalog.ts";
+import { RACK_U, dnOd, libDef, od, rackH, vesselDims, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
 
@@ -713,6 +713,209 @@ const BUILDERS: Record<string, Builder> = {
   panel_thermostat: () => [...din(35, 67, 45), cyl(9, [0, 33.5, 45], [0, 33.5, 50])],
   din_socket: () => [...din(45, 85, 60), cyl(18, [0, 42.5, 60], [0, 42.5, 62])],
   industrial_socket: (_p, ports) => [box([-45, -70, 0], [45, 40, 60]), cyl(30, [0, 0, 60], [0, -30, 100]), box([-32, -2, 60], [32, 4, 105]), ...stubs(ports)],
+  // ========================================================== elétrica (1.3)
+  soft_starter: (p) => [...din(n(p, "W"), 125, 130), cyl(5, [0, 80, 130], [0, 80, 136]), cyl(5, [0, 55, 130], [0, 55, 136])],
+  distribution_board: (p, ports) => {
+    const W = n(p, "modules") * 18 + 100, H = n(p, "rows") * 150 + 100, D = 110;
+    return [box([-W / 2, 0, 0], [W / 2, H, D - 5]), box([-W / 2 + 10, 10, D - 5], [W / 2 - 10, H - 10, D]), box([W / 2 - 40, H / 2 - 30, D], [W / 2 - 25, H / 2 + 30, D + 8]), ...stubs(ports)];
+  },
+  busbar: (p) => {
+    const Ln = n(p, "L"), [a, b] = String(p.bar).split("x").map(Number), k = Math.max(1, Math.round(n(p, "bars")));
+    const out: S[] = [];
+    for (const x of [-Ln / 2 + 50, Ln / 2 - 50]) out.push(box([x - 15, 0, -30], [x + 15, 40, (k - 1) * 60 + 30]));
+    for (let i = 0; i < k; i++) out.push(box([-Ln / 2, 40, i * 60 - b / 2], [Ln / 2, 40 + a, i * 60 + b / 2]));
+    return out;
+  },
+  earth_bar: (p) => {
+    const k = Math.max(2, Math.round(n(p, "n"))), Ln = k * 25 + 20;
+    const out: S[] = [box([0, 0, -10], [20, 25, 10]), box([Ln - 20, 0, -10], [Ln, 25, 10]), box([0, 25, -12], [Ln, 31, 12])];
+    for (let i = 0; i < k; i++) out.push(cyl(4, [22 + i * 25, 31, 0], [22 + i * 25, 39, 0]));
+    return out;
+  },
+  earth_rod: (p, ports) => [cyl(8, [0, 0, 0], [0, -n(p, "L"), 0]), box([-15, -35, -15], [18, -5, 15]), ...stubs(ports)],
+  cable_ladder: (p) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    const out: S[] = [box([0, 0, -W / 2 - 2], [Ln, H, -W / 2]), box([0, 0, W / 2], [Ln, H, W / 2 + 2])];
+    for (let x = 150; x < Ln; x += 300) out.push(box([x - 12, 0, -W / 2], [x + 12, 15, W / 2]));
+    return out;
+  },
+  conduit: (p) => {
+    const D = n(p, "D");
+    return [pipe(D / 2, D / 2 - 1.5, [0, 0, 0], [n(p, "L"), 0, 0])];
+  },
+  motor_iec: (p, ports) => {
+    const H = n(p, "frame"), Lm = H * 3;
+    return [
+      cyl(H * 0.9, [0, H, 0], [Lm, H, 0]),
+      cyl(H * 0.88, [-H * 0.6, H, 0], [0, H, 0]),
+      cyl(H * 0.14, [Lm, H, 0], [Lm + H * 0.6, H, 0]),
+      box([H * 0.3, 0, -H * 0.8], [Lm - H * 0.3, H * 0.4, H * 0.8]),
+      box([H * 0.8, H * 1.75, -H * 0.4], [H * 1.6, H * 1.95 + 25, H * 0.4]),
+      ...stubs(ports),
+    ];
+  },
+  led_batten: (p, ports) => {
+    const Ln = n(p, "L");
+    return [box([-Ln / 2, -35, -40], [Ln / 2, 0, 40]), cyl(35, [-Ln / 2 + 5, -35, 0], [Ln / 2 - 5, -35, 0]), ...stubs(ports)];
+  },
+  downlight: (p) => {
+    const D = n(p, "D");
+    return [cyl(D / 2, [0, -3, 0], [0, 0, 0]), cyl(D / 2 - 12, [0, 0, 0], [0, 60, 0]), box([D / 2 - 10, 0, -20], [D / 2 + 50, 30, 20])];
+  },
+  floodlight: (p) => {
+    const W = n(p, "W"), y0 = W * 0.2, h = W * 0.75;
+    return [
+      box([-W / 2 - 8, 0, -6], [W / 2 + 8, 6, 6]),
+      box([-W / 2 - 8, 0, -6], [-W / 2 - 2, y0 + h / 2, 6]),
+      box([W / 2 + 2, 0, -6], [W / 2 + 8, y0 + h / 2, 6]),
+      box([-W / 2, y0, -30], [W / 2, y0 + h, 30]),
+      box([-W / 2 + 10, y0 + 10, 30], [W / 2 - 10, y0 + h - 10, 33]),
+    ];
+  },
+  emergency_light: () => [box([-165, -60, 0], [165, 60, 60]), box([-150, -50, 60], [150, 50, 65])],
+  wall_device: (p) => {
+    const dbl = p.type === "double", W = dbl ? 152 : 80;
+    const out: S[] = [box([-W / 2, -40, 0], [W / 2, 40, 10])];
+    const xs = dbl ? [-36, 36] : [0];
+    for (const x of xs) {
+      out.push(cyl(30, [x, 0, -40], [x, 0, 0]));
+      out.push(p.type === "switch" ? box([x - 20, -25, 10], [x + 20, 25, 14]) : cyl(19, [x, 0, 10], [x, 0, 14]));
+    }
+    return out;
+  },
+  ev_charger: (_p, ports) => [box([-140, -200, 0], [140, 200, 120]), box([-120, -180, 120], [120, 180, 125]), box([150, -60, 0], [190, 40, 80]), ...stubs(ports)],
+  pv_module: (p, ports) => {
+    const Ln = n(p, "L"), W = n(p, "W");
+    return [
+      box([-Ln / 2, -35, -W / 2], [Ln / 2, 0, W / 2]).cut(box([-Ln / 2 + 35, -36, -W / 2 + 35], [Ln / 2 - 35, -3, W / 2 - 35])) as S,
+      box([-Ln / 2 + 10, -6, -W / 2 + 10], [Ln / 2 - 10, -2, W / 2 - 10]),
+      box([Ln / 4 - 50, -30, -40], [Ln / 4 + 50, -6, 40]),
+      ...stubs(ports),
+    ];
+  },
+  pv_inverter: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H");
+    const out: S[] = [box([-W / 2, -H / 2, 0], [W / 2, H / 2, 160]), box([-W / 4, H / 4 - 30, 160], [W / 4, H / 4 + 30, 162])];
+    return [...out, ...stubs(ports)];
+  },
+  limit_switch: (_p, ports) => [box([-15, -3, -15], [15, 65, 15]), box([-12, 65, -12], [12, 80, 12]), box([-3, 75, -4], [50, 80, 4]), cyl(10, [50, 80, -5], [50, 80, 5]), ...stubs(ports)],
+  inductive_sensor: (p, ports) => {
+    const m = n(p, "M"), Ls = m * 3.5;
+    return [cyl(m / 2, [0, 0, 0], [Ls, 0, 0]), cyl(m * 0.8, [m, 0, 0], [m + 4, 0, 0]), cyl(m * 0.8, [m + 8, 0, 0], [m + 12, 0, 0]), cyl(Math.max(3, m * 0.4), [Ls, 0, 0], [Ls + 15, 0, 0]), ...stubs(ports)];
+  },
+
+  // ========================================================== telecomunicações e redes
+  rack_cabinet: (p, ports) => {
+    const W = n(p, "W"), D = n(p, "D"), H = rackH(n(p, "U"));
+    const out: S[] = [
+      box([-W / 2, 0, -D], [W / 2, H, 0]).cut(box([-W / 2 + 20, 100, -D + 20], [W / 2 - 20, H - 40, 1])) as S,
+      box([-W / 2, 100, 0], [W / 2, H - 40, 20]).cut(box([-W / 2 + 60, 160, -1], [W / 2 - 60, H - 100, 21])) as S,
+      box([-W / 2 + 60, 160, 8], [W / 2 - 60, H - 100, 12]),
+    ];
+    for (const z of [-60, -D + 100]) for (const x of [-232.5, 232.5]) out.push(box([x - 8, 100, z - 2], [x + 8, H - 40, z + 2]));
+    return [...out, ...stubs(ports)];
+  },
+  wall_rack: (p, ports) => {
+    const D = n(p, "D"), H = n(p, "U") * RACK_U + 60, W = 600;
+    const out: S[] = [
+      box([-W / 2, 0, -D], [W / 2, H, 0]).cut(box([-W / 2 + 20, 20, -D + 20], [W / 2 - 20, H - 20, 1])) as S,
+      box([-W / 2, 0, 0], [W / 2, H, 20]).cut(box([-W / 2 + 50, 40, -1], [W / 2 - 50, H - 40, 21])) as S,
+      box([-W / 2 + 50, 40, 8], [W / 2 - 50, H - 40, 12]),
+    ];
+    for (const x of [-232.5, 232.5]) out.push(box([x - 8, 20, -62], [x + 8, H - 20, -58]));
+    return [...out, ...stubs(ports)];
+  },
+  patch_panel: (p, ports) => {
+    const u = p.ports === "48" ? 2 : 1, h = u * RACK_U, k = n(p, "ports") / u, fibre = p.type === "fibre";
+    let plate = box([-241.3, 0, 0], [241.3, h, 3]) as S;
+    for (let r = 0; r < u; r++)
+      for (let i = 0; i < k; i++) {
+        const x = -k * 8 + i * 16 + 8, y = r * RACK_U + RACK_U / 2;
+        plate = plate.cut(fibre ? box([x - 4, y - 5, -1], [x + 4, y + 5, 4]) : box([x - 5.5, y - 4.5, -1], [x + 5.5, y + 4.5, 4])) as S;
+      }
+    return [plate, box([-215, 2, -120], [215, h - 2, 0]), ...stubs(ports)];
+  },
+  network_switch: (p, ports) => {
+    const k = n(p, "ports"), rows = k > 24 ? 2 : 1, per = k / rows, sfp = Math.round(n(p, "sfp"));
+    let front = box([-220, 0, -20], [220, RACK_U, 0]) as S;
+    for (let r = 0; r < rows; r++)
+      for (let i = 0; i < per; i++) {
+        const x = -200 + i * 14, y = rows === 1 ? RACK_U / 2 : 12 + r * 20;
+        front = front.cut(box([x - 6, y - 5.5, -8], [x + 6, y + 5.5, 1])) as S;
+      }
+    for (let i = 0; i < sfp; i++) front = front.cut(box([140 + i * 15 - 6, RACK_U / 2 - 4, -8], [140 + i * 15 + 6, RACK_U / 2 + 4, 1])) as S;
+    return [front, box([-220, 0, -300], [220, RACK_U, -20]), box([-241.3, 0, -3], [-220, RACK_U, 0]), box([220, 0, -3], [241.3, RACK_U, 0]), ...stubs(ports)];
+  },
+  rack_device: (p) => {
+    const h = Math.max(1, Math.round(n(p, "U"))) * RACK_U, t = String(p.type);
+    const depth = ({ server: 700, ups: 600, nvr: 400, router: 300, pdu: 60, shelf: 400, manager: 80 } as Record<string, number>)[t] ?? 300;
+    const ears = [box([-241.3, 0, 0], [-215, h, 3]), box([215, 0, 0], [241.3, h, 3])];
+    if (t === "shelf") return [...ears, box([-215, 0, -depth], [215, 3, 3]), box([-215, 0, -3], [215, h * 0.6, 3])];
+    if (t === "manager") {
+      const out: S[] = [box([-241.3, 0, 0], [241.3, h, 3])];
+      for (let i = 0; i < 5; i++) {
+        const x = -180 + i * 90;
+        out.push(box([x - 12, 4, 3], [x + 12, h - 4, 60]).cut(box([x - 8, 8, 2], [x + 8, h - 8, 61])) as S);
+      }
+      return out;
+    }
+    const out: S[] = [...ears, box([-215, 1, -depth], [215, h - 1, 3])];
+    if (t === "pdu") for (let i = 0; i < 8; i++) out.push(cyl(Math.min(17, h / 2 - 3), [-175 + i * 45, h / 2, 3], [-175 + i * 45, h / 2, 6]));
+    return out;
+  },
+  ati: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
+    return [box([-W / 2, -H / 2, 0], [W / 2, H / 2, D]), box([-W / 2 + 5, -H / 2 + 5, D], [W / 2 - 5, H / 2 - 5, D + 2]), ...stubs(ports)];
+  },
+  fibre_box: (p, ports) => {
+    const k = Math.max(1, Math.round(n(p, "ports")));
+    const out: S[] = [box([-80, -83, 0], [80, 120, 40])];
+    for (let i = 0; i < Math.min(k, 12); i++) out.push(box([-66 + i * 11, 60, 40], [-58 + i * 11, 75, 43]));
+    return [...out, ...stubs(ports)];
+  },
+  splice_closure: (p, ports) => {
+    const D = n(p, "D"), H = n(p, "H");
+    return [cyl(D / 2 + 10, [0, 0, 0], [0, 40, 0]), vesselY(D / 2, 20, H, D * 0.3), ...stubs(ports)];
+  },
+  rj45_outlet: (p, ports) => {
+    const k = Math.max(1, Math.min(2, Math.round(n(p, "n"))));
+    let plate = box([-40, -40, 0], [40, 40, 10]) as S;
+    for (let i = 0; i < k; i++) {
+      const x = k === 1 ? 0 : -14 + i * 28;
+      plate = plate.cut(box([x - 6, -5, 6], [x + 6, 5, 11])) as S;
+    }
+    return [plate, cyl(30, [0, 0, -30], [0, 0, 0]), ...stubs(ports)];
+  },
+  access_point: (p, ports) => {
+    const D = n(p, "D");
+    return [cyl(D / 2, [0, -35, 0], [0, 0, 0]), cyl(D / 2 - 10, [0, -38, 0], [0, -35, 0]), ...stubs(ports)];
+  },
+  ip_camera: (p, ports) => {
+    if (p.type === "dome") return [cyl(60, [0, -20, 0], [0, 0, 0]), revolveY([[0, -20], [55, -20], { mid: [38.9, -58.9], arc: [0, -75] }]), ...stubs(ports)];
+    return [cyl(40, [0, -12, 0], [0, 0, 0]), cyl(8, [0, -12, 0], [0, -50, 0]), cyl(35, [0, -80, -120], [0, -80, 100]), box([-40, -45, -120], [40, -42, 110]), ...stubs(ports)];
+  },
+  antenna: (p, ports) => {
+    const H = n(p, "H");
+    const out: S[] = [box([-60, 0, -60], [60, 6, 60]), cyl(20, [0, 6, 0], [0, H, 0])];
+    if (p.type === "dish") {
+      const dish = revolveY([[0, 0], [400, 144], [400, 148], [0, 4]]).rotate(-60, [0, 0, 0], [1, 0, 0]).translate([0, H - 250, 120]) as S;
+      out.push(dish, box([-25, H - 300, -10], [25, H - 200, 120]), cyl(8, [0, H - 400, 100], [0, H - 100, 520]));
+    } else if (p.type === "omni") out.push(cyl(15, [0, H, 0], [0, H + 600, 0]));
+    else {
+      out.push(cyl(8, [-300, H - 100, 0], [500, H - 100, 0]), box([-25, H - 130, -25], [25, H - 70, 25]));
+      for (let k = 0; k < 11; k++) {
+        const x = -280 + k * 75;
+        out.push(cyl(3, [x, H - 100, -120 + k * 6], [x, H - 100, 120 - k * 6]));
+      }
+    }
+    out.push(cyl(6, [0, 0, 0], [0, -0.01, 0]));
+    return [...out, ...stubs(ports)];
+  },
+  ont: (_p, ports) => [box([-100, 0, -85], [100, 40, 95]), box([-80, 30, 95], [80, 34, 96]), ...stubs(ports)],
+  smoke_detector: (p, ports) => {
+    if (p.type === "pir") return [box([-32, -100, -25], [32, 0, 25]), cyl(18, [0, -40, 25], [0, -40, 30]), ...stubs(ports)];
+    return [cyl(55, [0, -15, 0], [0, 0, 0]), cyl(50, [0, -50, 0], [0, -15, 0]), ...stubs(ports)];
+  },
   frame_base: (p) => {
     const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
     const out: S[] = [];

@@ -94,7 +94,14 @@ export interface CableSize {
   /** massa aproximada, kg/km */
   kgPerKm: number;
   use: string;
+  /** cabo de dados (telecomunicações / redes): vai para essa disciplina na lista de materiais */
+  data?: boolean;
+  /** constituição, quando não é "n × secção" (ex.: "4 pares AWG23") */
+  coresText?: string;
 }
+
+/** Cabo de dados / telecomunicações. */
+const dataCable = (key: string, label: string, od: number, coresText: string, kgPerKm: number, use: string): CableSize => ({ key, label, od, cores: 0, section: 0, kgPerKm, use, data: true, coresText });
 
 const cable = (key: string, type: string, od: number, cores: number, section: number, kgPerKm: number, use: string): CableSize => ({
   key,
@@ -119,6 +126,20 @@ export const CABLE_SIZES: CableSize[] = [
   cable("2x0.75", "H05RR-F", 6.0, 2, 0.75, 45, "Sondas de temperatura"),
   cable("3G0.75", "H05RR-F", 6.4, 3, 0.75, 55, "Comando (solenoides, pressostatos)"),
   cable("4x0.5", "LiYCY", 6.0, 4, 0.5, 50, "Comunicação blindada (RS485)"),
+  cable("3G4", "H07RN-F", 12.7, 3, 4, 260, "Monofásico (carregador VE, aquecimento)"),
+  cable("5G4", "H07RN-F", 15.1, 5, 4, 390, "Trifásico com neutro"),
+  cable("5G10", "H07RN-F", 21.5, 5, 10, 820, "Alimentação geral (quadro parcial)"),
+  cable("5G16", "H07RN-F", 25.5, 5, 16, 1200, "Alimentação geral (quadro principal)"),
+  cable("2x1.5", "LiYCY", 7.2, 2, 1.5, 70, "Sinal 4–20 mA / 0–10 V blindado"),
+  cable("2x1", "YCY-JZ", 6.4, 2, 1, 55, "Botoneiras e alarmes"),
+  dataCable("CAT6-UTP", "Cabo U/UTP Cat6", 6.2, "4 pares AWG23", 40, "Rede Ethernet até 1 Gbit/s (90 m)"),
+  dataCable("CAT6A-FUTP", "Cabo F/UTP Cat6A", 7.2, "4 pares AWG23 blindado", 55, "Rede Ethernet 10 Gbit/s, PoE, ITED"),
+  dataCable("CAT7-SFTP", "Cabo S/FTP Cat7", 7.8, "4 pares AWG22 blindado", 65, "Rede 10 Gbit/s em ambiente com interferências"),
+  dataCable("FO-4-SM", "Cabo de fibra ótica 4 FO monomodo", 6.0, "4 fibras G.657A", 30, "Ligação de operador (FTTH), ITED"),
+  dataCable("FO-12-SM", "Cabo de fibra ótica 12 FO monomodo", 8.0, "12 fibras G.652D", 60, "Backbone entre bastidores / edifícios"),
+  dataCable("FO-12-MM", "Cabo de fibra ótica 12 FO multimodo OM4", 8.0, "12 fibras OM4", 60, "Backbone curto (até 400 m a 10 Gbit/s)"),
+  dataCable("COAX-TDT", "Cabo coaxial 75 Ω (TV/SAT)", 6.8, "condutor central + malha", 50, "Antenas TDT e satélite, ITED"),
+  dataCable("BUS-KNX", "Cabo de barramento KNX / alarme 2×2×0,8", 5.2, "2 pares 0,8 mm", 35, "Domótica, deteção de intrusão e incêndio"),
 ];
 
 export const cableSize = (key: string) => CABLE_SIZES.find((c) => c.key === key);

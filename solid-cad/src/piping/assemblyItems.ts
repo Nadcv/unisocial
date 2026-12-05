@@ -64,17 +64,18 @@ export function placedItems(asm: AssemblyDoc, get: DocGetter, opts: { tubes?: bo
 
 // ------------------------------------------------------------ listas
 
-export type Discipline = "refrigeration" | "hvac" | "mechanical" | "electrical" | "other";
+export type Discipline = "refrigeration" | "hvac" | "mechanical" | "electrical" | "telecom" | "other";
 export const DISCIPLINE_LABEL: Record<Discipline, string> = {
   refrigeration: "Frigorífica",
   hvac: "AVAC / hidráulica",
   mechanical: "Mecânica / estrutura",
   electrical: "Elétrica",
+  telecom: "Telecomunicações / redes",
   other: "Outros",
 };
 
 const disciplineOf = (cat: CategoryId | undefined): Discipline =>
-  !cat ? "other" : cat === "electrical" ? "electrical" : cat === "hydraulic" || cat === "hvac" ? "hvac" : cat === "mechanical" || cat === "structure" ? "mechanical" : "refrigeration";
+  !cat ? "other" : cat === "electrical" ? "electrical" : cat === "telecom" ? "telecom" : cat === "hydraulic" || cat === "hvac" ? "hvac" : cat === "mechanical" || cat === "structure" ? "mechanical" : "refrigeration";
 
 export interface BomRow {
   n: number;
@@ -151,9 +152,9 @@ export function bomRows(asm: AssemblyDoc, get: DocGetter, volumes: (partId: stri
   }
   for (const [k, m] of cab) {
     const c = cableSize(k);
-    rows.push({ n: 0, name: `Cabo ${c?.label ?? k}`, detail: c?.use ?? "", discipline: "electrical", qty: round(m * 1.15, 1), unit: "m (+15 %)", massKg: c ? (c.kgPerKm * m) / 1000 : null });
+    rows.push({ n: 0, name: `Cabo ${c?.label ?? k}`, detail: c?.use ?? "", discipline: c?.data ? "telecom" : "electrical", qty: round(m * 1.15, 1), unit: "m (+15 %)", massKg: c ? (c.kgPerKm * m) / 1000 : null });
   }
-  const order: Discipline[] = ["refrigeration", "hvac", "mechanical", "electrical", "other"];
+  const order: Discipline[] = ["refrigeration", "hvac", "mechanical", "electrical", "telecom", "other"];
   rows.sort((a, b) => order.indexOf(a.discipline) - order.indexOf(b.discipline));
   rows.forEach((r, i) => (r.n = i + 1));
   return rows;
@@ -190,7 +191,7 @@ export function cableRows(asm: AssemblyDoc, get: DocGetter): CableRow[] {
         n: i + 1,
         name: t.name,
         type: c?.label ?? t.size,
-        cores: c ? `${c.cores} × ${c.section} mm²` : "",
+        cores: c ? (c.coresText ?? `${c.cores} × ${c.section} mm²`) : "",
         from: endName(t.start),
         to: endName(t.end),
         lengthM: g ? round(g.length / 1000, 2) : 0,
