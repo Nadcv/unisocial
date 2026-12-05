@@ -7,7 +7,7 @@ import { fmt } from "../core/math.ts";
 import { TUBE_SIZES } from "../piping/catalog.ts";
 import type { Kernel } from "../kernel/client.ts";
 import { CATEGORIES, LANGS, WEB_SOURCES, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
-import { deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, type UserLibEntry } from "./userlib.ts";
+import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
@@ -152,7 +152,7 @@ export function openLibrary(opts: LibraryOptions) {
         const faces = await opts.kernel.checkStep(m.text);
         const entry: UserLibEntry = {
           id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          name: m.name.replace(/\.(step|stp)$/i, ""),
+          name: m.name.replace(/\.(step|stp|p21)$/i, ""),
           category: "other",
           step: m.text,
           ports: [],
@@ -163,7 +163,7 @@ export function openLibrary(opts: LibraryOptions) {
         await saveUserLib(entry);
         toast(`${L("imported")}: ${entry.name} (${faces} faces)`, "ok");
       } catch (e) {
-        toast(`${m.name}: ${(e as Error).message}`, "error");
+        toast(`${m.name}: ${stepErrorText(e)}`, "error");
       }
     }
     tab = "mine";
@@ -404,7 +404,7 @@ export function openLibrary(opts: LibraryOptions) {
           {
             class: "btn primary",
             onclick: async () => {
-              const f = await pickFile(".step,.stp,.zip");
+              const f = await pickFile(MODEL_ACCEPT);
               if (f) handleFiles([f]);
             },
           },

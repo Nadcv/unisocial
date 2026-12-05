@@ -165,3 +165,54 @@ test("plano deslocado e extrusão a meio-plano", async () => {
   const bb = r.shape!.boundingBox.bounds;
   assert.ok(Math.abs(bb[0][2] - 45) < 1e-6 && Math.abs(bb[1][2] - 55) < 1e-6, JSON.stringify(bb));
 });
+
+// ZIP mínimo (sem compressão) para os testes
+function zipStore(files: [string, Uint8Array][]): Uint8Array {
+  const enc = new TextEncoder();
+  const locals: Uint8Array[] = [], centrals: Uint8Array[] = [];
+  let off = 0;
+  for (const [name, data] of files) {
+    const n = enc.encode(name);
+    const lh = new Uint8Array(30 + n.length);
+    const dl = new DataView(lh.buffer);
+    dl.setUint32(0, 0x04034b50, true); dl.setUint32(18, data.length, true); dl.setUint32(22, data.length, true); dl.setUint16(26, n.length, true);
+    lh.set(n, 30);
+    const ch = new Uint8Array(46 + n.length);
+    const dc = new DataView(ch.buffer);
+    dc.setUint32(0, 0x02014b50, true); dc.setUint32(20, data.length, true); dc.setUint32(24, data.length, true); dc.setUint16(28, n.length, true); dc.setUint32(42, off, true);
+    ch.set(n, 46);
+    locals.push(lh, data); centrals.push(ch);
+    off += lh.length + data.length;
+  }
+  const cdSize = centrals.reduce((a, c) => a + c.length, 0);
+  const end = new Uint8Array(22);
+  const de = new DataView(end.buffer);
+  de.setUint32(0, 0x06054b50, true); de.setUint16(8, files.length, true); de.setUint16(10, files.length, true); de.setUint32(12, cdSize, true); de.setUint32(16, off, true);
+  const all = [...locals, ...centrals, end];
+  const out = new Uint8Array(all.reduce((a, c) => a + c.length, 0));
+  let p = 0;
+  for (const a of all) (out.set(a, p), (p += a.length));
+  return out;
+}
+
+test("STEP de fabricante: ZIP dentro de ZIP, comprimido, nomes em Latin-1, IGES recusado", async () => {
+  const { modelsFromFile } = await import("../src/library/userlib.ts");
+  const { gzipSync } = await import("node:zlib");
+  const blob = R.makeBaseBox(30, 20, 10).blobSTEP();
+  let step = Buffer.from(await blob.arrayBuffer()).toString("latin1");
+  step = step.replace(/PRODUCT\('[^']*'/, "PRODUCT('Válvula Ø12 °C'");
+  const latin1 = Buffer.from(step, "latin1");
+  const inner = zipStore([["leia-me.pdf", new Uint8Array([37, 80, 68, 70])], ["CAD/unidade.STP", latin1]]);
+  const outer = zipStore([["modelo_3D.zip", inner]]);
+  const fromZip = await modelsFromFile("download.zip", outer.buffer as ArrayBuffer);
+  assert.equal(fromZip.length, 1);
+  assert.equal(fromZip[0].name, "unidade.STP");
+  assert.ok(fromZip[0].text.includes("Válvula Ø12 °C"));
+  const shape = await R.importSTEP(new Blob([fromZip[0].text]));
+  assert.ok(Math.abs(R.measureShapeVolumeProperties(shape as R.Shape3D).volume - 6000) < 1);
+  const gz = gzipSync(latin1);
+  const fromGz = await modelsFromFile("unidade.stpz", gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.length) as ArrayBuffer);
+  assert.ok(fromGz[0].text.startsWith("ISO-10303-21"));
+  await assert.rejects(modelsFromFile("valvula.igs", new TextEncoder().encode("S      1\n").buffer as ArrayBuffer), /IGES/);
+  await assert.rejects(modelsFromFile("cad.zip", zipStore([["a.igs", new Uint8Array([1])]]).buffer as ArrayBuffer), /IGES.*STEP/);
+});

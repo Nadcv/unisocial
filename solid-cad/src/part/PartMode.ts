@@ -17,6 +17,7 @@ import type {
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import type { BuildReply, MeshData } from "../kernel/protocol.ts";
 import { contextMenu, h, icon, modal, pickFile, toast } from "../ui/dom.ts";
+import { MODEL_ACCEPT, mainModel, modelsFromFile, stepErrorText } from "../library/userlib.ts";
 import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { STD_FRAMES, STD_NAMES, frameFromFace, resolvePlane, toWorld } from "../core/planes.ts";
@@ -1704,21 +1705,32 @@ export class PartMode implements Mode {
   // ------------------------------------------------------------ importação
 
   private async importStep() {
-    const f = await pickFile(".step,.stp");
+    const f = await pickFile(MODEL_ACCEPT);
     if (!f) return;
-    const text = await f.text();
+    this.ctx.status("A ler o ficheiro…");
+    let model: { name: string; text: string };
+    let count = 1;
+    try {
+      const list = await modelsFromFile(f.name, await f.arrayBuffer());
+      model = mainModel(list);
+      count = list.length;
+    } catch (e) {
+      this.ctx.status("");
+      return toast((e as Error).message, "error");
+    }
     this.ctx.status("A validar STEP…");
     try {
-      const n = await this.ctx.kernel.checkStep(text);
+      const n = await this.ctx.kernel.checkStep(model.text);
       this.updatePart((p) => {
-        const feat: Feature = { id: uid("f"), type: "import", name: f.name.replace(/\.(step|stp)$/i, ""), format: "step", data: text };
+        const feat: Feature = { id: uid("f"), type: "import", name: model.name.replace(/\.(step|stp|p21)$/i, ""), format: "step", data: model.text };
         const at = p.rollback ?? p.features.length;
         p.features.splice(at, 0, feat);
         if (p.rollback !== undefined) p.rollback = at + 1;
       });
-      toast(`Importado: ${n} faces.`, "ok");
+      toast(`Importado: ${n} faces.` + (count > 1 ? ` O ZIP tinha ${count} STEP: foi usado o maior (${model.name}); os outros estão em Biblioteca → A minha biblioteca, se os arrastar para lá.` : ""), "ok");
     } catch (e) {
-      toast("Falha ao importar: " + (e as Error).message, "error");
+      this.ctx.status("");
+      toast("Falha ao importar: " + stepErrorText(e), "error");
     }
   }
 

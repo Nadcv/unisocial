@@ -5,6 +5,7 @@ import type { BuildReply } from "./kernel/protocol.ts";
 import type { AnyDoc, PartDoc, Project } from "./core/types.ts";
 import { Viewport3D } from "./ui/Viewport3D.ts";
 import { contextMenu, download, h, icon, modal, pickFile, toast } from "./ui/dom.ts";
+import { MODEL_ACCEPT, mainModel, modelsFromFile, stepErrorText } from "./library/userlib.ts";
 import type { AppCtx, Mode, RibbonItem } from "./ui/context.ts";
 import { PartMode } from "./part/PartMode.ts";
 import { AssemblyMode } from "./assembly/AssemblyMode.ts";
@@ -420,10 +421,17 @@ class App implements AppCtx {
   }
 
   async openProject() {
-    const f = await pickFile(".json,.solidcad.json,.step,.stp");
+    const f = await pickFile(".json,.solidcad.json," + MODEL_ACCEPT);
     if (!f) return;
+    if (!/\.json$/i.test(f.name)) {
+      try {
+        const m = mainModel(await modelsFromFile(f.name, await f.arrayBuffer()));
+        return this.importStepAsPart(m.name, m.text);
+      } catch (e) {
+        return toast((e as Error).message, "error");
+      }
+    }
     const text = await f.text();
-    if (/\.(step|stp)$/i.test(f.name)) return this.importStepAsPart(f.name, text);
     try {
       const p = JSON.parse(text) as Project;
       if (p.version !== 1 || !Array.isArray(p.docs)) throw new Error("formato desconhecido");
@@ -440,7 +448,7 @@ class App implements AppCtx {
     this.status("A importar STEP…");
     try {
       const faces = await this.kernel.checkStep(text);
-      const part = newPart(this.store.nextName(name.replace(/\.(step|stp)$/i, "") || "Importada"));
+      const part = newPart(this.store.nextName(name.replace(/\.(step|stp|p21)$/i, "") || "Importada"));
       part.features.push({ id: "imp_" + Math.random().toString(36).slice(2, 8), type: "import", name: "Corpo importado", format: "step", data: text });
       this.store.update((p) => {
         p.docs.push(part);
@@ -448,7 +456,8 @@ class App implements AppCtx {
       });
       toast(`STEP importado (${faces} faces).`, "ok");
     } catch (e) {
-      toast("STEP inválido: " + (e as Error).message, "error");
+      this.status("");
+      toast("STEP inválido: " + stepErrorText(e), "error");
     }
   }
 

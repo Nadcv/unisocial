@@ -52,11 +52,11 @@ export interface FoundModel {
   text: string;
 }
 
-const isStepName = (n: string) => /\.(step|stp)$/i.test(n);
+const isStepName = (n: string) => /\.(step|stp|p21)$/i.test(n);
 const looksLikeStep = (t: string) => t.slice(0, 200).includes("ISO-10303-21");
 
 /** Lê um ZIP (como os que os fabricantes disponibilizam) e devolve os ficheiros STEP lá dentro. */
-export async function stepsFromZip(buf: ArrayBuffer): Promise<FoundModel[]> {
+export async function stepsFromZip(buf: ArrayBuffer, depth = 0): Promise<FoundModel[]> {
   const dv = new DataView(buf);
   // fim do diretório central
   let eocd = -1;
@@ -81,7 +81,8 @@ export async function stepsFromZip(buf: ArrayBuffer): Promise<FoundModel[]> {
     const local = dv.getUint32(p + 42, true);
     const name = dec.decode(new Uint8Array(buf, p + 46, nlen));
     p += 46 + nlen + xlen + clen;
-    if (!isStepName(name)) continue;
+    const nested = depth < 2 && /\.(zip|stpz|stepz|gz)$/i.test(name);
+    if (!isStepName(name) && !nested) continue;
     const lnlen = dv.getUint16(local + 26, true);
     const lxlen = dv.getUint16(local + 28, true);
     const data = new Uint8Array(buf, local + 30 + lnlen + lxlen, csize);
@@ -91,22 +92,94 @@ export async function stepsFromZip(buf: ArrayBuffer): Promise<FoundModel[]> {
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
       bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     } else continue;
-    out.push({ name: name.split("/").pop()!, text: dec.decode(bytes) });
+    if (nested) {
+      try {
+        out.push(...(await modelsFromFile(name.split("/").pop()!, bytes.slice().buffer as ArrayBuffer, depth + 1)));
+      } catch {}
+      continue;
+    }
+    out.push({ name: name.split("/").pop()!, text: decodeStep(bytes) });
   }
   return out;
 }
 
-/** Aceita .step/.stp ou .zip (com STEP dentro). */
-export async function modelsFromFile(name: string, buf: ArrayBuffer): Promise<FoundModel[]> {
+/** Texto de um STEP: UTF-8; se não for UTF-8 válido (ex.: nomes em Latin-1), lê como Latin-1. */
+export function decodeStep(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("latin1").decode(bytes);
+  }
+}
+
+const OTHER_FORMATS: [RegExp, string][] = [
+  [/\.(igs|iges)$/i, "IGES"],
+  [/\.(x_t|x_b|xmt_txt)$/i, "Parasolid"],
+  [/\.(sat|sab)$/i, "ACIS"],
+  [/\.(sldprt|sldasm|easm|eprt)$/i, "SolidWorks / eDrawings"],
+  [/\.(ipt|iam)$/i, "Inventor"],
+  [/\.(3dxml|catpart|catproduct)$/i, "CATIA"],
+  [/\.(dwg|dxf)$/i, "AutoCAD (2D)"],
+  [/\.(pdf)$/i, "PDF"],
+  [/\.(stl|obj)$/i, "malha (STL/OBJ)"],
+];
+
+const gunzip = async (data: Uint8Array) => new Uint8Array(await new Response(new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+
+/** Aceita .step/.stp, .stpz/.gz (STEP comprimido) ou .zip (com STEP dentro, mesmo em ZIPs dentro do ZIP). */
+export async function modelsFromFile(name: string, buf: ArrayBuffer, depth = 0): Promise<FoundModel[]> {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (head[0] === 0x1f && head[1] === 0x8b) {
+    const inner = await gunzip(new Uint8Array(buf));
+    return modelsFromFile(name.replace(/\.(gz|stpz|stepz)$/i, (m) => (/gz$/i.test(m) ? "" : ".step")), inner.buffer as ArrayBuffer, depth + 1);
+  }
   if (/\.zip$/i.test(name) || (head[0] === 0x50 && head[1] === 0x4b)) {
-    const list = await stepsFromZip(buf);
-    if (!list.length) throw new Error("O ZIP não tem ficheiros STEP (.step / .stp).");
+    const list = await stepsFromZip(buf, depth);
+    if (!list.length) {
+      const names = zipNames(buf);
+      const other = names.map((n) => OTHER_FORMATS.find(([re]) => re.test(n))?.[1]).filter(Boolean);
+      throw new Error(
+        other.length
+          ? `O ZIP tem ficheiros ${[...new Set(other)].join(", ")}, mas não STEP. No site do fabricante escolha o formato STEP (AP203/AP214/AP242).`
+          : "O ZIP não tem ficheiros STEP (.step / .stp).",
+      );
+    }
     return list;
   }
-  const text = new TextDecoder().decode(buf);
-  if (!looksLikeStep(text) && !isStepName(name)) throw new Error("O ficheiro não é STEP. Peça ao site o formato STEP (AP203/AP214).");
-  return [{ name, text }];
+  const bytes = new Uint8Array(buf);
+  const text = decodeStep(bytes);
+  if (looksLikeStep(text)) return [{ name, text }];
+  const other = OTHER_FORMATS.find(([re]) => re.test(name));
+  if (other) throw new Error(`"${name}" é ${other[1]}, não STEP. O SolidCAD só lê STEP: no site do fabricante escolha o formato STEP (AP203/AP214/AP242).`);
+  if (looksLikeHtmlText(text)) throw new Error("O ficheiro é uma página web, não um modelo. No site, use o botão de transferência do STEP.");
+  throw new Error("O ficheiro não é STEP. Peça ao site o formato STEP (AP203/AP214/AP242).");
+}
+
+const looksLikeHtmlText = (t: string) => /^\s*<(!doctype|html)/i.test(t.slice(0, 300));
+
+/** Nomes dos ficheiros dentro de um ZIP. */
+function zipNames(buf: ArrayBuffer): string[] {
+  try {
+    const dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--)
+      if (dv.getUint32(i, true) === 0x06054b50) {
+        eocd = i;
+        break;
+      }
+    if (eocd < 0) return [];
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const out: string[] = [];
+    for (let k = 0; k < count && dv.getUint32(p, true) === 0x02014b50; k++) {
+      const nlen = dv.getUint16(p + 28, true);
+      out.push(new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen)));
+      p += 46 + nlen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 const NOT_FILE =
@@ -149,3 +222,17 @@ export async function modelsFromUrl(url: string): Promise<FoundModel[]> {
   if (looksLikeHtml(buf)) throw new Error(NOT_FILE);
   return modelsFromFile(name, buf);
 }
+
+/** Mensagem compreensível para uma falha do núcleo ao ler um STEP. */
+export function stepErrorText(e: unknown): string {
+  const m = String((e as Error)?.message ?? e);
+  if (/Failed to load STEP/i.test(m)) return "o núcleo não conseguiu ler o ficheiro (STEP incompleto ou de uma versão não suportada). Tente descarregá-lo outra vez ou peça o formato STEP AP214.";
+  if (/memory|alloc|Aborted|OOM/i.test(m)) return "o modelo é demasiado grande para o navegador. Use Biblioteca → A minha biblioteca → Abrir como montagem editável, ou peça ao fabricante um modelo simplificado.";
+  return m;
+}
+
+/** STEP principal de uma lista (o maior). */
+export const mainModel = (list: FoundModel[]) => list.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+
+/** Extensões que as janelas "abrir ficheiro" mostram para modelos. */
+export const MODEL_ACCEPT = ".step,.stp,.STEP,.STP,.p21,.stpz,.gz,.zip";

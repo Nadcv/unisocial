@@ -18,6 +18,12 @@ const perp = (n: Vec3): Vec3 => norm(cross(Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0
 const plane = (origin: Vec3, normal: Vec3) => new R.Plane(origin, perp(normal), norm(normal));
 
 const box = (a: Vec3, b: Vec3): S => R.makeBox(a, b) as S;
+/** Corpo de aparelho de calha DIN: largura W, altura H, profundidade D, frente saliente e encaixe na calha. */
+const din = (W: number, H: number, D: number): S[] => [
+  box([-W / 2, 0, 0], [W / 2, H, D * 0.7]),
+  box([-W / 2, H * 0.28, D * 0.7], [W / 2, H * 0.72, D]),
+  box([-W / 2, H / 2 - 7.5, -7.5], [W / 2, H / 2 + 7.5, 0]),
+];
 
 const cyl = (r: number, from: Vec3, to: Vec3): S => R.makeCylinder(r, dist(from, to), from, norm(sub(to, from))) as S;
 
@@ -470,6 +476,49 @@ const BUILDERS: Record<string, Builder> = {
   cable_tray: (p) => {
     const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
     return [box([-Ln / 2, 0, -W / 2], [Ln / 2, H, W / 2]).cut(box([-Ln / 2 - 1, 1.5, -W / 2 + 1.5], [Ln / 2 + 1, H + 1, W / 2 - 1.5])) as S];
+  },
+  // aparelhos de calha DIN: X largura, Y altura, Z para fora da calha (encaixe em Z < 0)
+  rcd: (p) => [...din(18 * Math.max(2, Math.round(n(p, "poles"))), 90, 70), box([-4, 60, 70], [4, 68, 74])],
+  motor_breaker: () => [...din(45, 90, 80), cyl(14, [0, 50, 80], [0, 50, 86]), box([-3, 50, 86], [3, 64, 92])],
+  fuse_holder: (p) => din(17.5 * Math.max(1, Math.round(n(p, "poles"))), 81, 60),
+  terminal_block: (p) => {
+    const Wt = n(p, "count") * n(p, "pitch");
+    return [box([-Wt / 2, 0, 0], [Wt / 2, 50, 35]), box([-Wt / 2, 10, 35], [Wt / 2, 40, 45]), box([-Wt / 2, 17.5, -7.5], [Wt / 2, 32.5, 0])];
+  },
+  din_rail: (p) => {
+    const Ln = n(p, "L");
+    return [box([-Ln / 2, 0, -7.5], [Ln / 2, 27, -6.5]), box([-Ln / 2, -4, -7.5], [Ln / 2, 0, 0]), box([-Ln / 2, 27, -7.5], [Ln / 2, 31, 0])];
+  },
+  wire_duct: (p) => {
+    const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");
+    const body = box([-Ln / 2, -W / 2, 0], [Ln / 2, W / 2, H]).cut(box([-Ln / 2 - 1, -W / 2 + 1.8, 1.8], [Ln / 2 + 1, W / 2 - 1.8, H + 1])) as S;
+    return [body, box([-Ln / 2, -W / 2 - 1, H], [Ln / 2, W / 2 + 1, H + 2])];
+  },
+  control_transformer: (p) => {
+    const s0 = 60 + Math.sqrt(n(p, "VA")) * 4;
+    return [box([-s0 / 2, 0, -s0 * 0.4], [s0 / 2, 8, s0 * 0.4]), box([-s0 * 0.4, 8, -s0 * 0.3], [s0 * 0.4, s0 * 0.85, s0 * 0.3]), cyl(s0 * 0.28, [-s0 * 0.3, s0 * 0.45, 0], [s0 * 0.3, s0 * 0.45, 0]), box([-s0 * 0.45, s0 * 0.85, -12], [s0 * 0.45, s0 * 0.85 + 14, 12])];
+  },
+  power_supply: (p) => din(n(p, "W"), 90, 100),
+  phase_relay: (p) => din(n(p, "W"), 90, 60),
+  aux_relay: (p) => [...din(n(p, "W"), 90, 65), ...(p.type === "timer" ? [cyl(6, [0, 55, 65], [0, 55, 72])] : [])],
+  energy_meter: (p) => [...din(18 * Math.max(1, Math.round(n(p, "modules"))), 90, 65), box([-25, 50, 65], [25, 66, 66])],
+  vfd: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
+    return [box([-W / 2, 0, 0], [W / 2, H, D]), box([-W / 2 + 10, H * 0.62, D], [W / 2 - 10, H * 0.82, D + 4]), box([-W / 2 + 6, 4, D - 4], [W / 2 - 6, H * 0.18, D]), ...stubs(ports)];
+  },
+  operator22: (p, ports) => {
+    const t = String(p.type);
+    const head =
+      t === "estop" ? [cyl(20, [0, 0, 2], [0, 0, 22])] : t === "selector" ? [cyl(14, [0, 0, 2], [0, 0, 12]), box([-3, -11, 12], [3, 11, 24])] : t === "button" ? [cyl(14, [0, 0, 2], [0, 0, 14])] : [cyl(13, [0, 0, 2], [0, 0, 10]), cyl(9, [0, 0, 10], [0, 0, 14])];
+    return [cyl(15, [0, 0, 0], [0, 0, 2]), cyl(11, [0, 0, -5], [0, 0, 0]), box([-15, -20, -45], [15, 20, -5]), ...head, ...stubs(ports)];
+  },
+  cable_gland: (p, ports) => {
+    const d = Number(String(p.M).slice(1)) || 20;
+    return [cyl(d / 2, [0, -12, 0], [0, 0, 0]), hexPrism(d * 1.25, 0, 6), cyl(d * 0.55, [0, 6, 0], [0, 22, 0]), ...stubs(ports)];
+  },
+  crankcase_heater: (p, ports) => {
+    const r = n(p, "D") / 2;
+    return [cyl(r + 4, [0, 0, 0], [0, 20, 0]).cut(cyl(r, [0, -1, 0], [0, 21, 0])) as S, box([r, 2, -15], [r + 25, 18, 15]), ...stubs(ports)];
   },
   temp_sensor: (_p, ports) => [cyl(3, [0, 0, 0], [40, 0, 0]), cyl(4, [40, 0, 0], [50, 0, 0]), ...stubs(ports)],
 

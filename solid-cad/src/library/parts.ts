@@ -30,7 +30,7 @@ export function libraryPart(def: LibDef, params: Params, lang: Lang, owner?: str
     kind: "part",
     name: def.name[lang],
     features: [feature],
-    material: { name: "Conforme fabricante", density: 7.85, color: def.color },
+    material: { name: "Conforme fabricante", density: 7.85, color: def.colorOf?.(params) ?? def.color },
     ports: libPorts(def, params),
     embedded: owner,
   };
@@ -58,6 +58,7 @@ export function applyLibParams(p: PartDoc, params: Params) {
   f.params = { ...params };
   const user = (p.ports ?? []).filter((q) => q.id.startsWith("u_"));
   p.ports = [...libPorts(def, params), ...user];
+  if (def.colorOf) p.material = { ...p.material, color: def.colorOf(params) };
 }
 
 /** Massa em kg: a típica da biblioteca, ou volume × densidade. */
