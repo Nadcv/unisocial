@@ -2,6 +2,7 @@
 // A geometria correspondente está em kernel/library.ts (corre no Web Worker); as ligações
 // são definidas aqui para a interface as conhecer sem esperar pelo kernel.
 
+import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
 import { tubeSize } from "../piping/catalog.ts";
 
@@ -667,6 +668,40 @@ export const LIBRARY: LibDef[] = [
     ports: () => [],
     color: "#e8ecef",
     mass: (p) => num(p, "W") * num(p, "H") * num(p, "t") * 7.85e-6,
+  },
+
+  {
+    id: "sheet_bent",
+    cat: "mechanical",
+    name: t3("Chapa dobrada (quinadeira)", "Bent sheet metal (press brake)", "Chapa plegada (plegadora)"),
+    desc: t3(
+      "Perfil de chapa com abas e dobras; planificação com fator K, tabela de dobras e envio para CNC. Abas: medidas exteriores alternadas com ângulos (ex.: 40 90 100 90 40). Furos: aba:posição:distância ao bordo:Ø.",
+      "Sheet profile with flanges and bends; flat pattern with K-factor, bend table and CNC output. Flanges: outside dimensions alternating with angles (e.g. 40 90 100 90 40). Holes: flange:position:edge distance:Ø.",
+      "Perfil de chapa con alas y pliegues; desarrollo con factor K, tabla de pliegues y envío a CNC.",
+    ),
+    keywords: "chapa dobrada quinada quinadeira sheet metal bent bracket suporte cantoneira perfil u l z calha planificacao desenvolvimento flat pattern chapa plegada plegadora",
+    web: t3("chapa quinada", "bent sheet metal bracket", "chapa plegada"),
+    params: [
+      P.text("flanges", t3("Abas e dobras (mm / °)", "Flanges and bends (mm / °)", "Alas y pliegues (mm / °)"), "40 90 100 90 40"),
+      P.num("width", L.W, 200, "mm", 1, 6000, 10),
+      P.num("t", t3("Espessura", "Thickness", "Espesor"), 1.5, "mm", 0.3, 25, 0.5),
+      P.num("r", t3("Raio interior de dobra", "Inside bend radius", "Radio interior"), 1.5, "mm", 0, 100, 0.5),
+      P.num("k", t3("Fator K", "K-factor", "Factor K"), 0.4, "", 0.1, 0.5, 0.01),
+      P.select("mat", t3("Material", "Material", "Material"), "steel", [
+        ["steel", t3("Aço / galvanizada", "Steel / galvanised", "Acero / galvanizada")],
+        ["inox", t3("Inox", "Stainless", "Inoxidable")],
+        ["alu", t3("Alumínio", "Aluminium", "Aluminio")],
+      ]),
+      P.text("holes", t3("Furos (aba:pos:bordo:Ø; …)", "Holes (flange:pos:edge:Ø; …)", "Agujeros (ala:pos:borde:Ø; …)"), "2:30:50:8; 2:70:150:8"),
+    ],
+    ports: () => [],
+    color: "#cfd5db",
+    colorOf: (p) => (p.mat === "alu" ? "#dfe3e8" : p.mat === "inox" ? "#d3d8dd" : "#c2c9d0"),
+    mass: (p) => {
+      const r = sheet(sheetParamsOf(p));
+      const dens = p.mat === "alu" ? 2.7 : p.mat === "inox" ? 7.93 : 7.85;
+      return (r.flatLength * r.width - r.holes.reduce((s, h) => s + (Math.PI * h.d * h.d) / 4, 0)) * num(p, "t") * dens * 1e-6;
+    },
   },
 
   // ---------------------------------------------------------- elétrica

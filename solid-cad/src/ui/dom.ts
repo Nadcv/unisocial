@@ -36,6 +36,7 @@ export const ICONS = {
   assembly: `${solid("M3 10l6-3 6 3v6l-6 3-6-3z", "#a9c4e4")}${solid("M11 6l5-2.5 5 2.5v5l-5 2.5-5-2.5z", "#f0c46a")}`,
   schematic: `<rect x="3" y="3" width="18" height="18" rx="1" fill="#fff"/><path d="M6 8h4M14 8h4M10 6v4h4V6zM8 8v8h3M16 8v8h-3M11 14v4h2v-4z"/>`,
   cnc: `<rect x="3" y="15" width="18" height="5" rx="1" fill="#cfe0f3"/><path d="M8 3h8v4l-2 2h-4l-2-2zM12 9v4M10 13h4l-2 2z"/><path d="M5 17.5h3M16 17.5h3" stroke-dasharray="1 1"/>`,
+  sheet: `<path d="M3 17V9l4-4h10v4" fill="#cfe0f3"/><path d="M3 17h14l4-4V9H7" fill="#e6eef7"/><path d="M7 9v8M17 9v8" stroke-dasharray="1.5 1"/>`,
   refrig: `<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3 10.5l3.5-1.5-.5-3.5M21 13.5l-3.5 1.5.5 3.5M3 13.5l3.5 1.5-.5 3.5M21 10.5l-3.5-1.5.5-3.5"/>`,
   drawing: `<rect x="4" y="3" width="16" height="18" rx="1" fill="#fff"/><path d="M7 15h6v-5H7zM15 10h2M15 13h2M7 18h10"/>`,
   extrude: `${solid("M5 15l7-3 7 3-7 3z", "#cfe0f3")}${solid("M5 9l7-3 7 3-7 3z", "#7fa7d9")}<path d="M5 9v6M19 9v6M12 12v6"/>`,

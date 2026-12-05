@@ -8,6 +8,7 @@ import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
 import { RACK_U, dnOd, libDef, od, rackH, vesselDims, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
+import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
 
 type S = R.Shape3D;
@@ -417,6 +418,20 @@ const BUILDERS: Record<string, Builder> = {
       box([0, H - a, -2], [Ln, H, 2]),
       bar([4, H * 0.15, 0], [Ln * 0.75, H - a, 0], a * 0.5, 4),
     ];
+  },
+  sheet_bent: (p) => {
+    const sp = sheetParamsOf(p);
+    const res = sheet(sp);
+    if (!res.ok) throw new Error(res.errors[0]);
+    let solid = profileDrawing(res.profile).sketchOnPlane("XY").extrude(sp.width) as S;
+    for (const hl of res.holes) {
+      const at = pointAtFlat(res, sp, hl.x);
+      if (!at) continue;
+      const a: Vec3 = [at.pt[0] - at.normal[0] * sp.t * 2, at.pt[1] - at.normal[1] * sp.t * 2, hl.v];
+      const b: Vec3 = [at.pt[0] + at.normal[0] * sp.t * 2, at.pt[1] + at.normal[1] * sp.t * 2, hl.v];
+      solid = solid.cut(cyl(hl.d / 2, a, b)) as S;
+    }
+    return [solid];
   },
   sheet_panel: (p) => [box([-n(p, "W") / 2, 0, 0], [n(p, "W") / 2, n(p, "H"), n(p, "t")])],
 

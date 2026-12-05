@@ -32,6 +32,7 @@ import { saveUserLib } from "../library/userlib.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 import { openCnc } from "../cnc/CncPanel.ts";
+import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
 
 type Sel =
   | { kind: "feature"; id: string }
@@ -690,7 +691,11 @@ export class PartMode implements Mode {
         id: "cnc",
         label: "CNC",
         groups: [
-          [b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte, trajetórias e exportação de G-code, DXF e SVG" })],
+          [b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte (ou planificação da chapa dobrada), trajetórias e exportação de G-code, DXF e SVG" })],
+          [
+            b("sheet", "Nova chapa dobrada", () => newSheetPart(this.ctx), { disabled: busy, title: "Peça de chapa com abas e dobras (parâmetros: abas, espessura, raio, fator K, furos)" }),
+            b("bendTable", "Tabela de dobras", () => bendTable(this.part), { disabled: busy || !sheetOf(this.part), title: "Cotas para a quinadeira e desenvolvimento" }),
+          ],
           [
             b("extrude", "Chapa por extrusão", () => this.newFeature("extrude", "add"), { disabled: busy, title: "Desenhe o contorno num esboço e extrude-o com a espessura da chapa" }),
             b("cutExtrude", "Furo / recorte", () => this.newFeature("extrude", "cut"), { disabled: busy }),
@@ -707,7 +712,7 @@ export class PartMode implements Mode {
       toast("A peça está vazia: desenhe um esboço e extrude-o primeiro", "error");
       return;
     }
-    void openCnc(this.ctx, this.part);
+    void openCnc(this.ctx, this.part, flatInput(this.part) ?? undefined);
   }
 
   private evaluateTab(): RibbonTab {

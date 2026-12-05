@@ -46,7 +46,14 @@ export function autoDir(bbox: [number[], number[]] | undefined): Exclude<ViewDir
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "_").trim() || "peca";
 
-export async function openCnc(ctx: AppCtx, part: PartDoc) {
+/** Planificação já conhecida (chapa dobrada): contornos em SVG e linhas de dobra. */
+export interface FlatInput {
+  paths: string[];
+  thickness: number;
+  bendLines: [Vec2, Vec2][];
+}
+
+export async function openCnc(ctx: AppCtx, part: PartDoc, flat?: FlatInput) {
   const o = loadOpts();
   o.name = part.name;
   let dirChoice: DirChoice = "auto";
@@ -74,7 +81,7 @@ export async function openCnc(ctx: AppCtx, part: PartDoc) {
     preview.innerHTML = "";
     preview.append(h("div", { class: "cnc-msg" }, "A calcular o contorno de corte…"));
     try {
-      const r = await ctx.kernel.profile([{ part }], dir());
+      const r = flat ? { paths: flat.paths, thickness: flat.thickness, section: true } : await ctx.kernel.profile([{ part }], dir());
       thickness = r.thickness;
       section = r.section;
       contours = contoursFromPaths(r.paths);
@@ -98,11 +105,11 @@ export async function openCnc(ctx: AppCtx, part: PartDoc) {
     };
     const mill = o.machine === "router";
     const torch = o.machine === "plasma" || o.machine === "waterjet";
-    const parts: (HTMLElement | false)[] = [
+    const parts: (HTMLElement | false | null)[] = [
       group(
         "Peça",
-        selectField("Direção de corte", dirChoice, DIRS, (v) => ((dirChoice = v), loadProfile())),
-        h("div", { class: "cnc-note" }, `Espessura ${fmt(thickness, 2)} mm · ${section ? "secção a meia espessura (chanfros e boleados ignorados)" : "projeção da peça"}`),
+        !flat && selectField("Direção de corte", dirChoice, DIRS, (v) => ((dirChoice = v), loadProfile())),
+        h("div", { class: "cnc-note" }, flat ? `Planificação da chapa dobrada · espessura ${fmt(thickness, 2)} mm · ${flat.bendLines.length} linha(s) de dobra (só no DXF, camada DOBRAS)` : `Espessura ${fmt(thickness, 2)} mm · ${section ? "secção a meia espessura (chanfros e boleados ignorados)" : "projeção da peça"}`),
         selectField("Origem X0 Y0", o.origin, [["min", "Canto inferior esquerdo"], ["center", "Centro"], ["model", "Origem do modelo"]], (v) => set("origin", v)),
       ),
       group(
@@ -203,6 +210,11 @@ export async function openCnc(ctx: AppCtx, part: PartDoc) {
       el("text", { x: px + k * 6, y: py - k * 5, "font-size": k * 14, fill: col, "font-family": "sans-serif" }, String(i + 1));
       here = t.closed ? t.pts[0] : t.pts[t.pts.length - 1];
     });
+    // linhas de dobra
+    for (const [a, b] of flat?.bendLines ?? []) {
+      const [ax, ay] = sx(a).split(",").map(Number), [bx, by] = sx(b).split(",").map(Number);
+      el("line", { x1: ax, y1: ay, x2: bx, y2: by, stroke: "#2b8a3e", "stroke-width": k, "stroke-dasharray": `${k * 6} ${k * 3} ${k} ${k * 3}` });
+    }
     // origem
     const sh = originShift(contours, o.origin);
     const [ox, oy] = sx([-sh[0], -sh[1]]).split(",").map(Number);
@@ -236,9 +248,9 @@ export async function openCnc(ctx: AppCtx, part: PartDoc) {
     return false;
   };
   const name = safeName(part.name);
-  modal(`Enviar para CNC — ${part.name}`, body, [
+  modal(`${flat ? "Planificação para CNC" : "Enviar para CNC"} — ${part.name}`, body, [
     { label: "Exportar SVG", action: exportIf(() => download(`${name}.svg`, cutSvg(contours, originShift(contours, o.origin)), "image/svg+xml")) },
-    { label: "Exportar DXF", action: exportIf(() => download(`${name}.dxf`, dxf(contours, originShift(contours, o.origin)), "application/dxf")) },
+    { label: "Exportar DXF", action: exportIf(() => download(`${name}.dxf`, dxf(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/dxf")) },
     {
       label: "Exportar G-code",
       primary: true,

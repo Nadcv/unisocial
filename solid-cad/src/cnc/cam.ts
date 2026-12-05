@@ -570,7 +570,7 @@ export function gcode(tps: Toolpath[], o: CamOptions, shift: Vec2): GcodeResult 
 
 // ------------------------------------------------------------ DXF e SVG (geometria exata, sem compensação)
 
-export function dxf(cs: Contour[], shift: Vec2): string {
+export function dxf(cs: Contour[], shift: Vec2, extra: { lines: [Vec2, Vec2][]; layer: string } | null = null): string {
   const out: string[] = [];
   const g = (code: number, v: string | number) => out.push(String(code), typeof v === "number" ? f3(v) : v);
   g(0, "SECTION");
@@ -584,8 +584,9 @@ export function dxf(cs: Contour[], shift: Vec2): string {
   g(2, "TABLES");
   g(0, "TABLE");
   g(2, "LAYER");
-  g(70, "3");
-  for (const [name, color] of [["CORTE_EXTERIOR", "7"], ["CORTE_FUROS", "1"], ["GRAVACAO", "5"]]) {
+  const layers = [["CORTE_EXTERIOR", "7"], ["CORTE_FUROS", "1"], ["GRAVACAO", "5"], ...(extra ? [[extra.layer, "3"]] : [])];
+  g(70, String(layers.length));
+  for (const [name, color] of layers) {
     g(0, "LAYER");
     g(2, name);
     g(70, "0");
@@ -628,6 +629,17 @@ export function dxf(cs: Contour[], shift: Vec2): string {
         g(51, deg(to));
       }
     }
+  }
+  for (const [a0, b0] of extra?.lines ?? []) {
+    const [a, b] = [P(a0), P(b0)];
+    g(0, "LINE");
+    g(8, extra!.layer);
+    g(10, a[0]);
+    g(20, a[1]);
+    g(30, 0);
+    g(11, b[0]);
+    g(21, b[1]);
+    g(31, 0);
   }
   g(0, "ENDSEC");
   g(0, "EOF");
