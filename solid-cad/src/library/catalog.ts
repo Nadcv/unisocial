@@ -20,7 +20,7 @@ export type Params = Record<string, number | string>;
 export interface ParamDef {
   key: string;
   label: T3;
-  kind: "number" | "select" | "tube";
+  kind: "number" | "select" | "tube" | "text";
   def: number | string;
   unit?: string;
   min?: number;
@@ -34,9 +34,10 @@ export interface LibPort extends Port {
   stub: number;
 }
 
-export type CategoryId = "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical";
+export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical";
 
 export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
+  { id: "units", name: t3("Grupos condensadores", "Condensing units", "Unidades condensadoras") },
   { id: "compressors", name: t3("Compressores", "Compressors", "Compresores") },
   { id: "condensers", name: t3("Condensadores", "Condensers", "Condensadores") },
   { id: "evaporators", name: t3("Evaporadores", "Evaporators", "Evaporadores") },
@@ -79,6 +80,7 @@ const P = {
   size: (key: string, label: T3, def: string): ParamDef => ({ key, label, kind: "tube", def }),
   num: (key: string, label: T3, def: number, unit = "mm", min = 1, max = 100000, step = 10): ParamDef => ({ key, label, kind: "number", def, unit, min, max, step }),
   int: (key: string, label: T3, def: number, min: number, max: number): ParamDef => ({ key, label, kind: "number", def, min, max, step: 1, unit: "" }),
+  text: (key: string, label: T3, def = ""): ParamDef => ({ key, label, kind: "text", def }),
 };
 
 const L = {
@@ -113,6 +115,40 @@ const MSIZES: [string, T3][] = ["6", "8", "10", "12", "16", "20"].map((m) => [m,
 // ------------------------------------------------------------ definições
 
 export const LIBRARY: LibDef[] = [
+  {
+    id: "condensing_unit",
+    cat: "units",
+    name: t3("Grupo condensador carroçado", "Housed condensing unit", "Unidad condensadora carrozada"),
+    desc: t3(
+      "Unidade compacta com caixa, bateria atrás, ventilador(es) à frente, quadro com controlador e válvulas de serviço do lado +X. Medidas e ligações conforme a ficha do fabricante.",
+      "Compact housed unit: coil at the back, fan(s) at the front, electrical box with controller and service valves on the +X side. Use the manufacturer's datasheet for sizes and connections.",
+      "Unidad compacta carrozada: batería detrás, ventilador(es) delante, cuadro con controlador y válvulas de servicio en el lado +X. Medidas y conexiones según la ficha del fabricante.",
+    ),
+    keywords: "grupo condensador unidade condensadora condensing unit unidad condensadora carroçado housed outdoor exterior compacto controlador controller optyma mlz scroll hermetico",
+    web: t3("grupo condensador carroçado modelo 3D", "housed condensing unit 3D model", "unidad condensadora carrozada modelo 3D"),
+    params: [
+      P.text("ref", t3("Referência da unidade", "Unit code", "Referencia de la unidad")),
+      P.text("comp", t3("Compressor", "Compressor", "Compresor")),
+      P.num("W", L.W, 1100),
+      P.num("H", L.H, 750),
+      P.num("D", L.Depth, 450),
+      P.int("fans", L.fans, 1, 1, 3),
+      P.num("fanD", L.fanD, 500),
+      P.size("suc", L.suc, '7/8"'),
+      P.size("liq", L.liq, '1/2"'),
+    ],
+    ports: (p) => {
+      const W = num(p, "W"), D = num(p, "D");
+      return [
+        port("suction", "Válvula de aspiração", [W / 2 + 75, 150, -D / 2 + 110], [1, 0, 0], p.suc, 50),
+        port("liquid", "Válvula de líquido", [W / 2 + 75, 150, -D / 2 + 200], [1, 0, 0], p.liq, 50),
+        eport("power", "Alimentação", [W / 2 + 95, num(p, "H") * 0.5, D / 2 - 110], [1, 0, 0]),
+        eport("control", "Comando / sondas", [W / 2 + 95, num(p, "H") * 0.5, D / 2 - 60], [1, 0, 0], 15, 8),
+      ];
+    },
+    color: "#e4e6e8",
+    mass: (p) => (num(p, "W") * num(p, "H") * num(p, "D")) / 6e6 + 25,
+  },
   {
     id: "compressor_scroll",
     cat: "compressors",

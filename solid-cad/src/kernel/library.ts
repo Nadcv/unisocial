@@ -152,6 +152,38 @@ type Builder = (p: Params, ports: LibPort[]) => S[];
 const n = (p: Params, k: string) => Number(p[k]);
 
 const BUILDERS: Record<string, Builder> = {
+  condensing_unit: (p, ports) => {
+    const W = n(p, "W"), H = n(p, "H"), D = n(p, "D"), fans = Math.max(1, Math.round(n(p, "fans"))), fD = n(p, "fanD");
+    const zf = D / 2 - 160; // plano do ventilador (zona dos ventiladores à frente)
+    const out: S[] = [
+      // pés / longarinas
+      box([-W / 2, 0, -D / 2], [W / 2, 40, -D / 2 + 60]),
+      box([-W / 2, 0, D / 2 - 60], [W / 2, 40, D / 2]),
+      // corpo (compartimento do compressor e plenum) até ao plano do ventilador
+      box([-W / 2, 40, -D / 2 + 30], [W / 2, H, zf]),
+    ];
+    // bateria atrás: moldura e alhetas
+    out.push(box([-W / 2, 40, -D / 2], [-W / 2 + 25, H, -D / 2 + 30]), box([W / 2 - 25, 40, -D / 2], [W / 2, H, -D / 2 + 30]), box([-W / 2, H - 20, -D / 2], [W / 2, H, -D / 2 + 30]));
+    const rows = Math.max(4, Math.floor((H - 80) / 30));
+    for (let i = 0; i < rows; i++) {
+      const y = 50 + ((H - 80) / rows) * i;
+      out.push(box([-W / 2 + 25, y, -D / 2 + 4], [W / 2 - 25, y + 6, -D / 2 + 30]));
+    }
+    // zona dos ventiladores: laterais, teto, base e painel frontal com aberturas
+    out.push(box([-W / 2, 40, zf], [-W / 2 + 4, H, D / 2]), box([W / 2 - 4, 40, zf], [W / 2, H, D / 2]), box([-W / 2, H - 4, zf], [W / 2, H, D / 2]), box([-W / 2, 40, zf], [W / 2, 44, D / 2]));
+    const pitch = W / fans;
+    const r = Math.min(fD / 2 + 8, pitch / 2 - 15, (H - 60) / 2 - 10);
+    let front = box([-W / 2, 40, D / 2 - 4], [W / 2, H, D / 2]);
+    for (let i = 0; i < fans; i++) front = front.cut(cyl(r, [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, D / 2 - 10], [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, D / 2 + 10])) as S;
+    out.push(front);
+    for (let i = 0; i < fans; i++) out.push(...place(axialFan(Math.min(fD, 2 * r - 20), 4, 2 * r + 20), 0, [-W / 2 + pitch * (i + 0.5), 40 + (H - 40) / 2, zf]));
+    // quadro elétrico com controlador e válvulas de serviço do lado +X
+    out.push(box([W / 2, H * 0.32, D / 2 - 220], [W / 2 + 80, H * 0.78, D / 2 - 20]));
+    out.push(box([W / 2 + 80, H * 0.66, D / 2 - 150], [W / 2 + 86, H * 0.74, D / 2 - 90]));
+    for (const q of ports.filter((q) => q.kind !== "elec")) out.push(cyl(q.od * 0.9, [W / 2, q.pos[1], q.pos[2]], [W / 2 + 25, q.pos[1], q.pos[2]]), box([W / 2 + 6, q.pos[1], q.pos[2] - 8], [W / 2 + 18, q.pos[1] + 30, q.pos[2] + 8]));
+    out.push(...stubs(ports));
+    return out;
+  },
   compressor_scroll: (p, ports) => {
     const R0 = n(p, "D") / 2, H = n(p, "H");
     const shell = revolveY([[0, 10], [R0, 10], [R0, H - 0.32 * R0], { mid: [R0 * 0.72, H - 0.32 * R0 + 0.32 * R0 * 0.72], arc: [0, H] }]);

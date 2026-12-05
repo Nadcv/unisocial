@@ -90,6 +90,7 @@ const paramText = (p: PartDoc) => {
   const def = f && libDef(f.lib);
   if (!f || !def) return p.features.some((x) => x.type === "import") ? "Modelo importado (STEP)" : `${p.features.length} operações`;
   return def.params
+    .filter((k) => k.kind !== "text" || String(f.params[k.key] ?? "").trim())
     .map((k) => {
       const v = f.params[k.key] ?? k.def;
       return `${k.label.pt} ${v}${k.unit ? " " + k.unit : ""}`;

@@ -254,7 +254,14 @@ export function openLibrary(opts: LibraryOptions) {
     const fields = d.params.map((pd) => {
       const label = pd.label[lang] + (pd.unit ? ` (${pd.unit})` : "");
       let input: HTMLElement;
-      if (pd.kind === "number") {
+      if (pd.kind === "text") {
+        input = h("input", {
+          type: "text",
+          value: String(params[pd.key] ?? ""),
+          onchange: (e: Event) => (params[pd.key] = (e.target as HTMLInputElement).value.trim()),
+          onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+        });
+      } else if (pd.kind === "number") {
         input = h("input", {
           type: "number",
           value: String(params[pd.key]),
@@ -311,7 +318,7 @@ export function openLibrary(opts: LibraryOptions) {
           {
             class: "btn",
             onclick: () => {
-              webQuery = d.web[lang];
+              webQuery = String(params.ref ?? "").trim() || d.web[lang];
               tab = "web";
               render();
             },

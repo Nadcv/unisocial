@@ -1458,6 +1458,7 @@ export class PartMode implements Mode {
         const fields = def.params.map((pd) => {
           const cur = d.params[pd.key] ?? pd.def;
           if (pd.kind === "number") return numField(pd.label[lang], Number(cur), (v) => ((d.params[pd.key] = v), ch()), { unit: pd.unit || undefined, min: pd.min, step: pd.step });
+          if (pd.kind === "text") return textField(pd.label[lang], String(cur), (v) => ((d.params[pd.key] = v.trim()), ch()));
           const opts: [string, string][] = pd.kind === "tube" ? TUBE_SIZES.map((t) => [t.key, t.label]) : (pd.options ?? []).map(([v, l]) => [v, l[lang]]);
           return selectField(pd.label[lang], String(cur), opts, (v) => ((d.params[pd.key] = v), ch(true)));
         });
