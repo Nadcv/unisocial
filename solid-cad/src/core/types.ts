@@ -598,6 +598,26 @@ export interface SchPanel {
   material: "metal" | "poliester" | "plastico";
   /** reserva de espaço nas calhas (%) */
   reserve: number;
+  /** dados próprios de cada aparelho (sobrepõem-se à biblioteca) */
+  dev?: Record<string, PanelDevData>;
+  /** temperatura ambiente e máxima interior (°C), instalação do armário */
+  Ta?: number;
+  Tmax?: number;
+  mount?: "wall" | "free" | "row";
+  /** orçamento do quadro: preço/hora (€), margem (%), IVA (%) */
+  rate?: number;
+  margin?: number;
+  vat?: number;
+}
+/** Medidas, perdas, preço e referência de um aparelho de quadro */
+export interface PanelDevData {
+  w?: number;
+  h?: number;
+  d?: number;
+  /** potência dissipada (W) */
+  pv?: number;
+  price?: number;
+  ref?: string;
 }
 /** Régua de bornes montada em calha DIN */
 export interface SchStrip {

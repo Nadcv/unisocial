@@ -2,7 +2,7 @@
 // esquema à escala (disjuntores, diferenciais, contactores, relés, fontes, variadores…), réguas de bornes e
 // porta com botões e sinalizadores Ø22. Cada aparelho tem largura × altura × profundidade, prontas para a vista 3D.
 
-import type { SchPanel, SchSymbol, SchematicDoc } from "../core/types.ts";
+import type { PanelDevData, SchPanel, SchSymbol, SchematicDoc } from "../core/types.ts";
 import { natural } from "./model.ts";
 import { symbolDef } from "./symbols.ts";
 import { buildStrips, kindOfSym, termColor, type Strip } from "./terminals.ts";
@@ -27,6 +27,79 @@ export const DEVICES: Record<string, [w: number, h: number, d: number, kind: Dev
   e_vt: [70, 85, 80, "box"], e_transformer: [100, 90, 100, "box"], e_psu: [54, 90, 60, "box"], e_vfd: [75, 200, 170, "box"],
   e_pb_no: [22, 22, 45, "door"], e_pb_nc: [22, 22, 45, "door"], e_estop: [40, 40, 60, "door"], e_selector: [22, 22, 45, "door"], e_lamp: [22, 22, 40, "door"], e_controller: [78, 36, 70, "door"],
 };
+/** Potência dissipada típica (W) à corrente nominal; a do variador, fonte e transformador vem do valor (kW, A, VA). */
+export function pvDefault(sym: string, value = ""): number {
+  const num = (re: RegExp) => {
+    const m = re.exec(value.replace(",", "."));
+    return m ? Number(m[1]) : NaN;
+  };
+  const [w, , , kind] = DEVICES[sym] ?? [0, 0, 0, "mod"];
+  const poles = Math.max(1, Math.round(w / 17.5));
+  switch (sym) {
+    case "e_vfd": {
+      const kW = num(/(\d+(?:\.\d+)?)\s*kW/i);
+      return Math.round((isFinite(kW) ? kW : 2.2) * 1000 * 0.03);
+    }
+    case "e_psu": {
+      const A = num(/(\d+(?:\.\d+)?)\s*A/i), V = num(/(\d+(?:\.\d+)?)\s*V/i);
+      return Math.round((isFinite(A) ? A : 2.5) * (isFinite(V) ? V : 24) * 0.12 * 10) / 10;
+    }
+    case "e_transformer":
+    case "e_vt": {
+      const VA = num(/(\d+(?:\.\d+)?)\s*VA/i);
+      return Math.round((isFinite(VA) ? VA : 100) * 0.08);
+    }
+    case "e_contactor3":
+      return 6;
+    case "e_thermal3":
+      return 4;
+    case "e_motor_breaker":
+      return 6;
+    case "e_coil":
+    case "e_coil_timer":
+    case "e_phase_relay":
+      return 1;
+    case "e_aux_contact":
+      return 0.2;
+    case "e_controller":
+      return 4;
+    case "e_lamp":
+      return 0.5;
+  }
+  return kind === "mcb" || kind === "switch" ? 2.5 * poles : kind === "rcd" ? 1.2 * poles : kind === "fuse" ? 3 * poles : kind === "spd" ? 0.2 : kind === "cont" ? 3 : kind === "instr" ? 3 : kind === "mod" ? 1 : kind === "door" ? 0 : 2;
+}
+/** Preço de referência (€) por tipo, só para pré-orçamento (substitua pelos seus). */
+export function priceDefault(sym: string): number {
+  const [w, , , kind] = DEVICES[sym] ?? [0, 0, 0, "mod"];
+  const poles = Math.max(1, Math.round(w / 17.5));
+  const T: Partial<Record<string, number>> = { e_vfd: 380, e_psu: 55, e_transformer: 70, e_vt: 60, e_contactor3: 38, e_thermal3: 32, e_motor_breaker: 55, e_coil: 18, e_coil_timer: 35, e_phase_relay: 60, e_controller: 90, e_estop: 28, e_selector: 15, e_pb_no: 12, e_pb_nc: 12, e_lamp: 9, e_spd: 120, e_analyzer: 180 };
+  if (T[sym] !== undefined) return T[sym]!;
+  return kind === "mcb" ? 9 * poles : kind === "rcd" ? 22 * poles : kind === "switch" ? 12 * poles : kind === "fuse" ? 6 * poles : kind === "instr" ? 45 : kind === "mod" ? 30 : 20;
+}
+
+// ------------------------------------------------------------ biblioteca de aparelhos do utilizador (neste computador)
+
+const LIB_KEY = "solidcad.panelDevices";
+export function deviceLib(): Record<string, PanelDevData> {
+  try {
+    return JSON.parse(localStorage.getItem(LIB_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+/** chave da biblioteca: símbolo + referência (vazia = todos os desse símbolo) */
+export const libKey = (sym: string, value = "") => (value ? `${sym}|${value.trim().toLowerCase()}` : sym);
+export function saveDeviceLib(key: string, data: PanelDevData | null) {
+  try {
+    const lib = deviceLib();
+    if (data) lib[key] = data;
+    else delete lib[key];
+    localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+  } catch {
+    /* sem localStorage */
+  }
+}
+
 export const DEFAULT_PANEL: SchPanel = { W: 600, H: 800, D: 250, duct: 40, material: "metal", reserve: 20 };
 /** Armários normalizados (largura × altura, mm) */
 export const ENCLOSURES: [number, number][] = [[300, 300], [300, 400], [400, 400], [400, 500], [400, 600], [500, 500], [500, 700], [600, 600], [600, 800], [600, 1000], [800, 800], [800, 1000], [800, 1200], [1000, 1200], [1000, 1400], [1200, 1800]];
@@ -43,6 +116,12 @@ export interface PanelDev {
   kind: DevKind;
   color?: string;
   strip?: Strip;
+  /** potência dissipada (W), preço (€) e referência comercial */
+  pv: number;
+  price: number;
+  ref: string;
+  /** dados próprios (do projeto ou da biblioteca) */
+  custom: boolean;
   /** posição na placa (canto superior esquerdo, mm) */
   x: number;
   y: number;
@@ -69,7 +148,7 @@ export interface PanelLayout {
 }
 
 /** Aparelhos do esquema (um por identificação) com as suas dimensões. */
-export function panelDevices(doc: SchematicDoc): PanelDev[] {
+export function panelDevices(doc: SchematicDoc, lib: Record<string, PanelDevData> = deviceLib()): PanelDev[] {
   const byTag = new Map<string, SchSymbol[]>();
   for (const s of doc.symbols) if (DEVICES[s.sym] && !kindOfSym(s.sym)) byTag.set(s.tag, [...(byTag.get(s.tag) ?? []), s]);
   const out: PanelDev[] = [];
@@ -77,9 +156,18 @@ export function panelDevices(doc: SchematicDoc): PanelDev[] {
     const s = ss.slice().sort((a, b) => DEVICES[b.sym][0] * DEVICES[b.sym][1] - DEVICES[a.sym][0] * DEVICES[a.sym][1])[0];
     const [w, h, d, kind] = DEVICES[s.sym];
     const val = ss.find((q) => q.value)?.value ?? "";
-    out.push({ tag, sym: s.sym, name: s.label || symbolDef(s.sym)?.name || s.sym, value: val, w, h, d, kind, color: s.color, x: 0, y: 0, row: 0 });
+    const o: PanelDevData = { ...(lib[s.sym] ?? {}), ...(lib[libKey(s.sym, val)] ?? {}), ...(doc.panel?.dev?.[tag] ?? {}) };
+    out.push({
+      tag, sym: s.sym, name: s.label || symbolDef(s.sym)?.name || s.sym, value: val,
+      w: o.w ?? w, h: o.h ?? h, d: o.d ?? d, kind, color: s.color,
+      pv: o.pv ?? pvDefault(s.sym, val), price: o.price ?? priceDefault(s.sym), ref: o.ref ?? val,
+      custom: Object.keys(o).length > 0, x: 0, y: 0, row: 0,
+    });
   }
-  for (const st of buildStrips(doc)) out.push({ tag: st.tag, sym: "strip", name: `Régua de bornes ${st.tag}`, value: `${st.terms.length} bornes`, w: Math.round(st.used * 10) / 10, h: 60, d: 50, kind: "strip", strip: st, x: 0, y: 0, row: 0 });
+  for (const st of buildStrips(doc)) {
+    const n = st.terms.length + st.spare;
+    out.push({ tag: st.tag, sym: "strip", name: `Régua de bornes ${st.tag}`, value: `${st.terms.length} bornes`, w: Math.round(st.used * 10) / 10, h: 60, d: 50, kind: "strip", strip: st, pv: Math.round(st.terms.length * 0.3 * 10) / 10, price: Math.round(n * 1.6 + 6), ref: "", custom: false, x: 0, y: 0, row: 0 });
+  }
   return out;
 }
 
@@ -288,7 +376,7 @@ function doorDevSvg(d: PanelDev): string {
   return p.join("");
 }
 
-export function panelSvg(L: PanelLayout, scale = 1): string {
+export function panelSvg(L: PanelLayout, scale = 1, overlay = ""): string {
   const { cfg } = L;
   const W = cfg.W, H = cfg.H;
   const gapX = 60;
@@ -330,7 +418,7 @@ export function panelSvg(L: PanelLayout, scale = 1): string {
   p.push(`</g>`);
   const th = H + oy + 50;
   p.push(`<text x="${ox}" y="${th - 6}" font-size="11" fill="#333">Armário ${cfg.W}×${cfg.H}×${cfg.D} mm · ${L.rows.length} calha(s) DIN de ${Math.round(L.x1 - L.x0)} mm · calha ranhurada ${cfg.duct} mm · altura ocupada ${Math.ceil(L.needH)} mm</text>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${th}" width="${totalW * scale}" height="${th * scale}" font-family="Arial, sans-serif">${p.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${th}" width="${totalW * scale}" height="${th * scale}" font-family="Arial, sans-serif">${p.join("")}${overlay}</svg>`;
 }
 
 export const fmtMm = fmt;

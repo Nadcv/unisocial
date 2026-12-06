@@ -15,7 +15,12 @@ import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG }
 import { type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
-import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, fitEnclosure, layoutPanel, panelSvg } from "./panel.ts";
+import { panelModel } from "./panel3d.ts";
+import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type SimState } from "./sim.ts";
+import { labelsHtml, panelWiring, wiringOverlay } from "./panelWiring.ts";
+import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, deviceLib, fitEnclosure, layoutPanel, libKey, panelSvg, saveDeviceLib, type PanelDev } from "./panel.ts";
+import { MOUNTS, panelQuote, panelThermal } from "./panelCalc.ts";
+import { eur } from "../docs/quote.ts";
 import { KIND_SYM, TERM_COLORS, TERM_KINDS, kindOfSym, termColor } from "./terminals.ts";
 import { CONN_NAMES, DEFAULT_STRIP, FERRULE_COLORS, RAILS, TERM_SIZES, buildStrips, stripSvg, stripsMaterial } from "./terminals.ts";
 import { ALL_CABLES, CABLE_FAMILIES, cableInfo, cableSchedule, cableText as cableLabel, cableTotals, cableType, checkCable, methodName, numberCables, numberWires, wireEnds } from "./cables.ts";
@@ -190,7 +195,7 @@ export class SchematicMode implements Mode {
     const ghost = this.tool === "place" && this.placeSym ? { sym: this.placeSym, x: snap(this.mouse[0]), y: snap(this.mouse[1]), rot: this.placeRot, mirror: this.placeMirror } : null;
     const key = [...this.sel].join(",");
     if (!this.shapesCache || this.shapesCache.key !== key) this.shapesCache = { key, html: shapesSVG(d, this.sel) };
-    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, shapesHtml: this.shapesCache.html, planOverlay: this.showCheck ? this.planCheck().overlay : undefined, ...this.projectOpts(d.id) }) + `<g class="sch-ov"></g>`;
+    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, shapesHtml: this.shapesCache.html, planOverlay: this.showCheck ? this.planCheck().overlay : undefined, ...this.projectOpts(d.id) }) + (this.sim ? simOverlay(d, this.simRes ?? simulate(d, this.sim), this.sim) : "") + `<g class="sch-ov"></g>`;
     this.overlay = this.svg.querySelector(".sch-ov");
     this.renderOverlay();
   }
@@ -469,6 +474,16 @@ export class SchematicMode implements Mode {
       return;
     }
     if (e.button !== 0) return;
+    if (this.sim) {
+      const hit = this.hitAt(e);
+      const s = hit?.kind === "sym" ? this.doc.symbols.find((q) => q.id === hit.id) : undefined;
+      if (s && clickKind(s.sym)) {
+        simClick(this.sim, s, true);
+        this.simHeld = clickKind(s.sym) === "momentary" ? s : null;
+        this.runSim();
+      }
+      return;
+    }
     if (this.tool === "place" && this.placeSym) {
       const def = symbolDef(this.placeSym)!;
       const s: SchSymbol = { id: uid("s"), sym: def.id, x: snap(p[0]), y: snap(p[1]), rot: this.placeRot, mirror: this.placeMirror || undefined, tag: nextTag(this.doc, def.prefix) };
@@ -551,6 +566,11 @@ export class SchematicMode implements Mode {
   }
 
   private onUp(e: PointerEvent) {
+    if (this.sim && this.simHeld) {
+      simClick(this.sim, this.simHeld, false);
+      this.simHeld = null;
+      this.runSim();
+    }
     const dr = this.drag;
     this.drag = null;
     this.wrap?.classList.remove("panning");
@@ -878,6 +898,7 @@ export class SchematicMode implements Mode {
             { kind: "el", el: cableBox },
             b("note", "Texto", () => this.setTool("text"), this.tool === "text"),
           ],
+          [b("autoRoute", this.sim ? "Parar simulação" : "Simular", () => this.toggleSim(), !!this.sim, "Simulação do comando: clique nos botões, seletores, pressostatos, termóstatos, disjuntores e relés térmicos; veja as bobinas, lâmpadas e motores")],
           [
             b("rotate", "Rodar (R)", () => this.rotateSel()),
             b("mirror", "Espelhar (M)", () => this.mirrorSel()),
@@ -1686,9 +1707,13 @@ export class SchematicMode implements Mode {
           } }, "Ajustar armário"),
           h("button", { class: "btn", title: "Volta à disposição automática", onclick: () => setP((q) => (delete q.order, delete q.row)) }, "Disposição automática"),
         ),
+        h("label", { class: "check", style: "align-self:end;margin-bottom:8px" }, h("input", { type: "checkbox", checked: this.showPanelWires, onchange: (ev: Event) => ((this.showPanelWires = (ev.target as HTMLInputElement).checked), draw()) }), "Mostrar os fios"),
+        h("div", { style: "align-self:end;margin-bottom:8px;display:flex;gap:4px" },
+          h("button", { class: "btn", title: "Percurso dos fios, lista de corte, etiquetas e ocupação das calhas", onclick: () => this.wiringDialog() }, "Cablagem…"),
+        ),
       );
       const view = h("div", { style: "overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fafafa;max-height:58vh" });
-      view.innerHTML = panelSvg(L, Math.min(1, 680 / (2 * c.W + 100)));
+      view.innerHTML = panelSvg(L, Math.min(1, 680 / (2 * c.W + 100)), this.showPanelWires ? wiringOverlay(panelWiring(this.doc, L)) : "");
       // lista de aparelhos com fila e ordem
       const list = [...L.devs, ...L.door, ...L.off];
       const nRows = L.rows.length + 1;
@@ -1699,7 +1724,7 @@ export class SchematicMode implements Mode {
         [order[i], order[j]] = [order[j], order[i]];
         setP((q) => (q.order = order.slice()));
       };
-      const tbl = h("table", { class: "bend" }, h("tr", {}, ...["", "Aparelho", "Descrição", "L × A × P (mm)", "Onde", "Fila", "No campo"].map((t) => h("th", {}, t))));
+      const tbl = h("table", { class: "bend" }, h("tr", {}, ...["", "Aparelho", "Descrição", "L × A × P (mm)", "Perdas", "Preço", "Onde", "Fila", "No campo", ""].map((t) => h("th", {}, t))));
       for (const d of list) {
         const inDoor = d.kind === "door";
         const isOff = L.off.includes(d);
@@ -1722,17 +1747,50 @@ export class SchematicMode implements Mode {
             h("td", {}, h("b", {}, d.tag)),
             h("td", {}, d.name + (d.value ? ` · ${d.value}` : "")),
             h("td", {}, `${String(d.w).replace(".", ",")} × ${d.h} × ${d.d}`),
+            h("td", {}, `${String(d.pv).replace(".", ",")} W`),
+            h("td", {}, eur(d.price)),
             h("td", {}, isOff ? "campo" : inDoor ? "porta" : "placa"),
             h("td", {}, rowSel),
             h("td", {}, h("input", { type: "checkbox", checked: isOff, title: "Aparelho montado fora do quadro", onchange: (ev: Event) => setP((q) => {
               const on = (ev.target as HTMLInputElement).checked;
               q.off = [...new Set([...(q.off ?? []).filter((t) => t !== d.tag), ...(on ? [d.tag] : [])])];
             }) })),
+            h("td", {}, d.kind === "strip" ? "" : h("button", { class: "btn small", title: "Medidas, perdas, preço e referência deste aparelho (e guardar na biblioteca)", onclick: () => this.deviceEditDialog(d, draw) }, d.custom ? "Editar ●" : "Editar")),
           ),
         );
       }
       const mt = h("table", { class: "bend" }, h("tr", {}, ...["Material", "Referência", "Qt.", ""].map((t) => h("th", {}, t))));
       for (const it of L.items) mt.append(h("tr", {}, h("td", {}, it.name), h("td", {}, it.ref), h("td", {}, it.qty ? String(it.qty).replace(".", ",") : "—"), h("td", {}, it.unit)));
+      // cálculo térmico e orçamento
+      const th = panelThermal(this.doc, L);
+      const qt = panelQuote(this.doc, L, undefined, th);
+      const n1 = (v: number) => v.toFixed(1).replace(".", ",");
+      const thermal = h(
+        "div",
+        {},
+        h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px" },
+          numField("Temperatura ambiente", th.Ta, (v) => setP((q) => (q.Ta = v)), { unit: "°C" }),
+          numField("Máx. no interior", th.Tmax, (v) => setP((q) => (q.Tmax = v)), { unit: "°C" }),
+          selectField("Instalação", c.mount ?? "wall", Object.entries(MOUNTS) as [string, string][], (v) => setP((q) => (q.mount = v as typeof q.mount))),
+        ),
+        h("p", { style: "margin:4px 0" },
+          `Perdas ${n1(th.P)} W (${th.top.map((t) => `${t.tag} ${n1(t.pv)} W`).join(", ") || "—"}) · superfície efetiva ${th.Ae.toFixed(2).replace(".", ",")} m² · k = ${n1(th.k)} W/m²K · aquecimento médio ${n1(th.dTmean)} K, no topo ${n1(th.dTtop)} K → ${n1(th.Ttop)} °C`),
+        msg(th.need === "ok" ? "info" : "warn", th.text),
+        h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0" }, "Método simplificado da IEC TR 60890 (superfície efetiva com fatores de exposição). As perdas de cada aparelho mudam-se em «Editar»."),
+      );
+      const quote = h(
+        "div",
+        {},
+        h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px" },
+          numField("Preço por hora", qt.rate, (v) => setP((q) => (q.rate = Math.max(0, v))), { unit: "€/h", min: 0 }),
+          numField("Margem", qt.marginPct, (v) => setP((q) => (q.margin = v)), { unit: "%" }),
+          numField("IVA", qt.vatPct, (v) => setP((q) => (q.vat = Math.max(0, v))), { unit: "%", min: 0 }),
+        ),
+        h("p", { style: "margin:4px 0" }, `Material ${eur(qt.material)} · mão de obra ${n1(qt.hours)} h = ${eur(qt.labour)} · margem ${eur(qt.margin)} · sem IVA ${eur(qt.net)} · `, h("b", {}, `total ${eur(qt.total)}`)),
+        h("button", { class: "btn", onclick: () => this.panelDossier(false) }, "Orçamento…"),
+        " ",
+        h("button", { class: "btn", title: "Esquema, quadro, réguas, cabos, lista de corte, térmico e orçamento num só documento", onclick: () => this.panelDossier(true) }, "Dossier do quadro…"),
+      );
       body.replaceChildren(
         cfgBox,
         ...L.warnings.map((w) => msg("warn", w)),
@@ -1740,6 +1798,8 @@ export class SchematicMode implements Mode {
         h("p", { style: "color:var(--muted);font-size:12px;margin:4px 0" }, "As réguas de bornes saem do esquema (veja «Régua de bornes»); a cor de cada borne e de cada botão muda-se no painel do símbolo. As medidas (L × A × P) servem também para a futura vista 3D."),
         h("details", { open: true }, h("summary", {}, `Aparelhos (${list.length}) — ordem, fila e montagem`), tbl),
         h("details", {}, h("summary", {}, "Material do quadro"), mt),
+        h("details", { open: th.need !== "ok" }, h("summary", {}, `Cálculo térmico — ${th.need === "ok" ? "sem ventilação" : th.need === "fan" ? `ventilador ${th.fan} m³/h` : `climatizador ${th.ac} W`}`), thermal),
+        h("details", {}, h("summary", {}, `Orçamento — ${eur(qt.total)}`), quote),
       );
     };
     draw();
@@ -1753,6 +1813,8 @@ export class SchematicMode implements Mode {
           this.applyImport(`${this.doc.name} - quadro.svg`, { shapes, layers, warnings: [], summary: "", realSize: true }, "new", L.cfg.W * 2 > 700 ? "A2" : "A3", "fit");
         },
       },
+      { label: "Ver em 3D", action: () => this.openPanel3d(0) },
+      { label: "3D porta aberta", action: () => this.openPanel3d(-105) },
       { label: "Desenho SVG", action: () => (download(`${this.doc.name} - quadro.svg`, panelSvg(layoutPanel(this.doc)), "image/svg+xml"), false) },
       {
         label: "Imprimir",
@@ -1769,6 +1831,199 @@ export class SchematicMode implements Mode {
         },
       },
     ]);
+  }
+
+  private showPanelWires = false;
+
+  /** Medidas, perdas, preço e referência de um aparelho; guardar no projeto ou na biblioteca deste computador. */
+  private deviceEditDialog(d: PanelDev, after: () => void) {
+    const cur = { ...(this.doc.panel?.dev?.[d.tag] ?? {}) };
+    const v = { w: d.w, h: d.h, d: d.d, pv: d.pv, price: d.price, ref: d.ref };
+    const key = libKey(d.sym, d.value);
+    const inLib = !!deviceLib()[key];
+    const body = h(
+      "div",
+      { style: "display:grid;grid-template-columns:1fr 1fr;gap:0 12px;max-width:440px" },
+      numField("Largura", v.w, (x) => (v.w = x), { unit: "mm", min: 1 }),
+      numField("Altura", v.h, (x) => (v.h = x), { unit: "mm", min: 1 }),
+      numField("Profundidade", v.d, (x) => (v.d = x), { unit: "mm", min: 1 }),
+      numField("Perdas (potência dissipada)", v.pv, (x) => (v.pv = Math.max(0, x)), { unit: "W", min: 0 }),
+      numField("Preço", v.price, (x) => (v.price = Math.max(0, x)), { unit: "€", min: 0 }),
+      textField("Referência / fabricante", v.ref, (x) => (v.ref = x)),
+      h("p", { style: "grid-column:1/-1;color:var(--muted);font-size:12px" }, `${d.tag} — ${d.name}${d.value ? ` · ${d.value}` : ""}. «Guardar na biblioteca» aplica estes dados a todos os ${d.value ? `«${d.value}»` : "aparelhos deste tipo"} em qualquer projeto deste computador.${inLib ? " (já está na biblioteca)" : ""}`),
+    );
+    const save = (toLib: boolean) => {
+      const data = { w: v.w, h: v.h, d: v.d, pv: v.pv, price: v.price, ref: v.ref };
+      if (toLib) saveDeviceLib(key, data);
+      this.update((x) => {
+        x.panel = { ...DEFAULT_PANEL, ...(x.panel ?? {}) };
+        const dev = { ...(x.panel.dev ?? {}) };
+        if (toLib) delete dev[d.tag];
+        else dev[d.tag] = { ...cur, ...data };
+        x.panel.dev = dev;
+      });
+      after();
+    };
+    modal(`Aparelho ${d.tag}`, body, [
+      { label: "Cancelar" },
+      { label: "Repor", action: () => {
+        saveDeviceLib(key, null);
+        this.update((x) => {
+          if (x.panel?.dev) {
+            const dev = { ...x.panel.dev };
+            delete dev[d.tag];
+            x.panel = { ...x.panel, dev };
+          }
+        });
+        after();
+      } },
+      { label: "Guardar na biblioteca", action: () => save(true) },
+      { label: "Guardar neste projeto", primary: true, action: () => save(false) },
+    ]);
+  }
+
+  /** Orçamento do quadro (e dossier completo: esquema, quadro, réguas, cabos, cablagem, térmico e orçamento). */
+  private panelDossier(full: boolean) {
+    const d = this.doc;
+    const L = layoutPanel(d);
+    const wr = panelWiring(d, L);
+    const th = panelThermal(d, L);
+    const q = panelQuote(d, L, wr, th);
+    const n2 = (v: number) => String(v).replace(".", ",");
+    const qHtml =
+      `<h2>Orçamento</h2>` +
+      (["Aparelhos", "Armário e acessórios", "Cablagem", "Mão de obra"] as const)
+        .map((g) => {
+          const ls = q.lines.filter((l) => l.group === g);
+          return ls.length ? `<h3>${g}</h3>` + htmlTable(["Designação", "Referência", "Qt.", "Un.", "Preço", "Total"], ls.map((l) => [l.name, l.ref, n2(l.qty), l.unit, eur(l.price), eur(l.total)]), { num: [2, 4, 5] }) : "";
+        })
+        .join("") +
+      htmlTable(["", ""], [["Material", eur(q.material)], [`Mão de obra (${n2(q.hours)} h × ${eur(q.rate)})`, eur(q.labour)], ["Subtotal", eur(q.subtotal)], [`Margem ${q.marginPct} %`, eur(q.margin)], ["Total sem IVA", eur(q.net)], [`IVA ${q.vatPct} %`, eur(q.vat)]], { num: [1], foot: [["Total", eur(q.total)]] });
+    const thHtml =
+      `<h2>Cálculo térmico</h2>` +
+      htmlTable(["", ""], [["Potência dissipada", `${n2(th.P)} W`], ["Superfície efetiva", `${n2(th.Ae)} m²`], ["Coeficiente k", `${n2(th.k)} W/m²K`], ["Temperatura ambiente / máxima", `${th.Ta} / ${th.Tmax} °C`], ["Aquecimento médio / topo", `${n2(th.dTmean)} / ${n2(th.dTtop)} K`], ["Temperatura no topo", `${n2(th.Ttop)} °C`]]) +
+      `<p><b>${escHtml(th.text)}</b></p>`;
+    if (!full) {
+      printHtml(`Orçamento do quadro — ${d.name}`, `<h1>Orçamento do quadro — ${escHtml(d.name)}</h1><p>Quadro ${L.cfg.W} × ${L.cfg.H} × ${L.cfg.D} mm · ${L.devs.length + L.door.length} aparelhos · ${wr.wires.length} fios</p>${qHtml}`);
+      return;
+    }
+    const strips = buildStrips(d);
+    const cables = cableSchedule(d);
+    const pg = `<div style="page-break-before:always"></div>`;
+    const html =
+      `<h1>Dossier do quadro — ${escHtml(d.name)}</h1>` +
+      `<p>${escHtml(d.title.company || "")} ${escHtml(d.title.drawingNo || "")} ${escHtml(d.title.date || "")}</p>` +
+      `<ul><li>Esquema</li><li>Disposição do quadro</li><li>Réguas de bornes</li>${cables.length ? "<li>Lista de cabos</li>" : ""}<li>Cablagem — lista de corte</li><li>Cálculo térmico</li><li>Orçamento</li></ul>` +
+      pg + `<h2>Esquema</h2><div style="width:100%">${schematicFile(d).replace(/<svg([^>]*?)\swidth="[^"]*"([^>]*?)\sheight="[^"]*"/, '<svg$1 width="100%"$2')}</div>` +
+      pg + `<h2>Disposição do quadro</h2><div>${panelSvg(L, Math.min(1, 700 / (2 * L.cfg.W + 100)), wiringOverlay(wr))}</div>` +
+      htmlTable(["Aparelho", "Descrição", "Referência", "L × A × P (mm)", "Perdas (W)", "Onde"], [...L.devs, ...L.door].map((x) => [x.tag, x.name + (x.value ? ` · ${x.value}` : ""), x.ref, `${x.w} × ${x.h} × ${x.d}`, n2(x.pv), x.kind === "door" ? "porta" : `fila ${x.row}`])) +
+      `<h3>Material do quadro</h3>` + htmlTable(["Material", "Referência", "Qt.", ""], L.items.map((i) => [i.name, i.ref, n2(i.qty), i.unit])) +
+      pg + `<h2>Réguas de bornes</h2>` + (strips.length ? strips.map((st) => `<h3>Régua ${escHtml(st.tag)}</h3><div style="overflow:hidden">${stripSvg(st, 2.2)}</div>`).join("") : "<p>Sem réguas de bornes.</p>") +
+      (cables.length ? pg + `<h2>Lista de cabos</h2>` + htmlTable(["Cabo", "Tipo", "Composição", "Comp. (m)", "De", "Para"], cables.map((r) => [r.label, r.type, r.comp, n2(r.L), r.from, r.to])) : "") +
+      pg + `<h2>Cablagem — lista de corte</h2>` + htmlTable(["N.º", "Fio", "De", "Para", "Secção", "Cor", "Corte (mm)", "Calhas"], wr.wires.map((w) => [w.n, w.label, w.from, w.to, `${n2(w.S)} mm²`, w.color, w.L, w.ducts.join(" → ")])) +
+      htmlTable(["Calha", "Fios", "Ocupação"], wr.ducts.map((x) => [x.name, x.wires, `${Math.round(x.pct)} %`])) +
+      thHtml + pg + qHtml;
+    printHtml(`Dossier do quadro — ${d.name}`, html);
+  }
+
+  // ------------------------------------------------------------ simulação
+  private sim: SimState | null = null;
+  private simRes: SimResult | null = null;
+  private simHeld: SchSymbol | null = null;
+  private simTimer = 0;
+  private simT0 = 0;
+
+  private toggleSim() {
+    if (this.sim) {
+      this.sim = null;
+      this.simRes = null;
+      clearInterval(this.simTimer);
+      this.ctx.hint("");
+      this.updateHint();
+    } else {
+      this.setTool("select");
+      this.sel = new Set();
+      this.sim = newSim();
+      this.simT0 = performance.now();
+      this.runSim();
+      this.simTimer = window.setInterval(() => {
+        if (!this.sim || !this.simRes?.counting.size) return;
+        this.runSim();
+      }, 200);
+      this.disposers.push(() => clearInterval(this.simTimer));
+    }
+    this.ctx.refreshRibbon();
+    this.render();
+  }
+
+  private runSim() {
+    if (!this.sim) return;
+    this.sim.now = performance.now() - this.simT0;
+    this.simRes = simulate(this.doc, this.sim);
+    const r = this.simRes;
+    const coils = [...r.coils].sort().join(", ");
+    const tm = [...r.counting].map(([t, s]) => `${t} ${s.toFixed(1)} s`).join(", ");
+    this.ctx.hint(`SIMULAÇÃO — clique nos botões (premir), seletores, pressostatos, disjuntores e relés térmicos · bobinas: ${coils || "nenhuma"}${tm ? ` · temporizadores: ${tm}` : ""}${r.messages.length ? " · ⚠ " + r.messages.join(" ") : ""}`);
+    this.render();
+  }
+
+  private wiringDialog() {
+    const L = layoutPanel(this.doc);
+    const wr = panelWiring(this.doc, L);
+    const n = (v: number, d = 0) => v.toFixed(d).replace(".", ",");
+    const head = ["N.º", "Fio", "De", "Para", "Fio (tipo)", "Cor", "Corte (mm)", "Ponteira A", "Ponteira B", "Calhas"];
+    const tbl = h("table", { class: "bend" }, h("tr", {}, ...head.map((t) => h("th", {}, t))));
+    for (const w of wr.wires)
+      tbl.append(h("tr", {}, h("td", {}, String(w.n)), h("td", {}, h("b", {}, w.label)), h("td", {}, w.from), h("td", {}, w.to), h("td", {}, w.type), h("td", {}, h("span", { style: `display:inline-block;width:10px;height:10px;border-radius:2px;background:${w.colorHex};margin-right:4px` }), w.color), h("td", {}, String(w.L)), h("td", {}, w.ferrA), h("td", {}, w.ferrB), h("td", {}, w.ducts.join(" → "))));
+    const tt = h("table", { class: "bend" }, h("tr", {}, ...["Fio", "Cor", "Soma (m)", "Encomendar (m, +10 %)"].map((t) => h("th", {}, t))));
+    for (const t of wr.totals) tt.append(h("tr", {}, h("td", {}, t.type), h("td", {}, t.color), h("td", {}, n(t.L, 2)), h("td", {}, String(t.order))));
+    const ft = h("table", { class: "bend" }, h("tr", {}, ...["Ponteira", "Qt."].map((t) => h("th", {}, t))));
+    for (const f of wr.ferrules) ft.append(h("tr", {}, h("td", {}, f.name), h("td", {}, String(f.qty))));
+    const dt = h("table", { class: "bend" }, h("tr", {}, ...["Calha ranhurada", "Fios", "Ocupação"].map((t) => h("th", {}, t))));
+    for (const d of wr.ducts)
+      dt.append(h("tr", {}, h("td", {}, d.name), h("td", {}, String(d.wires)), h("td", {}, h("div", { style: "display:flex;align-items:center;gap:6px" }, h("div", { style: "width:120px;height:9px;background:#e6e8ea;border-radius:4px;overflow:hidden" }, h("div", { style: `height:100%;width:${Math.min(100, d.pct)}%;background:${d.pct > 70 ? "#d93025" : d.pct > 50 ? "#f0a020" : "#2e9e4a"}` })), `${n(d.pct, 1)} %`))));
+    const body = h(
+      "div",
+      { style: "max-width:1100px" },
+      wr.wires.length ? null : msg("info", "Não há ligações entre aparelhos do quadro. Ligue no esquema os aparelhos e os bornes (lado interior, pinos 1/3/5) e volte aqui."),
+      ...wr.warnings.map((w) => msg("warn", w)),
+      h("p", { style: "color:var(--muted);font-size:12px" }, `${wr.wires.length} fios · ${n(wr.wires.reduce((a, w) => a + w.L, 0) / 1000, 1)} m. Cada rede é ligada em cadeia pelos pinos do quadro; o percurso vai pelas calhas ranhuradas (H = horizontais, VE/VD = verticais) com 80 mm de reserva em cada ponta. Secção e cor pelo tipo de linha do esquema (ou pelo cabo atribuído).`),
+      wr.wires.length ? h("details", { open: true }, h("summary", {}, "Lista de corte"), tbl) : null,
+      h("details", { open: true }, h("summary", {}, "Ocupação das calhas ranhuradas"), dt),
+      h("details", {}, h("summary", {}, "Fio a encomendar"), tt),
+      h("details", {}, h("summary", {}, "Ponteiras"), ft),
+    );
+    modal(`Cablagem do quadro — ${this.doc.name}`, body, [
+      { label: "Fechar" },
+      { label: "Etiquetas", action: () => (printHtml(`Etiquetas — ${this.doc.name}`, labelsHtml(wr, `Etiquetas dos fios — ${this.doc.name}`)), false) },
+      {
+        label: "Imprimir lista",
+        action: () => (
+          printHtml(
+            `Cablagem — ${this.doc.name}`,
+            `<h1>Cablagem do quadro — ${escHtml(this.doc.name)}</h1>${panelSvg(L, Math.min(1, 700 / (2 * L.cfg.W + 100)), wiringOverlay(wr))}` +
+              htmlTable(head, wr.wires.map((w) => [w.n, w.label, w.from, w.to, w.type, w.color, w.L, w.ferrA, w.ferrB, w.ducts.join(" → ")])) +
+              "<h2>Fio a encomendar</h2>" + htmlTable(["Fio", "Cor", "Soma (m)", "Encomendar (m)"], wr.totals.map((t) => [t.type, t.color, n(t.L, 2), t.order])) +
+              "<h2>Ponteiras</h2>" + htmlTable(["Ponteira", "Qt."], wr.ferrules.map((f) => [f.name, f.qty])) +
+              "<h2>Ocupação das calhas</h2>" + htmlTable(["Calha", "Fios", "%"], wr.ducts.map((d) => [d.name, d.wires, n(d.pct, 1)])),
+          ),
+          false
+        ),
+      },
+      { label: "Exportar CSV", primary: true, action: () => (download(`${this.doc.name} - lista de corte.csv`, "\ufeff" + toCsv([head, ...wr.wires.map((w) => [w.n, w.label, w.from, w.to, w.type, w.color, w.L, w.ferrA, w.ferrB, w.ducts.join(" > ")])]), "text/csv"), false) },
+    ]);
+  }
+
+  /** Cria (ou atualiza) a montagem 3D do quadro e abre-a. */
+  private openPanel3d(doorAngle: number) {
+    const model = panelModel(this.doc, { doorAngle });
+    const id = model.asm.id;
+    this.ctx.store.update((p) => {
+      p.docs = p.docs.filter((d) => d.id !== id && !(d.kind === "part" && d.embedded === id));
+      p.docs.push(...model.parts, model.asm);
+      p.activeId = id;
+    });
+    toast(`Quadro 3D: ${model.asm.components.length} peças. Pode rodar, cortar, exportar STEP/IFC e consultar no telemóvel.`);
   }
 
   private stripDialog() {

@@ -8,7 +8,7 @@ import { checkField, group, numField, selectField, textField } from "../ui/forms
 import { esc, htmlTable, kv, printHtml } from "../ui/report.ts";
 import { FLUIDS } from "../refrig/fluids.ts";
 import {
-  GENERIC_TEMPLATE, cables, compressorAmps, fanAmps, newUnit, paramValue, searchUnits, terminals, unitSchematic, withSpec,
+  GENERIC_TEMPLATE, cables, compressorAmps, fanAmps, newUnit, paramValue, searchUnits, terminals, unitSchematic, unitProject, withSpec,
   type FanCtrl, type ParamDef, type ParamTemplate, type UnitRecord,
 } from "./unit.ts";
 
@@ -265,6 +265,19 @@ export function openUnits(env: UnitsEnv) {
           },
         },
         "Esquema elétrico",
+      ),
+      h(
+        "button",
+        {
+          class: "btn",
+          title: "Num só passo: esquema com réguas de bornes, fios numerados e quadro (armário ajustado, cálculo térmico, orçamento). Abra «Quadro» no esquema.",
+          onclick: () => {
+            saveCur(true);
+            env.addSchematic(unitProject(u));
+            toast("Esquema, réguas de bornes e quadro criados. No esquema: Quadro → 3D, cablagem, térmico e orçamento.", "ok");
+          },
+        },
+        "Esquema + quadro",
       ),
       h("button", { class: "btn", onclick: () => printHtml(`Bornes e cabos ${u.serial}`, wiringListsHtml(u)) }, "Bornes e cabos"),
       h(

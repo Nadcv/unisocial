@@ -4,6 +4,9 @@
 
 import type { SchematicDoc } from "../core/types.ts";
 import { connect, newSchematic, pinPos, place } from "../schematic/model.ts";
+import { DEFAULT_PANEL, fitEnclosure } from "../schematic/panel.ts";
+import { numberWires } from "../schematic/cables.ts";
+import { DEFAULT_STRIP } from "../schematic/terminals.ts";
 import { lineCurrent, sizeLine } from "../calc/electric.ts";
 
 // ------------------------------------------------------------ características
@@ -407,5 +410,34 @@ export function unitSchematic(u: UnitRecord): SchematicDoc {
   connect(d, do3, pinPos(y1, s.liquidSolenoid ? "1" : "X1"), C, { via: [[320, 98], [370, 98]] });
   connect(d, pinPos(y1, s.liquidSolenoid ? "2" : "X2"), [370, Y_N], N);
   txt(20, 262, `Refrigerante ${s.refrigerant} · RS485 (Modbus) no borne X5 · sondas B4 (S1) e B5 (S2) em cabo blindado`, 2.5);
+  return d;
+}
+
+/**
+ * Esquema + quadro num só passo: o esquema da unidade com as réguas de bornes (X0…X5, da lista de bornes),
+ * fios numerados e o quadro (armário normalizado mais pequeno onde tudo cabe, porta com o controlador).
+ */
+export function unitProject(u: UnitRecord): SchematicDoc {
+  const d = unitSchematic(u);
+  const s = u.spec;
+  const ts = terminals(s);
+  // réguas numa faixa por baixo do esquema: um borne de cada, agrupados por régua
+  let x = 20, last = "";
+  for (const t of ts) {
+    if (t.strip !== last) {
+      if (last) x += 8;
+      d.texts.push({ id: `t_${Math.random().toString(36).slice(2, 9)}`, x, y: 243, text: t.strip, size: 2.5 });
+      last = t.strip;
+    }
+    const base = t.n.replace(/^\d+\./, "");
+    const sym = base === "PE" ? "e_terminal_pe" : base === "N" ? "e_terminal_n" : "e_terminal";
+    place(d, sym, x, 252, { tag: t.strip, value: t.n, label: "" });
+    x += 5;
+  }
+  d.strips = { X0: { ...DEFAULT_STRIP, S: 6 }, X1: { ...DEFAULT_STRIP, S: 4 } };
+  numberWires(d);
+  d.panel = { ...DEFAULT_PANEL, mount: "wall", Ta: 35, Tmax: 45 };
+  const f = fitEnclosure(d);
+  if (f) [d.panel.W, d.panel.H] = f;
   return d;
 }
