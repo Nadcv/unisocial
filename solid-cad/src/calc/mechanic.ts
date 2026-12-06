@@ -28,6 +28,7 @@ export function boltTorque(size: string, cls: string, k: number, use: number) {
 const bolt: Calc = {
   id: "bolt",
   area: "mech",
+  group: "Uso corrente",
   name: "Binário de aperto de parafusos",
   desc: "Força de pré-carga e binário de aperto pela classe, medida e lubrificação.",
   fields: [
@@ -117,6 +118,7 @@ export function beam(i: { support: string; load: "point" | "udl"; P: number; L: 
 const beamCalc: Calc = {
   id: "beam",
   area: "mech",
+  group: "Uso corrente",
   name: "Viga / suporte: tensão e flecha",
   desc: "Momento máximo, tensão de flexão, flecha e coeficiente de segurança.",
   fields: [
@@ -162,6 +164,7 @@ const beamCalc: Calc = {
 const belt: Calc = {
   id: "belt",
   area: "mech",
+  group: "Uso corrente",
   name: "Transmissão por polias / correia",
   desc: "Velocidade de saída, relação, binários e velocidade da correia.",
   fields: [
@@ -201,6 +204,7 @@ const belt: Calc = {
 const cylinder: Calc = {
   id: "cyl",
   area: "mech",
+  group: "Uso corrente",
   name: "Cilindro hidráulico / pneumático",
   desc: "Forças de avanço e recuo, caudal e consumo para a velocidade pretendida.",
   fields: [

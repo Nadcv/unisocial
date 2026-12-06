@@ -7,6 +7,13 @@ import { esc, kv, printHtml } from "../ui/report.ts";
 import { evalNumber } from "../sketch/SketchEditor.ts";
 import { AREAS, type Area, type Calc, type Vals } from "./types.ts";
 import { ELECTRIC_CALCS } from "./electric.ts";
+import { WIRING_CALCS } from "./wiring.ts";
+import { PHYS_CALCS } from "./physics.ts";
+import { CHEM_CALCS } from "./chemistry.ts";
+import { MATH_CALCS } from "./maths.ts";
+import { MECH_ADV_CALCS } from "./mechadv.ts";
+import { COMP_CALCS } from "./computing.ts";
+import { PETRO_CALCS } from "./petroleum.ts";
 import { TELECOM_CALCS } from "./telecom.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
@@ -16,7 +23,7 @@ import { POWER_CALCS } from "./power.ts";
 import { MACHINE_CALCS } from "./machines.ts";
 import { PLANT_CALCS } from "./plants.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {

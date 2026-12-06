@@ -131,6 +131,7 @@ export function sizeLine(i: LineInput): LineResult {
 const lineCalc: Calc = {
   id: "cable",
   area: "elec",
+  group: "Circuitos e instalações",
   name: "Cabo e proteção de um circuito",
   desc: "Corrente de serviço, secção do cabo, disjuntor, queda de tensão e curto-circuito mínimo no fim da linha.",
   fields: [
@@ -186,6 +187,7 @@ const lineCalc: Calc = {
 const pfCalc: Calc = {
   id: "pf",
   area: "elec",
+  group: "Circuitos e instalações",
   name: "Compensação do fator de potência",
   desc: "Potência da bateria de condensadores para passar de cos φ1 para cos φ2.",
   fields: [
@@ -219,6 +221,7 @@ const pfCalc: Calc = {
 const motorCalc: Calc = {
   id: "motor",
   area: "elec",
+  group: "Circuitos e instalações",
   name: "Motor trifásico",
   desc: "Corrente nominal e de arranque, binário e escolha da proteção e do contactor.",
   fields: [
@@ -255,6 +258,7 @@ const motorCalc: Calc = {
 const energyCalc: Calc = {
   id: "energy",
   area: "elec",
+  group: "Circuitos e instalações",
   name: "Consumo e custo de energia",
   desc: "Energia por dia, mês e ano e custo para uma potência média.",
   fields: [
@@ -290,6 +294,7 @@ const SOILS: [string, string][] = [
 const earthCalc: Calc = {
   id: "earth",
   area: "elec",
+  group: "Circuitos e instalações",
   name: "Terra e diferencial (regime TT)",
   desc: "Resistência de terra máxima para o diferencial e estimativa com elétrodos de vareta.",
   fields: [
