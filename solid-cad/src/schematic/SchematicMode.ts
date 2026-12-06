@@ -1,13 +1,17 @@
 // Modo Esquema: editor 2D de esquemas elétricos, de refrigeração, mecânicos/hidráulicos e de telecomunicações.
 // Paleta de símbolos à esquerda, folha ao centro; ligações ortogonais que acompanham os símbolos.
 
-import type { SchDiscipline, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
+import type { SchDiscipline, SchLayer, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
 import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
-import { bomTableSize, esc, schematicFile, schematicSVG } from "./render.ts";
+import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG } from "./render.ts";
+import { type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
+import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
+import { writeDxf } from "./dxf.ts";
+import { readSvg } from "./svgImport.ts";
 import { schematicExamples } from "./examples.ts";
 import { crossRefs, pageOf, projectBom, schematicSheets, terminalList } from "./xref.ts";
 import { bomRows, type DocGetter } from "../piping/assemblyItems.ts";
@@ -17,7 +21,10 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-type Tool = "select" | "place" | "wire" | "text";
+type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "circle" | "arc";
+const DRAW_TOOLS: Tool[] = ["line", "rect", "circle", "arc"];
+const SHEET_OPTS: [SheetSize, string][] = [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"], ["A1", "A1 (841×594)"], ["A0", "A0 (1189×841)"]];
+const KIND_NAME: Record<SchShape["kind"], string> = { poly: "Linha / polilinha", arc: "Arco", circle: "Círculo", text: "Texto do desenho" };
 
 type Drag =
   | { kind: "pan"; start: Vec2; orig: Vec2 }
@@ -45,6 +52,12 @@ export class SchematicMode implements Mode {
   private drag: Drag | null = null;
   private disposers: (() => void)[] = [];
   private queued = false;
+  /** pontos da forma a ser desenhada */
+  private drawPts: Vec2[] = [];
+  private snapMark: Vec2 | null = null;
+  private curLayer = "Desenho";
+  private shapesCache: { key: string; html: string } | null = null;
+  private snapCache: Float64Array | null = null;
 
   constructor(ctx: AppCtx, docId: string) {
     this.ctx = ctx;
@@ -104,7 +117,10 @@ export class SchematicMode implements Mode {
   onStoreChange() {
     if (!this.ctx.store.doc(this.docId)) return;
     const d = this.doc;
-    for (const id of [...this.sel]) if (id !== "bom" && !d.symbols.some((s) => s.id === id) && !d.wires.some((w) => w.id === id) && !d.texts.some((t) => t.id === id)) this.sel.delete(id);
+    this.shapesCache = null;
+    this.snapCache = null;
+    const shapeIds = new Set((d.shapes ?? []).map((s) => s.id));
+    for (const id of [...this.sel]) if (id !== "bom" && !shapeIds.has(id) && !d.symbols.some((s) => s.id === id) && !d.wires.some((w) => w.id === id) && !d.texts.some((t) => t.id === id)) this.sel.delete(id);
     if (this.sel.has("bom") && !d.bom) this.sel.delete("bom");
     this.renderLeft();
     this.render();
@@ -157,8 +173,31 @@ export class SchematicMode implements Mode {
     let preview: { pts: Vec2[]; style: string } | null = null;
     if (this.tool === "wire" && this.wirePts.length) preview = { pts: [...this.wirePts, ...this.routeTo(this.wireTarget()).slice(1)], style: this.wireStyleId };
     const ghost = this.tool === "place" && this.placeSym ? { sym: this.placeSym, x: snap(this.mouse[0]), y: snap(this.mouse[1]), rot: this.placeRot, mirror: this.placeMirror } : null;
+    const key = [...this.sel].join(",");
+    if (!this.shapesCache || this.shapesCache.key !== key) this.shapesCache = { key, html: shapesSVG(d, this.sel) };
+    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, shapesHtml: this.shapesCache.html, ...this.projectOpts(d.id) }) + `<g class="sch-ov"></g>`;
+    this.overlay = this.svg.querySelector(".sch-ov");
+    this.renderOverlay();
+  }
+
+  private overlay: SVGGElement | null = null;
+  private ovQueued = false;
+
+  /** Só a parte provisória (rápido mesmo com desenhos importados enormes). */
+  private renderOverlay() {
+    if (!this.overlay) return;
     const marquee = this.drag?.kind === "marquee" ? ([...this.drag.start, ...this.drag.end] as [number, number, number, number]) : null;
-    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, marquee, ...this.projectOpts(d.id) });
+    const drawPreview = DRAW_TOOLS.includes(this.tool) ? this.drawPreview() : undefined;
+    this.overlay.innerHTML = overlaySVG({ drawPreview, snapMark: DRAW_TOOLS.includes(this.tool) ? this.snapMark : null, marquee });
+  }
+
+  private queueOverlay() {
+    if (this.ovQueued) return;
+    this.ovQueued = true;
+    requestAnimationFrame(() => {
+      this.ovQueued = false;
+      this.renderOverlay();
+    });
   }
 
   // ------------------------------------------------------------ ferramentas
@@ -166,6 +205,8 @@ export class SchematicMode implements Mode {
   private setTool(t: Tool) {
     this.tool = t;
     this.wirePts = [];
+    this.drawPts = [];
+    this.snapMark = null;
     this.hoverPin = null;
     if (t !== "place") this.placeSym = "";
     this.updateHint();
@@ -191,6 +232,10 @@ export class SchematicMode implements Mode {
       place: "Clique para colocar · R roda · M espelha · Esc termina",
       wire: "Clique num pino (círculo verde) e vá clicando nos cantos; termina noutro pino, numa ligação ou com duplo clique · Esc cancela",
       text: "Clique na folha para escrever um texto",
+      line: "Linha: clique nos pontos (agarra a pontas, meios e centros) · Shift = ortogonal · duplo clique, Enter ou clicar no 1.º ponto termina · Esc cancela",
+      rect: "Retângulo: clique num canto e depois no canto oposto",
+      circle: "Círculo: clique no centro e depois num ponto da circunferência",
+      arc: "Arco: clique no início, num ponto do meio e no fim",
     };
     this.ctx.hint(t[this.tool]);
   }
@@ -239,7 +284,7 @@ export class SchematicMode implements Mode {
 
   // ------------------------------------------------------------ rato
 
-  private hitAt(e: PointerEvent): { kind: "sym" | "wire" | "text" | "bom"; id: string } | null {
+  private hitAt(e: PointerEvent): { kind: "sym" | "wire" | "text" | "bom" | "shape"; id: string } | null {
     const t = e.target as Element;
     const s = t.closest?.("[data-sym]");
     if (s) return { kind: "sym", id: s.getAttribute("data-sym")! };
@@ -248,14 +293,130 @@ export class SchematicMode implements Mode {
     const w = t.closest?.("[data-wire]");
     if (w) return { kind: "wire", id: w.getAttribute("data-wire")! };
     if (t.closest?.("[data-bom]")) return { kind: "bom", id: "bom" };
-    // ligações finas: pela distância
+    // ligações finas e desenho livre: pela distância
     const p = this.toSheetXY(e);
     let best: SchWire | null = null, bd = 1.5;
     for (const wr of this.doc.wires) {
       const dd = wireDistance(wr, p);
       if (dd < bd) (bd = dd), (best = wr);
     }
-    return best ? { kind: "wire", id: best.id } : null;
+    if (best) return { kind: "wire", id: best.id };
+    const tol = Math.max(0.4, 6 / this.zoom);
+    let bs: SchShape | null = null, bsd = tol;
+    for (const sh of this.editableShapes()) {
+      const dd = shapeDistance(sh, p);
+      if (dd <= bsd) (bsd = dd), (bs = sh);
+    }
+    return bs ? { kind: "shape", id: bs.id } : null;
+  }
+
+  // ------------------------------------------------------------ desenho livre
+
+  private layerMap() {
+    return new Map((this.doc.layers ?? []).map((l) => [l.name, l]));
+  }
+
+  /** Formas que se podem selecionar (camadas visíveis e não bloqueadas). */
+  private editableShapes(): SchShape[] {
+    const lm = this.layerMap();
+    return (this.doc.shapes ?? []).filter((s) => {
+      const l = lm.get(s.layer);
+      return !l || (l.visible && !l.locked);
+    });
+  }
+
+  /** Ponto para desenhar: agarra a pontos notáveis (formas, pinos, ligações); se não, ao milímetro. Shift = ortogonal. */
+  private drawSnap(p: Vec2, shift = false): Vec2 {
+    const last = this.drawPts[this.drawPts.length - 1];
+    if (shift && last) {
+      p = Math.abs(p[0] - last[0]) >= Math.abs(p[1] - last[1]) ? [p[0], last[1]] : [last[0], p[1]];
+    }
+    const tol = Math.max(0.5, 8 / this.zoom);
+    let best: Vec2 | null = null, bd = tol;
+    const test = (q: Vec2) => {
+      const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (dd < bd) (bd = dd), (best = q);
+    };
+    if (!this.snapCache) {
+      const lm = this.layerMap();
+      const all: number[] = [];
+      for (const sh of this.doc.shapes ?? []) if (lm.get(sh.layer)?.visible !== false) for (const q of snapPoints(sh)) all.push(q[0], q[1]);
+      this.snapCache = Float64Array.from(all);
+    }
+    const sc = this.snapCache;
+    for (let i = 0; i < sc.length; i += 2) {
+      const dx = sc[i] - p[0], dy = sc[i + 1] - p[1];
+      if (Math.abs(dx) < bd && Math.abs(dy) < bd) test([sc[i], sc[i + 1]]);
+    }
+    for (const q of this.drawPts.slice(0, -1)) test(q);
+    for (const sy of this.doc.symbols) for (const q of pinsOf(sy)) test(q.pos);
+    for (const w of this.doc.wires) for (const q of w.pts) test(q);
+    this.snapMark = best;
+    if (best) {
+      const b: Vec2 = best;
+      return shift && last ? (Math.abs(b[0] - last[0]) < Math.abs(b[1] - last[1]) ? [last[0], b[1]] : [b[0], last[1]]) : b;
+    }
+    return [Math.round(p[0] * 2) / 2, Math.round(p[1] * 2) / 2];
+  }
+
+  private drawPreview(): SchShape[] {
+    const pts = this.drawPts;
+    if (!pts.length) return [];
+    const m = this.mouseSnap;
+    const base = { id: "", layer: this.curLayer };
+    switch (this.tool) {
+      case "line":
+        return [{ ...base, kind: "poly", pts: [...pts, m] }];
+      case "rect":
+        return [{ ...base, kind: "poly", pts: rectPts(pts[0], m), closed: true }];
+      case "circle":
+        return [{ ...base, kind: "circle", c: pts[0], r: Math.hypot(m[0] - pts[0][0], m[1] - pts[0][1]) }];
+      case "arc":
+        return pts.length === 1 ? [{ ...base, kind: "poly", pts: [pts[0], m] }] : [{ ...base, kind: "arc", pts: [pts[0], pts[1], m] }];
+    }
+    return [];
+  }
+  private mouseSnap: Vec2 = [0, 0];
+
+  private drawClick(p: Vec2) {
+    const pts = this.drawPts;
+    if (this.tool === "line") {
+      if (pts.length >= 2 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 1e-6) return this.finishLine(true);
+      if (pts.length && Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) < 1e-6) return this.finishLine(false);
+      pts.push(p);
+    } else if (this.tool === "rect") {
+      if (!pts.length) pts.push(p);
+      else if (Math.abs(p[0] - pts[0][0]) > 1e-6 && Math.abs(p[1] - pts[0][1]) > 1e-6) this.addShapes([{ id: uid("g"), kind: "poly", layer: this.curLayer, pts: rectPts(pts[0], p), closed: true }]);
+    } else if (this.tool === "circle") {
+      if (!pts.length) pts.push(p);
+      else {
+        const r = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]);
+        if (r > 1e-6) this.addShapes([{ id: uid("g"), kind: "circle", layer: this.curLayer, c: pts[0], r }]);
+      }
+    } else if (this.tool === "arc") {
+      if (pts.length < 2) pts.push(p);
+      else this.addShapes([{ id: uid("g"), kind: "arc", layer: this.curLayer, pts: [pts[0], pts[1], p] }]);
+    }
+    this.renderOverlay();
+  }
+
+  private finishLine(closed: boolean) {
+    const pts = this.drawPts.filter((q, i, a) => !i || Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > 1e-6);
+    this.drawPts = [];
+    if (pts.length >= 2) this.addShapes([{ id: uid("g"), kind: "poly", layer: this.curLayer, pts, ...(closed && pts.length > 2 ? { closed: true } : {}) }]);
+    this.renderOverlay();
+  }
+
+  /** Acrescenta formas (cria a camada atual se ainda não existir). */
+  private addShapes(list: SchShape[], layers: SchLayer[] = []) {
+    this.drawPts = [];
+    this.update((d) => {
+      d.shapes ??= [];
+      d.layers ??= [];
+      for (const l of layers) if (!d.layers.some((x) => x.name === l.name)) d.layers.push(l);
+      for (const sh of list) if (!d.layers.some((x) => x.name === sh.layer)) d.layers.push({ name: sh.layer, color: "#000000", visible: true });
+      d.shapes.push(...list);
+    });
   }
 
   private onDown(e: PointerEvent) {
@@ -284,6 +445,10 @@ export class SchematicMode implements Mode {
         if (sp.onPin || sp.onWire) this.finishWire();
       }
       this.render();
+      return;
+    }
+    if (DRAW_TOOLS.includes(this.tool)) {
+      this.drawClick(this.drawSnap(p, e.shiftKey));
       return;
     }
     if (this.tool === "text") {
@@ -320,7 +485,7 @@ export class SchematicMode implements Mode {
     }
     if (dr?.kind === "marquee") {
       dr.end = p;
-      this.queueRender();
+      this.queueOverlay();
       return;
     }
     if (dr?.kind === "move") {
@@ -338,6 +503,10 @@ export class SchematicMode implements Mode {
       this.hoverPin = sp.onPin || sp.onWire ? sp.p : null;
       this.queueRender();
     } else if (this.tool === "place") this.queueRender();
+    else if (DRAW_TOOLS.includes(this.tool)) {
+      this.mouseSnap = this.drawSnap(p, e.shiftKey);
+      this.queueOverlay();
+    }
   }
 
   private onUp(e: PointerEvent) {
@@ -356,6 +525,10 @@ export class SchematicMode implements Mode {
         }
         for (const w of d.wires) if (w.pts.every(inside)) this.sel.add(w.id);
         for (const t of d.texts) if (inside([t.x, t.y])) this.sel.add(t.id);
+        for (const sh of this.editableShapes()) {
+          const b = shapeBox(sh);
+          if (inside([b[0], b[1]]) && inside([b[2], b[3]])) this.sel.add(sh.id);
+        }
       }
       this.renderLeft();
       this.render();
@@ -372,6 +545,7 @@ export class SchematicMode implements Mode {
 
   private onDouble() {
     if (this.tool === "wire" && this.wirePts.length >= 2) this.finishWire();
+    if (this.tool === "line" && this.drawPts.length >= 2) this.finishLine(false);
   }
 
   /** Desloca a seleção; as ligações presas aos pinos acompanham. A 1.ª chamada fica no histórico (desfazer). */
@@ -415,21 +589,70 @@ export class SchematicMode implements Mode {
           t.y += dy;
         }
       if (this.sel.has("bom") && d.bom) d.bom = { x: d.bom.x + dx, y: d.bom.y + dy };
+      if (d.shapes) {
+        const t = translateM(dx, dy);
+        d.shapes = d.shapes.map((sh) => (this.sel.has(sh.id) ? transformShape(sh, t) : sh));
+      }
     }, silent);
   }
 
   // ------------------------------------------------------------ edição
 
+  private selShapes(): SchShape[] {
+    return (this.doc.shapes ?? []).filter((sh) => this.sel.has(sh.id));
+  }
+
+  /** Aplica uma transformação às formas selecionadas, em torno do centro da seleção (ou do ponto dado). */
+  private transformSel(make: (c: Vec2) => Mat, center?: Vec2) {
+    const list = this.selShapes();
+    const b = shapesBox(list);
+    if (!b) return false;
+    const c: Vec2 = center ?? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    const m = make(c);
+    this.update((d) => (d.shapes = (d.shapes ?? []).map((sh) => (this.sel.has(sh.id) ? transformShape(sh, m) : sh))));
+    return true;
+  }
+
   private rotateSel(deg = 90) {
     const ids = [...this.sel].filter((id) => this.doc.symbols.some((s) => s.id === id));
-    if (!ids.length) return;
-    this.update((d) => changeSymbols(d, ids, (s) => (s.rot = (((s.rot + deg) % 360) + 360) % 360)));
+    if (ids.length) this.update((d) => changeSymbols(d, ids, (s) => (s.rot = (((s.rot + deg) % 360) + 360) % 360)));
+    // no ecrã o Y cresce para baixo: rodar +90 é no sentido dos ponteiros, como os símbolos
+    this.transformSel((c) => rotateM(deg, c[0], c[1]));
   }
 
   private mirrorSel() {
     const ids = [...this.sel].filter((id) => this.doc.symbols.some((s) => s.id === id));
-    if (!ids.length) return;
-    this.update((d) => changeSymbols(d, ids, (s) => (s.mirror = !s.mirror || undefined)));
+    if (ids.length) this.update((d) => changeSymbols(d, ids, (s) => (s.mirror = !s.mirror || undefined)));
+    this.transformSel((c) => mul(translateM(c[0], c[1]), mul(scaleM(-1, 1), translateM(-c[0], -c[1]))));
+  }
+
+  private scaleSel(k: number) {
+    if (!(k > 0)) return;
+    this.transformSel((c) => mul(translateM(c[0], c[1]), mul(scaleM(k), translateM(-c[0], -c[1]))));
+  }
+
+  /** Diálogo para rodar ou escalar com um valor exato. */
+  private exactDialog(kind: "rotate" | "scale") {
+    if (!this.selShapes().length && kind === "scale") return void toast("Selecione primeiro linhas, arcos, círculos ou textos do desenho.", "error");
+    if (!this.sel.size) return void toast("Selecione primeiro o que quer " + (kind === "rotate" ? "rodar." : "escalar."), "error");
+    let v = kind === "rotate" ? 45 : 2;
+    const body = h(
+      "div",
+      {},
+      numField(kind === "rotate" ? "Ângulo (positivo = sentido dos ponteiros)" : "Fator de escala", v, (x) => (v = x), { unit: kind === "rotate" ? "°" : "×" }),
+      kind === "rotate" ? h("p", { style: "color:var(--muted);font-size:12px" }, "Os símbolos rodam só em múltiplos de 90°; o desenho livre roda o ângulo exato em torno do centro da seleção.") : null,
+    );
+    modal(kind === "rotate" ? "Rodar seleção" : "Escalar seleção", body, [
+      { label: "Cancelar" },
+      { label: "Aplicar", primary: true, action: () => (kind === "rotate" ? this.rotateExact(v) : this.scaleSel(v)) },
+    ]);
+  }
+
+  private rotateExact(deg: number) {
+    const q = Math.round(deg / 90) * 90;
+    const ids = [...this.sel].filter((id) => this.doc.symbols.some((s) => s.id === id));
+    if (ids.length && q % 360) this.update((d) => changeSymbols(d, ids, (s) => (s.rot = (((s.rot + q) % 360) + 360) % 360)));
+    this.transformSel((c) => rotateM(deg, c[0], c[1]));
   }
 
   private deleteSel() {
@@ -439,6 +662,7 @@ export class SchematicMode implements Mode {
       d.symbols = d.symbols.filter((s) => !ids.has(s.id));
       d.wires = d.wires.filter((w) => !ids.has(w.id));
       d.texts = d.texts.filter((t) => !ids.has(t.id));
+      if (d.shapes) d.shapes = d.shapes.filter((sh) => !ids.has(sh.id));
       if (ids.has("bom")) d.bom = null;
     });
     this.sel.clear();
@@ -449,7 +673,8 @@ export class SchematicMode implements Mode {
     const syms = d.symbols.filter((s) => this.sel.has(s.id));
     const wires = d.wires.filter((w) => this.sel.has(w.id));
     const texts = d.texts.filter((t) => this.sel.has(t.id));
-    if (!syms.length && !wires.length && !texts.length) return;
+    const shapes = this.selShapes();
+    if (!syms.length && !wires.length && !texts.length && !shapes.length) return;
     const newSel = new Set<string>();
     this.update((doc) => {
       for (const s of syms) {
@@ -468,6 +693,12 @@ export class SchematicMode implements Mode {
         doc.texts.push(c);
         newSel.add(c.id);
       }
+      const t = translateM(20, 20);
+      for (const sh of shapes) {
+        const c = { ...transformShape(sh, t), id: uid("g") };
+        (doc.shapes ??= []).push(c);
+        newSel.add(c.id);
+      }
     });
     this.sel = newSel;
     this.renderLeft();
@@ -479,7 +710,7 @@ export class SchematicMode implements Mode {
     if (e.ctrlKey || e.metaKey) {
       if (k === "a") {
         const d = this.doc;
-        this.sel = new Set([...d.symbols.map((s) => s.id), ...d.wires.map((w) => w.id), ...d.texts.map((t) => t.id)]);
+        this.sel = new Set([...d.symbols.map((s) => s.id), ...d.wires.map((w) => w.id), ...d.texts.map((t) => t.id), ...this.editableShapes().map((sh) => sh.id)]);
         this.renderLeft();
         this.render();
         return true;
@@ -491,7 +722,11 @@ export class SchematicMode implements Mode {
       return false;
     }
     if (k === "escape") {
-      if (this.tool === "wire" && this.wirePts.length) {
+      if (DRAW_TOOLS.includes(this.tool) && this.drawPts.length) {
+        if (this.tool === "line" && this.drawPts.length >= 2) this.finishLine(false);
+        else this.drawPts = [];
+        this.render();
+      } else if (this.tool === "wire" && this.wirePts.length) {
         this.wirePts = [];
         this.render();
       } else if (this.tool !== "select") this.setTool("select");
@@ -504,6 +739,18 @@ export class SchematicMode implements Mode {
     }
     if (k === "enter" && this.tool === "wire") {
       this.finishWire();
+      return true;
+    }
+    if (k === "enter" && this.tool === "line") {
+      this.finishLine(false);
+      return true;
+    }
+    if (k === "l" && !e.shiftKey) {
+      this.setTool("line");
+      return true;
+    }
+    if (k === "c" && !e.shiftKey) {
+      this.setTool("circle");
       return true;
     }
     if (k === "r") {
@@ -572,6 +819,25 @@ export class SchematicMode implements Mode {
         ],
       },
       {
+        id: "draw",
+        label: "Desenho e importação",
+        groups: [
+          [b("import", "Importar desenho", () => this.importDialog(), false, "DXF, SVG, PDF (editáveis) ou imagem (para decalcar). DWG, Revit e SolidWorks: exporte primeiro para DXF ou PDF")],
+          [
+            b("line", "Linha (L)", () => this.setTool("line"), this.tool === "line", "Linha ou polilinha; agarra a pontas, meios e centros; Shift = ortogonal"),
+            b("rect", "Retângulo", () => this.setTool("rect"), this.tool === "rect"),
+            b("circle", "Círculo (C)", () => this.setTool("circle"), this.tool === "circle"),
+            b("arc", "Arco", () => this.setTool("arc"), this.tool === "arc", "Três pontos: início, meio e fim"),
+          ],
+          [
+            b("rotate", "Rodar…", () => this.exactDialog("rotate"), false, "Rodar a seleção um ângulo qualquer"),
+            b("fit", "Escalar…", () => this.exactDialog("scale")),
+            b("mirror", "Espelhar (M)", () => this.mirrorSel()),
+          ],
+          [b("export", "Exportar DXF", () => this.exportDxf(), false, "Para abrir no AutoCAD, Revit, SolidWorks, etc. (folha inteira, com camadas)")],
+        ],
+      },
+      {
         id: "sheet",
         label: "Folha",
         groups: [
@@ -606,10 +872,12 @@ export class SchematicMode implements Mode {
     const props = this.selectionPanel();
     if (props) body.append(props);
     body.append(this.palette());
+    const lay = this.layersPanel();
+    if (lay) body.append(lay);
     body.append(
       group(
         "Folha e legenda",
-        selectField("Formato", d.sheet, [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"]] as [SheetSize, string][], (v) => {
+        selectField("Formato", d.sheet, SHEET_OPTS, (v) => {
           this.update((x) => (x.sheet = v));
           requestAnimationFrame(() => this.fitSheet());
         }),
@@ -620,7 +888,7 @@ export class SchematicMode implements Mode {
         textField("Data", d.title.date, (v) => this.update((x) => (x.title.date = v))),
         textField("Revisão", d.title.revision ?? "", (v) => this.update((x) => (x.title.revision = v))),
       ),
-      group("Navegação", h("div", { style: "color:var(--muted);font-size:12px;line-height:1.45" }, "Roda: zoom · Botão direito/meio: deslocar · W ligação · R rodar · M espelhar · Ctrl+D duplicar · Delete eliminar · F ajustar")),
+      group("Navegação", h("div", { style: "color:var(--muted);font-size:12px;line-height:1.45" }, "Roda: zoom · Botão direito/meio: deslocar · W ligação · L linha · C círculo · R rodar · M espelhar · Ctrl+D duplicar · Delete eliminar · F ajustar")),
     );
     left.append(head, h("div", { class: "panel-scroll" }, body));
   }
@@ -629,9 +897,19 @@ export class SchematicMode implements Mode {
     const d = this.doc;
     if (!this.sel.size) return null;
     if (this.sel.size > 1) {
+      const shapes = this.selShapes();
       return group(
         `${this.sel.size} elementos selecionados`,
-        h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => this.rotateSel() }, "Rodar"), h("button", { class: "btn", onclick: () => this.duplicateSel() }, "Duplicar"), h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar")),
+        shapes.length ? this.layerPicker(shapes) : null,
+        h(
+          "div",
+          { class: "btnrow" },
+          h("button", { class: "btn", onclick: () => this.rotateSel() }, "Rodar 90°"),
+          shapes.length ? h("button", { class: "btn", onclick: () => this.exactDialog("rotate") }, "Rodar…") : null,
+          shapes.length ? h("button", { class: "btn", onclick: () => this.exactDialog("scale") }, "Escalar…") : null,
+          h("button", { class: "btn", onclick: () => this.duplicateSel() }, "Duplicar"),
+          h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar"),
+        ),
       );
     }
     const id = [...this.sel][0];
@@ -665,8 +943,220 @@ export class SchematicMode implements Mode {
       requestAnimationFrame(() => t.text === "Texto" && (ta.focus(), ta.select()));
       return group("Texto", ta, numField("Altura", t.size, (v) => this.update((x) => (x.texts.find((q) => q.id === id)!.size = v)), { unit: "mm", min: 1 }));
     }
+    const sh = (d.shapes ?? []).find((q) => q.id === id);
+    if (sh) return this.shapePanel(sh);
     if (id === "bom") return group("Lista de material", h("div", { class: "btnrow" }, h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Retirar da folha")));
     return null;
+  }
+
+  /** Escolha de camada para as formas indicadas. */
+  private layerPicker(shapes: SchShape[]): HTMLElement {
+    const names = (this.doc.layers ?? []).map((l) => [l.name, l.name] as [string, string]);
+    const cur = shapes.every((q) => q.layer === shapes[0].layer) ? shapes[0].layer : "";
+    const ids = new Set(shapes.map((q) => q.id));
+    return selectField("Camada", cur, cur ? names : ([["", "(várias)"], ...names] as [string, string][]), (v) => v && this.update((x) => (x.shapes = (x.shapes ?? []).map((q) => (ids.has(q.id) ? { ...q, layer: v } : q)))));
+  }
+
+  private shapePanel(sh: SchShape): HTMLElement {
+    const id = sh.id;
+    const set = (fn: (q: SchShape) => SchShape) => this.update((x) => (x.shapes = (x.shapes ?? []).map((q) => (q.id === id ? fn(q) : q))));
+    const layerColor = this.layerMap().get(sh.layer)?.color ?? "#000000";
+    const colorIn = h("input", { type: "color", value: sh.color ?? layerColor, title: "Cor (por omissão, a da camada)" }) as HTMLInputElement;
+    colorIn.addEventListener("change", () => set((q) => ({ ...q, color: colorIn.value })));
+    const colorRow = h(
+      "div",
+      { class: "field" },
+      h("label", {}, "Cor"),
+      h("div", { style: "display:flex;gap:6px;align-items:center" }, colorIn, sh.color ? h("button", { class: "btn small", onclick: () => set((q) => ({ ...q, color: undefined })) }, "Da camada") : h("span", { style: "color:var(--muted);font-size:12px" }, "da camada")),
+    );
+    const extra: (HTMLElement | null)[] = [];
+    if (sh.kind === "text") {
+      const ta = h("textarea", { rows: 2, style: "width:100%", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }, sh.text) as HTMLTextAreaElement;
+      ta.addEventListener("change", () => set((q) => ({ ...q, text: ta.value }) as SchShape));
+      extra.push(ta, numField("Altura", sh.size, (v) => set((q) => ({ ...q, size: v }) as SchShape), { unit: "mm", min: 0.3 }), numField("Rotação", sh.rot ?? 0, (v) => set((q) => ({ ...q, rot: v || undefined }) as SchShape), { unit: "°" }));
+    } else {
+      extra.push(numField("Espessura", sh.width ?? 0.25, (v) => set((q) => ({ ...q, width: v }) as SchShape), { unit: "mm", min: 0.05 }));
+      extra.push(
+        selectField("Tipo de linha", sh.dash ?? "", [["", "Contínua"], ["3 1.5", "Tracejada"], ["6 1.5 1 1.5", "Traço-ponto (eixos)"], ["0.5 1", "Pontilhada"]], (v) => set((q) => ({ ...q, dash: v || undefined }) as SchShape)),
+      );
+      if (sh.kind === "circle") extra.push(numField("Raio", sh.r, (v) => v > 0 && set((q) => ({ ...q, r: v }) as SchShape), { unit: "mm" }));
+      if (sh.kind === "poly") {
+        let L = 0;
+        const pts = sh.closed ? [...sh.pts, sh.pts[0]] : sh.pts;
+        for (let i = 0; i + 1 < pts.length; i++) L += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        extra.push(h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0" }, `${sh.pts.length} pontos · comprimento ${L.toFixed(1)} mm`));
+        extra.push(h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!sh.closed, onchange: (e: Event) => set((q) => ({ ...q, closed: (e.target as HTMLInputElement).checked || undefined }) as SchShape) }), " Fechada"));
+      }
+    }
+    return group(
+      KIND_NAME[sh.kind],
+      this.layerPicker([sh]),
+      colorRow,
+      ...extra,
+      h(
+        "div",
+        { class: "btnrow" },
+        h("button", { class: "btn", onclick: () => this.rotateSel() }, "Rodar 90°"),
+        h("button", { class: "btn", onclick: () => this.exactDialog("rotate") }, "Rodar…"),
+        h("button", { class: "btn", onclick: () => this.duplicateSel() }, "Duplicar"),
+        h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar"),
+      ),
+    );
+  }
+
+  /** Camadas do desenho livre e imagem de fundo. */
+  private layersPanel(): HTMLElement | null {
+    const d = this.doc;
+    const layers = d.layers ?? [];
+    if (!layers.length && !d.underlay && !DRAW_TOOLS.includes(this.tool)) return null;
+    const counts = new Map<string, number>();
+    for (const sh of d.shapes ?? []) counts.set(sh.layer, (counts.get(sh.layer) ?? 0) + 1);
+    const setLayer = (name: string, fn: (l: SchLayer) => void) => this.update((x) => fn((x.layers ?? []).find((l) => l.name === name)!));
+    const rows = layers.map((l) => {
+      const col = h("input", { type: "color", value: l.color, title: "Cor da camada", style: "width:26px;height:20px;padding:0;border:0" }) as HTMLInputElement;
+      col.addEventListener("change", () => setLayer(l.name, (q) => (q.color = col.value)));
+      return h(
+        "div",
+        { class: "layer-row", style: `display:flex;align-items:center;gap:4px;padding:2px 0;${l.name === this.curLayer ? "font-weight:600" : ""}` },
+        h("input", { type: "checkbox", checked: l.visible, title: "Visível", onchange: (e: Event) => setLayer(l.name, (q) => (q.visible = (e.target as HTMLInputElement).checked)) }),
+        col,
+        h("span", { style: "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer", title: "Camada onde se desenha (clique)", onclick: () => ((this.curLayer = l.name), this.renderLeft()) }, `${l.name} (${counts.get(l.name) ?? 0})`),
+        h("button", { class: "btn small", title: l.locked ? "Desbloquear" : "Bloquear (não se seleciona)", onclick: () => setLayer(l.name, (q) => (q.locked = !q.locked || undefined)) }, l.locked ? "🔒" : "🔓"),
+        h("button", { class: "btn small", title: "Selecionar tudo desta camada", onclick: () => this.selectLayer(l.name) }, "Sel."),
+        h("button", { class: "btn small danger", title: "Eliminar a camada e o que tem", onclick: () => this.deleteLayer(l.name) }, "✕"),
+      );
+    });
+    const add = h("button", {
+      class: "btn small",
+      onclick: () => {
+        const n = prompt("Nome da nova camada:", `Camada ${layers.length + 1}`)?.trim();
+        if (!n) return;
+        this.curLayer = n;
+        if (!layers.some((l) => l.name === n)) this.update((x) => (x.layers ??= []).push({ name: n, color: "#000000", visible: true }));
+        else this.renderLeft();
+      },
+    }, "+ Camada");
+    const u = d.underlay;
+    const under = u
+      ? h(
+          "div",
+          { style: "margin-top:8px;border-top:1px solid var(--line);padding-top:6px" },
+          h("b", { style: "font-size:12px" }, "Imagem de fundo"),
+          numField("Opacidade", Math.round(u.opacity * 100), (v) => this.update((x) => x.underlay && (x.underlay.opacity = Math.max(0.05, Math.min(1, v / 100)))), { unit: "%", min: 5 }),
+          numField("Largura", Math.round(u.w * 10) / 10, (v) => v > 0 && this.update((x) => x.underlay && ((x.underlay.h *= v / x.underlay.w), (x.underlay.w = v))), { unit: "mm" }),
+          numField("X", Math.round(u.x * 10) / 10, (v) => this.update((x) => x.underlay && (x.underlay.x = v)), { unit: "mm" }),
+          numField("Y", Math.round(u.y * 10) / 10, (v) => this.update((x) => x.underlay && (x.underlay.y = v)), { unit: "mm" }),
+          h("div", { class: "btnrow" }, h("button", { class: "btn small danger", onclick: () => this.update((x) => (x.underlay = null)) }, "Retirar imagem")),
+        )
+      : null;
+    return group(
+      "Camadas do desenho",
+      layers.length ? h("div", {}, ...rows) : h("p", { style: "color:var(--muted);font-size:12px" }, `Desenha-se na camada «${this.curLayer}».`),
+      h("div", { class: "btnrow" }, add),
+      under,
+    );
+  }
+
+  private selectLayer(name: string) {
+    const l = this.layerMap().get(name);
+    if (l && (!l.visible || l.locked)) return void toast("A camada está escondida ou bloqueada.", "error");
+    this.sel = new Set((this.doc.shapes ?? []).filter((sh) => sh.layer === name).map((sh) => sh.id));
+    this.renderLeft();
+    this.render();
+  }
+
+  private deleteLayer(name: string) {
+    const n = (this.doc.shapes ?? []).filter((sh) => sh.layer === name).length;
+    if (n && !confirm(`Eliminar a camada «${name}» e os ${n} elementos que tem?`)) return;
+    this.update((x) => {
+      x.shapes = (x.shapes ?? []).filter((sh) => sh.layer !== name);
+      x.layers = (x.layers ?? []).filter((l) => l.name !== name);
+    });
+  }
+
+  // ------------------------------------------------------------ importar / exportar desenho
+
+  private importDialog() {
+    const inp = h("input", { type: "file", accept: IMPORT_ACCEPT }) as HTMLInputElement;
+    inp.addEventListener("change", async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      toast(`A ler ${f.name}…`);
+      let imp: ImportedDrawing;
+      try {
+        imp = await importDrawingFile(f);
+      } catch (err) {
+        modal("Não foi possível importar", msg("warn", (err as Error).message), [{ label: "OK", primary: true }]);
+        return;
+      }
+      this.importOptions(f.name, imp);
+    });
+    inp.click();
+  }
+
+  private importOptions(fileName: string, imp: ImportedDrawing) {
+    if (!imp.shapes.length && !imp.image) return void modal("Importar desenho", msg("warn", "O ficheiro não tem nada que se possa desenhar (linhas, arcos, círculos ou textos)."), [{ label: "OK", primary: true }]);
+    if (imp.shapes.length > MAX_SHAPES) imp.shapes = imp.shapes.slice(0, MAX_SHAPES);
+    const box = shapesBox(imp.shapes) ?? [0, 0, imp.image?.w ?? 1, imp.image?.h ?? 1];
+    const bw = box[2] - box[0], bh = box[3] - box[1];
+    let where: "here" | "new" = (this.doc.shapes?.length || this.doc.symbols.length || this.doc.wires.length) ? "new" : "here";
+    // folha: a mais pequena onde cabe a 1:1; se não couber em A0, ajusta
+    const fits = (sz: SheetSize) => bw <= SHEETS[sz][0] - 30 && bh <= SHEETS[sz][1] - 67;
+    let sheet: SheetSize = imp.realSize ? (SHEET_OPTS.map(([k]) => k).find(fits) ?? "A3") : this.doc.sheet;
+    let scale = imp.realSize && fits(sheet) ? "1" : "fit";
+    const scales: [string, string][] = [["fit", "Ajustar à folha"], ...["1", "2", "5", "10", "20", "50", "100", "200"].map((n) => [n, `1:${n}`] as [string, string])];
+    const body = h(
+      "div",
+      { style: "max-width:520px" },
+      msg("info", imp.summary + (imp.realSize ? ` Tamanho real: ${bw.toFixed(0)} × ${bh.toFixed(0)} mm.` : "")),
+      ...imp.warnings.map((w) => msg("warn", w)),
+      selectField("Onde", where, [["here", "Nesta folha"], ["new", "Numa folha de esquema nova"]], (v) => (where = v)),
+      selectField("Formato da folha", sheet, SHEET_OPTS, (v) => (sheet = v)),
+      selectField("Escala", scale, scales, (v) => (scale = v)),
+      h("p", { style: "color:var(--muted);font-size:12px;line-height:1.45" }, "Depois de importado tudo se edita como no CAD: selecione (clique ou janela), mova, rode, espelhe, escale, mude de camada ou cor, apague; desenhe linhas, círculos e arcos por cima; coloque símbolos inteligentes e ligações. Exporte de volta para DXF para o AutoCAD/Revit/SolidWorks."),
+    );
+    modal(`Importar «${fileName}»`, body, [
+      { label: "Cancelar" },
+      { label: "Importar", primary: true, action: () => this.applyImport(fileName, imp, where, sheet, scale === "fit" ? "fit" : Number(scale)) },
+    ]);
+  }
+
+  private applyImport(fileName: string, imp: ImportedDrawing, where: "here" | "new", sheet: SheetSize, scale: "fit" | number) {
+    const target: SchematicDoc =
+      where === "new" ? { ...newSchematicLike(this.doc), name: fileName.replace(/\.[^.]+$/, ""), sheet } : this.doc;
+    const placed = placeImport(imp, SHEETS[sheet], scale, target.layers ?? []);
+    const apply = (d: SchematicDoc) => {
+      d.sheet = sheet;
+      d.shapes = [...(d.shapes ?? []), ...placed.shapes];
+      d.layers = [...(d.layers ?? []), ...placed.layers];
+      if (placed.underlay) d.underlay = placed.underlay;
+    };
+    if (where === "new") {
+      apply(target);
+      this.ctx.store.update((p) => {
+        p.docs.push(target);
+        p.activeId = target.id;
+      });
+    } else {
+      this.update(apply);
+      this.sel = new Set(placed.shapes.map((q) => q.id));
+      this.renderLeft();
+      this.render();
+      requestAnimationFrame(() => this.fitSheet());
+    }
+    const sc = !imp.realSize ? "ajustado à folha; acerte a largura em Camadas → Imagem de fundo" : scale === "fit" ? `escala ≈ 1:${(1 / placed.k).toPrecision(3)}` : `escala 1:${scale}`;
+    toast(`Importado: ${placed.shapes.length} elementos${placed.underlay ? " e imagem de fundo" : ""} (${sc}).`);
+  }
+
+  /** DXF da folha inteira: moldura, legenda, símbolos, ligações e textos (camada ESQUEMA) mais o desenho livre com as suas camadas. */
+  private exportDxf() {
+    const d = this.doc;
+    const [, H] = SHEETS[d.sheet];
+    const base = readSvg(schematicFile({ ...d, shapes: [], underlay: null }, this.projectOpts(d.id)));
+    const schem = base.shapes.map((q) => ({ ...q, layer: "ESQUEMA" }));
+    const layers: SchLayer[] = [{ name: "ESQUEMA", color: "#000000", visible: true }, ...(d.layers ?? [])];
+    download(`${d.name}.dxf`, writeDxf([...schem, ...(d.shapes ?? [])], layers, H), "application/dxf");
+    toast("DXF exportado (milímetros, 1:1).");
   }
 
   private palette(): HTMLElement {
@@ -889,6 +1379,8 @@ export function symbolPreview(def: SymbolDef): SVGSVGElement {
 function newSchematicLike(cur: SchematicDoc): SchematicDoc {
   return { id: uid("sch"), kind: "schematic", name: cur.name, sheet: cur.sheet, discipline: cur.discipline, symbols: [], wires: [], texts: [], bom: null, title: { ...cur.title } };
 }
+
+const rectPts = (a: Vec2, b: Vec2): Vec2[] => [a, [b[0], a[1]], b, [a[0], b[1]]];
 
 const toCsv = (rows: (string | number)[][]) => rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
 

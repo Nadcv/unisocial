@@ -503,7 +503,7 @@ export interface DrawingNote {
   size: number;
 }
 
-export type SheetSize = "A4" | "A3" | "A2";
+export type SheetSize = "A4" | "A3" | "A2" | "A1" | "A0";
 
 export interface DrawingDoc {
   id: string;
@@ -557,6 +557,34 @@ export interface SchText {
   size: number;
 }
 
+/**
+ * Geometria livre (desenho importado de DXF/SVG/PDF ou desenhada à mão), editável como num programa de CAD 2D:
+ * linha/polilinha, arco por 3 pontos, círculo e texto. Coordenadas em mm de folha.
+ */
+export type SchShape =
+  | { id: string; kind: "poly"; layer: string; pts: Vec2[]; closed?: boolean; color?: string; width?: number; dash?: string }
+  | { id: string; kind: "arc"; layer: string; pts: [Vec2, Vec2, Vec2]; color?: string; width?: number; dash?: string }
+  | { id: string; kind: "circle"; layer: string; c: Vec2; r: number; color?: string; width?: number; dash?: string; fill?: boolean }
+  | { id: string; kind: "text"; layer: string; at: Vec2; text: string; size: number; rot?: number; color?: string };
+
+export interface SchLayer {
+  name: string;
+  color: string;
+  visible: boolean;
+  locked?: boolean;
+}
+
+/** Imagem de fundo (foto, digitalização ou página de PDF) para decalcar por cima. */
+export interface SchUnderlay {
+  href: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
+  locked?: boolean;
+}
+
 export interface SchematicDoc {
   id: string;
   kind: "schematic";
@@ -567,6 +595,10 @@ export interface SchematicDoc {
   symbols: SchSymbol[];
   wires: SchWire[];
   texts: SchText[];
+  /** geometria livre (importada ou desenhada) e as suas camadas */
+  shapes?: SchShape[];
+  layers?: SchLayer[];
+  underlay?: SchUnderlay | null;
   /** lista de material na folha (canto superior direito por omissão) */
   bom?: { x: number; y: number } | null;
   title: { author: string; company: string; drawingNo: string; date: string; revision?: string };

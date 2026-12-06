@@ -1,7 +1,7 @@
 {
   "name": "solid-cad",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "test": "node --test --experimental-strip-types tests/*.test.ts"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "replicad": "^1.2.1",
     "replicad-opencascadejs": "^1.2.1",
     "three": "^0.187.0"

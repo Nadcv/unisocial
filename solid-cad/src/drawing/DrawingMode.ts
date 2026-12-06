@@ -9,7 +9,7 @@ import { download, h, icon, modal, toast } from "../ui/dom.ts";
 import { checkField, group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { fmt, uid } from "../core/math.ts";
 
-const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
+const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 const SCALES = [10, 5, 4, 2, 1.5, 1, 0.5, 0.4, 0.25, 0.2, 0.1, 0.05, 0.04, 0.02, 0.01];
 const DIR_LABEL: Record<ViewDir, string> = { front: "Frente", back: "Trás", top: "Topo", bottom: "Baixo", left: "Esquerda", right: "Direita", iso: "Isométrica" };
 const SVGNS = "http://www.w3.org/2000/svg";

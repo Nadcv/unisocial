@@ -4,7 +4,7 @@
 import type { SchDiscipline, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
 import { DISCIPLINES, symbolDef, wireStyle, type SymbolDef } from "./symbols.ts";
 
-export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
+export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 export const GRID = 5;
 
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;

@@ -1,7 +1,8 @@
 // Desenho de um esquema em SVG (folha, símbolos, ligações, textos, legenda e lista de material).
 // Puro: o editor usa-o com realces; a exportação e a impressão sem.
 
-import type { SchematicDoc, Vec2 } from "../core/types.ts";
+import type { SchShape, SchematicDoc, Vec2 } from "../core/types.ts";
+import { shapeColor, shapeSVG } from "./geom2d.ts";
 import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
 import { symbolDef, wireStyle } from "./symbols.ts";
 import type { XRef } from "./xref.ts";
@@ -25,6 +26,12 @@ export interface RenderOpts {
   xref?: Map<string, XRef>;
   /** número da folha no projeto */
   page?: { n: number; of: number };
+  /** desenho livre já convertido (o editor guarda-o entre redesenhos) */
+  shapesHtml?: string;
+  /** forma a ser desenhada (ferramentas de desenho) */
+  drawPreview?: SchShape[];
+  /** ponto notável sob o cursor */
+  snapMark?: Vec2 | null;
 }
 
 const SEL = "#1a73e8";
@@ -52,6 +59,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     out.push(`<text x="7.5" y="${y + (H - 20) / rows / 2 + 1}" font-size="2.6" text-anchor="middle" ${FONT}>${String.fromCharCode(65 + j)}</text>`);
   }
   out.push(`<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="#000" stroke-width="0.25"/>`);
+  out.push(o.shapesHtml ?? shapesSVG(d, sel));
 
   // ligações
   for (const w of d.wires) {
@@ -131,11 +139,38 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const def = symbolDef(o.ghost.sym);
     if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${def.svg}</g>`);
   }
+  out.push(overlaySVG(o));
   if (o.hoverPin) out.push(`<circle cx="${o.hoverPin[0]}" cy="${o.hoverPin[1]}" r="1.6" fill="none" stroke="#e07000" stroke-width="0.5" pointer-events="none"/>`);
+  return out.join("");
+}
+
+/** Elementos provisórios do editor (forma a desenhar, ponto agarrado, janela de seleção): redesenham-se sozinhos. */
+export function overlaySVG(o: Pick<RenderOpts, "drawPreview" | "snapMark" | "marquee">): string {
+  const out: string[] = [];
+  for (const s of o.drawPreview ?? []) out.push(shapeSVG(s, SEL, 0.3, ' opacity="0.8" pointer-events="none"'));
+  if (o.snapMark) out.push(`<rect x="${o.snapMark[0] - 1.2}" y="${o.snapMark[1] - 1.2}" width="2.4" height="2.4" fill="none" stroke="#e07000" stroke-width="0.35" pointer-events="none"/>`);
   if (o.marquee) {
     const [a, b, c, e] = o.marquee;
     out.push(`<rect x="${Math.min(a, c)}" y="${Math.min(b, e)}" width="${Math.abs(c - a)}" height="${Math.abs(e - b)}" fill="rgba(26,115,232,0.08)" stroke="${SEL}" stroke-width="0.25" stroke-dasharray="1 0.6" pointer-events="none"/>`);
   }
+  return out.join("");
+}
+
+/** Imagem de fundo e desenho livre (por camadas; as escondidas não se desenham). */
+export function shapesSVG(d: SchematicDoc, sel: Set<string> = new Set()): string {
+  const out: string[] = [];
+  const u = d.underlay;
+  if (u) out.push(`<image href="${esc(u.href)}" x="${u.x}" y="${u.y}" width="${u.w}" height="${u.h}" opacity="${u.opacity}" preserveAspectRatio="none" pointer-events="none"/>`);
+  if (!d.shapes?.length) return out.join("");
+  const layers = new Map((d.layers ?? []).map((l) => [l.name, l]));
+  out.push(`<g pointer-events="none">`);
+  for (const s of d.shapes) {
+    if (layers.get(s.layer)?.visible === false) continue;
+    const isSel = sel.has(s.id);
+    const w = s.kind === "text" ? 0 : (s.width ?? 0.25);
+    out.push(shapeSVG(s, isSel ? SEL : shapeColor(s, layers), isSel ? w + 0.25 : w));
+  }
+  out.push(`</g>`);
   return out.join("");
 }
 
