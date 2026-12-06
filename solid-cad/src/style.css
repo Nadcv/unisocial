@@ -1856,3 +1856,13 @@ textarea {
   width: 100%;
   height: auto;
 }
+.calc-form .field {
+  grid-template-columns: minmax(150px, 1.3fr) 1fr;
+  margin-bottom: 3px;
+}
+.calc-form .field:has(textarea) {
+  grid-template-columns: 1fr;
+}
+.calc-cols {
+  grid-template-columns: 210px minmax(380px, 430px) minmax(320px, 1fr);
+}

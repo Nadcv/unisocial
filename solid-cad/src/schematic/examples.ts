@@ -172,9 +172,62 @@ export function telecomExample(): SchematicDoc {
   return d;
 }
 
+/** Subestação 60/15 kV com dois transformadores de 20 MVA: unifilar com painéis de linha, barramento,
+ * painéis de transformador, barramento de 15 kV e saídas (cabos, bateria de condensadores, TSA). */
+export function substationExample(): SchematicDoc {
+  const d = newSchematic("Esquema unifilar — subestação 60/15 kV", "elec");
+  txt(d, 20, 14, "SUBESTAÇÃO 60/15 kV — 2 × 20 MVA", 4);
+  const HV = "e_hv", MV = "e_mv", BUS = "e_hv_bus";
+  // painéis de linha de 60 kV
+  for (const [i, x] of [80, 200].entries()) {
+    const n = i + 1;
+    const line = place(d, "hv_line_out", x, 22, { tag: `L${n}`, label: `Linha 60 kV ${n}`, rot: 180 });
+    const fa = place(d, "hv_arrester", x - 20, 45, { tag: `FA${n}`, value: "Ur 60 kV" });
+    const qs = place(d, "hv_disc_earth", x, 45, { tag: `Q${n}1`, label: "Seccionador de linha" });
+    const qf = place(d, "hv_cb", x, 67, { tag: `Q${n}0`, label: "Disjuntor SF6", value: "1250 A 31,5 kA" });
+    const ti = place(d, "hv_ct", x, 87, { tag: `TI${n}`, value: "400-800/1/1 A" });
+    connect(d, pinPos(line, "1"), pinPos(qs, "1"), HV);
+    connect(d, [x, 34], pinPos(fa, "1"), HV, { hFirst: true });
+    connect(d, pinPos(qs, "2"), pinPos(qf, "1"), HV);
+    connect(d, pinPos(qf, "2"), pinPos(ti, "1"), HV);
+    connect(d, pinPos(ti, "2"), [x, 105], HV);
+  }
+  connect(d, [50, 105], [250, 105], BUS, { label: "Barramento 60 kV" });
+  const tt = place(d, "hv_vt", 240, 120, { tag: "TT1", value: "60:√3/0,1:√3 kV" });
+  connect(d, [240, 105], pinPos(tt, "1"), HV);
+  txt(d, 30, 103, "60 kV", 3.5);
+  // painéis de transformador
+  for (const [i, x] of [110, 170].entries()) {
+    const n = i + 1;
+    const qs = place(d, "hv_disc", x, 120, { tag: `Q${n}3`, label: "Seccionador de barramento" });
+    const qf = place(d, "hv_cb", x, 142, { tag: `Q${n}4`, label: "Disjuntor AT" });
+    const fa = place(d, "hv_arrester", x - 20, 165, { tag: `FT${n}` });
+    const tr = place(d, "hv_tr2_oltc", x, 170, { tag: `TP${n}`, label: "60/15 kV 20 MVA", value: "YNd11 uk 10 %" });
+    const qm = place(d, "hv_cb_draw", x, 200, { tag: `Q${n}5`, label: "Disjuntor MT", value: "1250 A 25 kA" });
+    connect(d, [x, 105], pinPos(qs, "1"), HV);
+    connect(d, pinPos(qs, "2"), pinPos(qf, "1"), HV);
+    connect(d, pinPos(qf, "2"), pinPos(tr, "1"), HV);
+    connect(d, [x, 154], pinPos(fa, "1"), HV, { hFirst: true });
+    connect(d, pinPos(tr, "2"), pinPos(qm, "1"), MV);
+    connect(d, pinPos(qm, "2"), [x, 222], MV);
+  }
+  connect(d, [25, 222], [225, 222], BUS, { label: "Barramento 15 kV" });
+  txt(d, 14, 220, "15 kV", 3.5);
+  // saídas de 15 kV
+  const feeders: [number, string, string][] = [[35, "hv_cable_out", "Saída 1"], [62, "hv_cable_out", "Saída 2"], [89, "hv_cable_out", "Saída 3"], [140, "hv_cable_out", "Saída 4"], [167, "hv_capbank", "Bateria 2,4 Mvar"], [197, "hv_aux_tr", "TSA 250 kVA"]];
+  feeders.forEach(([x, sym, label], k) => {
+    const qf = place(d, "hv_cb_draw", x, 240, { tag: `Q${30 + k}`, label: k < 4 ? undefined : "" });
+    connect(d, [x, 222], pinPos(qf, "1"), MV);
+    const out = place(d, sym, x, sym === "hv_aux_tr" ? 262 : 260, { tag: sym === "hv_capbank" ? "C1" : sym === "hv_aux_tr" ? "TSA" : `W${k + 1}`, label });
+    connect(d, pinPos(qf, "2"), pinPos(out, "1"), MV);
+  });
+  return d;
+}
+
 export const schematicExamples = () => [
   { name: "Elétrico", desc: "Potência e comando de um grupo condensador", make: electricalExample },
   { name: "Refrigeração", desc: "Circuito de expansão direta com recipiente", make: refrigerationExample },
   { name: "Hidráulico", desc: "Central com distribuidor 4/2 e cilindro", make: hydraulicExample },
   { name: "Telecomunicações", desc: "Fibra, firewall, switch PoE, Wi-Fi e câmaras", make: telecomExample },
+  { name: "Subestação 60/15 kV", desc: "Unifilar AT/MT: linhas, barramentos, 2 transformadores de 20 MVA e saídas", make: substationExample },
 ];

@@ -5,6 +5,7 @@
 
 import type { SchDiscipline } from "../core/types.ts";
 import { EXTRA_SYMBOLS } from "./symbolsExtra.ts";
+import { HV_SYMBOLS } from "./symbolsHV.ts";
 
 export interface SymPin {
   id: string;
@@ -660,6 +661,7 @@ export const SYMBOLS: SymbolDef[] = [
     svg: teleBox(T(0, 0, prefix, 3.2, "bold")), pins: telePins(), box: TELE_BOX,
   })),
   ...EXTRA_SYMBOLS,
+  ...HV_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);
@@ -683,6 +685,10 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "e_dc", disc: "elec", name: "Comando 24 V DC", color: "#7b1fa2", width: 0.35 },
   { id: "e_buried", disc: "elec", name: "Canalização enterrada", color: "#111", width: 0.5, dash: "4 1.5" },
   { id: "e_bus", disc: "elec", name: "Comunicação (RS485 / Modbus)", color: "#e07000", width: 0.35, dash: "2 1" },
+  { id: "e_hv", disc: "elec", name: "Ligação AT / MAT", color: "#111", width: 0.7 },
+  { id: "e_hv_bus", disc: "elec", name: "Barramento AT / MT", color: "#111", width: 1.4 },
+  { id: "e_mv", disc: "elec", name: "Ligação MT", color: "#1f5fbf", width: 0.6 },
+  { id: "e_lp", disc: "elec", name: "Condutor de para-raios / terra", color: "#2f9e44", width: 0.6, dash: "5 1.5" },
   { id: "r_discharge", disc: "refr", name: "Descarga (gás quente)", color: "#c9302c", width: 0.7 },
   { id: "r_liquid", disc: "refr", name: "Líquido", color: "#e07000", width: 0.7 },
   { id: "r_suction", disc: "refr", name: "Aspiração", color: "#1f5fbf", width: 0.7 },
