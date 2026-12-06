@@ -6,6 +6,7 @@
 //   mesmo ficheiro duas vezes.
 
 import * as R from "replicad";
+import { stepKey } from "./stepTree.ts";
 
 const HASH_MAX = 2147483647;
 
@@ -48,16 +49,7 @@ export function installFastTopology() {
 // ------------------------------------------------------------ cache de STEP
 
 const stepCache: { key: string; shape: R.AnyShape }[] = [];
-
-/** Chave rápida do texto (comprimento + amostras), suficiente para reconhecer o mesmo ficheiro. */
-export function stepKey(text: string): string {
-  let h = 2166136261;
-  const n = text.length;
-  const stride = Math.max(1, Math.floor(n / 200000));
-  for (let i = 0; i < n; i += stride) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  for (let i = Math.max(0, n - 4096); i < n; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return `${n}:${(h >>> 0).toString(36)}`;
-}
+export { stepKey };
 
 /** Lê um STEP (ou devolve uma cópia leve da última leitura do mesmo ficheiro). */
 export async function importStepCached(text: string): Promise<R.AnyShape> {

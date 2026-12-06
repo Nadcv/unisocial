@@ -9,7 +9,7 @@ import type { Kernel } from "../kernel/client.ts";
 import { CATEGORIES, LANGS, WEB_SOURCES, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
 import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
-import { splitToParts } from "./splitModel.ts";
+import { splitAny } from "./splitModel.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 
@@ -114,7 +114,7 @@ export function openLibrary(opts: LibraryOptions) {
     toast(L("splitting"));
     let parts: PartDoc[];
     try {
-      parts = await splitToParts(opts.kernel, e.name, e.step, { ports: e.ports, owner: opts.assemblyId ?? undefined, material: e.manufacturer || e.reference, smallLabel: L("small") });
+      parts = await splitAny(opts.kernel, e.name, { step: e.step }, { ports: e.ports, owner: opts.assemblyId ?? undefined, material: e.manufacturer || e.reference, smallLabel: L("small") });
     } catch (err) {
       return toast((err as Error).message, "error");
     }

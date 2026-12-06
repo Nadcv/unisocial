@@ -6,6 +6,7 @@ import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
 import { buildPart, edgeInfo, faceGeom, splitStep } from "./build.ts";
+import { splitTree } from "./stepSplit.ts";
 import { importStepCached, installFastTopology, meshTolerance } from "./topo.ts";
 import { CAMERAS } from "./cameras.ts";
 import { profileOf } from "./profile.ts";
@@ -210,6 +211,8 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
     }
     case "splitStep":
       return { result: await splitStep(msg.data, msg.maxParts) };
+    case "splitTree":
+      return { result: await splitTree(msg.data, msg.path, msg.maxParts) };
     case "checkStep": {
       // a forma lida fica em cache: a construção da peça a seguir não volta a ler o ficheiro
       const s = await importStepCached(msg.data);

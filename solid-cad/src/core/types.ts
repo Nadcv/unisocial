@@ -277,6 +277,8 @@ export interface PartDoc {
   ports?: Port[];
   /** id da montagem dona: peças da biblioteca não aparecem como separadores */
   embedded?: string;
+  /** peça tirada de um STEP com árvore de montagem: ficheiro original (guardado à parte) e caminho, para separar por níveis */
+  stepSrc?: { key: string; path: number[] };
 }
 
 /** Ligação de tubagem de um componente: ponto, direção de saída e diâmetro do tubo. */

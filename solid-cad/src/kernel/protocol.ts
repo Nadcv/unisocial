@@ -54,6 +54,7 @@ export type Request =
   | { type: "profile"; items: PlacedPart[]; dir: ViewDir; at?: number }
   | { type: "checkStep"; data: string }
   | { type: "splitStep"; data: string; maxParts: number }
+  | { type: "splitTree"; data: string; path: number[]; maxParts: number }
   | { type: "interference"; items: (PlacedPart & { key: string })[]; minVolume: number };
 
 /** Contorno de corte: secção da peça a meia espessura, vista segundo "dir" (caminhos SVG, y para baixo). */
@@ -83,4 +84,10 @@ export interface StepSolid {
   bbox: [Vec3, Vec3];
   /** número de sólidos juntos nesta peça (peças pequenas agrupadas) */
   count: number;
+  /** nome dado pelo fabricante (árvore do STEP) */
+  name?: string;
+  /** caminho na árvore do STEP (ids das ocorrências): esta peça ainda se pode separar por níveis */
+  path?: number[];
+  /** peças (folhas da árvore) que esta contém */
+  leaves?: number;
 }

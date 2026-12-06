@@ -121,6 +121,11 @@ export class Kernel {
     return this.call({ type: "splitStep", data, maxParts }, "a separar o STEP em peças") as Promise<StepSolid[]>;
   }
 
+  /** Peças de um nível da árvore de montagem do STEP (null se o ficheiro não tiver árvore). */
+  splitTree(data: string, path: number[] = [], maxParts = 120): Promise<StepSolid[] | null> {
+    return this.call({ type: "splitTree", data, path, maxParts }, "a separar o modelo pelos conjuntos do fabricante") as Promise<StepSolid[] | null>;
+  }
+
   checkStep(data: string): Promise<number> {
     return this.call({ type: "checkStep", data }, "a ler o ficheiro STEP") as Promise<number>;
   }

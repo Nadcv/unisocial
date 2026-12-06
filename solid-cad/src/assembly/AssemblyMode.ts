@@ -9,7 +9,7 @@ import type { BuildReply } from "../kernel/protocol.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { contextMenu, download, h, icon, modal, toast } from "../ui/dom.ts";
 import { saveUserLib } from "../library/userlib.ts";
-import { importedStep, shortName, splitToParts } from "../library/splitModel.ts";
+import { importedStep, shortName, splitAny } from "../library/splitModel.ts";
 import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
@@ -640,7 +640,7 @@ export class AssemblyMode implements Mode {
     toast("A separar em peças…");
     let parts: PartDoc[];
     try {
-      parts = await splitToParts(this.ctx.kernel, part.name.replace(/ — .*$/, ""), step, { maxParts: 50, ports: part.ports ?? [], owner: this.asmId, material: part.material.name });
+      parts = await splitAny(this.ctx.kernel, part.name.replace(/ — .*$/, ""), { step, stepSrc: part.stepSrc }, { ports: part.ports ?? [], owner: this.asmId, material: part.material.name });
     } catch (e) {
       return toast("Não foi possível separar: " + (e as Error).message, "error");
     }
@@ -1249,7 +1249,7 @@ export class AssemblyMode implements Mode {
       onInsertMany: (parts, name) => {
         const position = this.asm.components.length ? this.nextComponentPosition() : ([0, 0, 0] as Vec3);
         const first = this.asm.components.length === 0;
-        const comps: Component[] = parts.map((part, i) => ({ id: uid("c"), partId: part.id, name: `${part.name}<1>`, transform: { position: [...position] as Vec3, rotation: [0, 0, 0] }, fixed: first && i === 0 }));
+        const comps: Component[] = parts.map((part, i) => ({ id: uid("c"), partId: part.id, name: `${shortName(part.name)}<1>`, transform: { position: [...position] as Vec3, rotation: [0, 0, 0] }, fixed: first && i === 0 }));
         this.ctx.store.update((pr) => {
           pr.docs.push(...parts);
           (pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc).components.push(...comps);

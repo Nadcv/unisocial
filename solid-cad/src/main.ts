@@ -19,7 +19,7 @@ import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
-import { openAsAssembly } from "./library/splitModel.ts";
+import { openAsAssembly, shortName } from "./library/splitModel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
 const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing", schematic: "schematic" } as const;
@@ -472,7 +472,7 @@ class App implements AppCtx {
         const asm = newAssembly(name);
         parts.forEach((part, i) => {
           part.embedded = asm.id;
-          asm.components.push({ id: "c_" + Math.random().toString(36).slice(2, 8), partId: part.id, name: `${part.name}<1>`, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, fixed: i === 0 });
+          asm.components.push({ id: "c_" + Math.random().toString(36).slice(2, 8), partId: part.id, name: `${shortName(part.name)}<1>`, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, fixed: i === 0 });
         });
         this.store.update((p) => {
           p.docs.push(...parts, asm);
