@@ -30,6 +30,7 @@ const SCH_DESC: Record<SchDiscipline, string> = {
   refr: "Circuito frigorífico (EN 1861)",
   mech: "Mecânico, hidráulico e pneumático (ISO 1219)",
   tele: "Redes de dados, fibra e videovigilância",
+  fire: "Deteção, rede de incêndio, sprinklers e sinalização (SCIE)",
 };
 
 class App implements AppCtx {
@@ -378,7 +379,7 @@ class App implements AppCtx {
   }
 
   addSchematic(disc: SchDiscipline) {
-    const base = { elec: "Esquema elétrico", refr: "Esquema frigorífico", mech: "Esquema hidráulico", tele: "Esquema de rede" }[disc];
+    const base = { elec: "Esquema elétrico", refr: "Esquema frigorífico", mech: "Esquema hidráulico", tele: "Esquema de rede", fire: "Planta de segurança contra incêndio" }[disc];
     const doc = newSchematic(this.store.nextName(base + " "), disc);
     this.store.update((p) => {
       p.docs.push(doc);

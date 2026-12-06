@@ -19,7 +19,7 @@ test("símbolos: ids únicos, pinos na grelha de 5 mm e dentro da caixa, também
     }
     assert.ok(s.svg.length > 10);
   }
-  for (const d of ["elec", "refr", "mech", "tele"]) assert.ok(WIRE_STYLES.some((w) => w.disc === d));
+  for (const d of ["elec", "refr", "mech", "tele", "fire"]) assert.ok(WIRE_STYLES.some((w) => w.disc === d));
 });
 
 test("ligações acompanham o símbolo quando se move e roda", () => {

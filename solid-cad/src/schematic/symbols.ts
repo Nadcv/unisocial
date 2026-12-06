@@ -4,6 +4,7 @@
 // Puro (sem DOM): usado pelo editor, pela exportação e pelos testes.
 
 import type { SchDiscipline } from "../core/types.ts";
+import { EXTRA_SYMBOLS } from "./symbolsExtra.ts";
 
 export interface SymPin {
   id: string;
@@ -35,6 +36,7 @@ export const DISCIPLINES: [SchDiscipline, string][] = [
   ["refr", "Refrigeração"],
   ["mech", "Mecânico / hidráulico"],
   ["tele", "Telecomunicações"],
+  ["fire", "Incêndio e sinalização"],
 ];
 
 // ------------------------------------------------------------ ajudas de desenho
@@ -657,6 +659,7 @@ export const SYMBOLS: SymbolDef[] = [
     id, disc: "tele" as SchDiscipline, group: "ITED — simbologia portuguesa", name, prefix, keywords: keywords + " simbologia portuguesa",
     svg: teleBox(T(0, 0, prefix, 3.2, "bold")), pins: telePins(), box: TELE_BOX,
   })),
+  ...EXTRA_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);
@@ -678,6 +681,7 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "e_pe", disc: "elec", name: "Terra (PE)", color: "#2f9e44", width: 0.5, dash: "3 1" },
   { id: "e_control", disc: "elec", name: "Comando 230 V", color: "#c62828", width: 0.35 },
   { id: "e_dc", disc: "elec", name: "Comando 24 V DC", color: "#7b1fa2", width: 0.35 },
+  { id: "e_buried", disc: "elec", name: "Canalização enterrada", color: "#111", width: 0.5, dash: "4 1.5" },
   { id: "e_bus", disc: "elec", name: "Comunicação (RS485 / Modbus)", color: "#e07000", width: 0.35, dash: "2 1" },
   { id: "r_discharge", disc: "refr", name: "Descarga (gás quente)", color: "#c9302c", width: 0.7 },
   { id: "r_liquid", disc: "refr", name: "Líquido", color: "#e07000", width: 0.7 },
@@ -694,6 +698,13 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "t_coax", disc: "tele", name: "Coaxial", color: "#111", width: 0.6 },
   { id: "t_rs485", disc: "tele", name: "RS485 / Modbus", color: "#7b1fa2", width: 0.45, dash: "2 1" },
   { id: "t_wireless", disc: "tele", name: "Sem fios", color: "#888", width: 0.35, dash: "0.6 1.2" },
+  { id: "f_loop", disc: "fire", name: "Laço de deteção (SADI)", color: "#c62828", width: 0.4 },
+  { id: "f_sounder", disc: "fire", name: "Circuito de sirenes / alarme", color: "#c62828", width: 0.4, dash: "3 1" },
+  { id: "f_control", disc: "fire", name: "Comando (desenfumagem, extinção, portas)", color: "#e07000", width: 0.35, dash: "2 1" },
+  { id: "f_water", disc: "fire", name: "Rede de incêndio armada (água)", color: "#b71c1c", width: 0.7 },
+  { id: "f_sprinkler", disc: "fire", name: "Rede de sprinklers", color: "#d32f2f", width: 0.6, dash: "5 1.5" },
+  { id: "f_dry_riser", disc: "fire", name: "Coluna seca", color: "#6d1b1b", width: 0.7, dash: "6 1.5 1 1.5" },
+  { id: "f_gas", disc: "fire", name: "Tubagem de gás / agente extintor", color: "#7b1fa2", width: 0.5 },
 ];
 
 export const wireStyle = (id: string) => WIRE_STYLES.find((w) => w.id === id) ?? WIRE_STYLES[0];

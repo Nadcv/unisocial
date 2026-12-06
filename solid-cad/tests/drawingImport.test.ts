@@ -177,3 +177,19 @@ test("colocar na folha: 1:1 centra, ajustar escala, camadas repetidas mudam de n
   const fit = placeImport(imp, [420, 297], "fit");
   assert.ok(Math.abs(fit.k - 3.9) < 1e-9, String(fit.k));
 });
+
+test("incêndio e sinalização: todos os símbolos exportam para SVG e DXF", async () => {
+  const { newSchematic } = await import("../src/schematic/model.ts");
+  const { SYMBOLS } = await import("../src/schematic/symbols.ts");
+  const { schematicFile } = await import("../src/schematic/render.ts");
+  const d = newSchematic("SCIE", "fire");
+  const fire = SYMBOLS.filter((s) => s.disc === "fire");
+  assert.ok(fire.length > 100);
+  assert.ok(fire.some((s) => s.group.startsWith("Sinalização")) && fire.some((s) => s.id === "f_smoke"));
+  fire.forEach((s, i) => d.symbols.push({ id: "s" + i, sym: s.id, x: 30 + (i % 12) * 30, y: 30 + Math.floor(i / 12) * 25, rot: 0, tag: s.prefix + i }));
+  const svg = schematicFile(d);
+  const { shapes } = readSvg(svg);
+  assert.ok(shapes.length > fire.length * 3);
+  const dxf = writeDxf(shapes, [{ name: "ESQUEMA", color: "#000000", visible: true }], 297);
+  assert.ok(readDxf(dxf).shapes.length > 0);
+});

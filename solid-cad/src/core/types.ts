@@ -521,7 +521,7 @@ export interface DrawingDoc {
 
 // ------------------------------------------------------------ esquemas 2D
 
-export type SchDiscipline = "elec" | "refr" | "mech" | "tele";
+export type SchDiscipline = "elec" | "refr" | "mech" | "tele" | "fire";
 
 /** Símbolo colocado num esquema (posição em mm de folha, na grelha). */
 export interface SchSymbol {
