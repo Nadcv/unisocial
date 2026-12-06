@@ -541,6 +541,8 @@ export interface SchSymbol {
   value?: string;
   /** dados do circuito (aparelhos de proteção do quadro) para o cálculo de cabos e proteções */
   load?: CircuitLoad;
+  /** cor do aparelho (bornes: cinzento, azul, verde-amarelo "ge", vermelho…) */
+  color?: string;
 }
 
 export type LoadKind = "luz" | "tomadas" | "motor" | "aquecimento" | "outro";
@@ -579,6 +581,24 @@ export interface SchWire {
   cable?: SchCable;
 }
 
+/** Disposição do quadro (vista frontal da placa de montagem e da porta) */
+export interface SchPanel {
+  /** dimensões interiores do armário (mm) */
+  W: number;
+  H: number;
+  D: number;
+  /** largura da calha ranhurada (mm) */
+  duct: number;
+  /** ordem manual dos aparelhos (identificações) */
+  order?: string[];
+  /** fila manual de cada aparelho (1 = de cima) */
+  row?: Record<string, number>;
+  /** aparelhos retirados do quadro (montados no campo) */
+  off?: string[];
+  material: "metal" | "poliester" | "plastico";
+  /** reserva de espaço nas calhas (%) */
+  reserve: number;
+}
 /** Régua de bornes montada em calha DIN */
 export interface SchStrip {
   /** secção nominal dos bornes de passagem (mm²) */
@@ -683,6 +703,8 @@ export interface SchematicDoc {
   board?: SchBoard;
   /** configuração das réguas de bornes (por identificação X1, X2…) */
   strips?: Record<string, SchStrip>;
+  /** quadro elétrico: armário, calhas e disposição dos aparelhos */
+  panel?: SchPanel;
   title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
 }
 

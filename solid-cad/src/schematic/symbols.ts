@@ -162,10 +162,27 @@ export const SYMBOLS: SymbolDef[] = [
     svg: P("M0 -10V-3M0 3V10M0 -3L2.5 2") + C(0, -3, 0.6, ` fill="currentColor"`), pins: [pin("1", 0, -10), pin("2", 0, 10)], box: [-2, -10, 3, 10],
   },
   {
-    id: "e_terminal_2l", disc: "elec", group: "Alimentação e proteção", name: "Borne de dois níveis", prefix: "X",
+    id: "e_terminal_2l", disc: "elec", group: "Alimentação e proteção", name: "Borne duplo (dois níveis)", prefix: "X",
     keywords: "borne dois niveis duplo andares terminal double level regua",
     svg: P("M-5 -5V-1.5M-5 1.5V5M5 -5V-1.5M5 1.5V5") + C(-5, 0, 1.5) + C(5, 0, 1.5) + P("M-7 -2.5h14v5h-14z", ` stroke-dasharray="1 0.8"`),
     pins: [pin("1", -5, -5), pin("2", -5, 5), pin("3", 5, -5), pin("4", 5, 5)], box: [-7, -5, 7, 5],
+  },
+  {
+    id: "e_terminal_l", disc: "elec", group: "Alimentação e proteção", name: "Borne de fase (L)", prefix: "X",
+    keywords: "borne fase l terminal phase linha regua",
+    svg: P("M0 -5V-1.5M0 1.5V5") + C(0, 0, 1.5) + T(4, 1, "L", 2.5), pins: [pin("1", 0, -5), pin("2", 0, 5)], box: [-2, -5, 6, 5],
+  },
+  {
+    id: "e_terminal_4c", disc: "elec", group: "Alimentação e proteção", name: "Borne quádruplo (4 ligações: 2 + 2)", prefix: "X",
+    keywords: "borne quadruplo 4 ligacoes quatro condutores quattro terminal 4 conductor regua",
+    svg: P("M-5 -5V-2.5L-1.5 0M5 -5V-2.5L1.5 0M-5 5V2.5L-1.5 0M5 5V2.5L1.5 0") + C(0, 0, 1.5),
+    pins: [pin("1", -5, -5), pin("2", -5, 5), pin("3", 5, -5), pin("4", 5, 5)], box: [-6, -5, 6, 5],
+  },
+  {
+    id: "e_terminal_3l", disc: "elec", group: "Alimentação e proteção", name: "Borne de três níveis L / N / PE (instalação)", prefix: "X",
+    keywords: "borne tres niveis instalacao fase neutro terra l n pe triplo terminal 3 level regua",
+    svg: P("M-5 -5V-1.5M-5 1.5V5M0 -5V-1.5M0 1.5V5M5 -5V-1.5M5 1.5V5") + C(-5, 0, 1.5) + C(0, 0, 1.5) + C(5, 0, 1.5) + P("M-7 -2.5h14v5h-14z", ` stroke-dasharray="1 0.8"`) + T(-5, -6.5, "L", 1.8) + T(0, -6.5, "N", 1.8) + T(5, -6.5, "PE", 1.8),
+    pins: [pin("1", -5, -5), pin("2", -5, 5), pin("3", 0, -5), pin("4", 0, 5), pin("5", 5, -5), pin("6", 5, 5)], box: [-7, -8, 7, 5],
   },
 
   // ================================================== elétrico — comando

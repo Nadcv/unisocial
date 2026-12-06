@@ -2,6 +2,7 @@
 // (espelho de contactos), lista de bornes e lista de material do projeto. Puro (testado).
 
 import { buildStrips, stripsMaterial } from "./terminals.ts";
+import { layoutPanel } from "./panel.ts";
 import { cableInfo, cableTotalsOf } from "./cables.ts";
 import type { AnyDoc, SchematicDoc, SchSymbol, Vec2 } from "../core/types.ts";
 import { SHEETS, natural, nets, pinsOf, schBom, tagRange } from "./model.ts";
@@ -152,7 +153,10 @@ export function projectBom(docs: AnyDoc[], asmRows: { name: string; detail: stri
   for (const d of schematicSheets(docs)) {
     const strips = buildStrips(d);
     const extra: { name: string; value: string; qty: number; unit: string; tags: string[] }[] = [
-      ...stripsMaterial(strips).map((it) => ({ name: it.name, value: it.ref, qty: it.qty, unit: it.unit, tags: [] as string[] })),
+      ...stripsMaterial(strips)
+        .filter((it) => !d.panel || !/^(Calha|Parafuso de fixação)/.test(it.name))
+        .map((it) => ({ name: it.name, value: it.ref, qty: it.qty, unit: it.unit, tags: [] as string[] })),
+      ...(d.panel ? layoutPanel(d).items.filter((it) => it.qty > 0).map((it) => ({ name: it.name, value: it.ref, qty: it.qty, unit: it.unit, tags: [] as string[] })) : []),
       ...cableTotalsOf(d).map((c) => ({ name: `Cabo ${cableInfo(c.type)?.name ?? c.type}`, value: c.comp, qty: c.order, unit: "m", tags: [] as string[] })),
     ];
     for (const r of extra) {

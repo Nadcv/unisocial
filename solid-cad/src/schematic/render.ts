@@ -8,6 +8,7 @@ import { symbolDef, wireStyle } from "./symbols.ts";
 import type { XRef } from "./xref.ts";
 import { roomsSVG } from "./plan.ts";
 import { wireCaption } from "./cables.ts";
+import { kindOfSym, termColor } from "./terminals.ts";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = `font-family="Arial, sans-serif"`;
@@ -103,7 +104,13 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const color = isSel ? SEL : "#000";
     const [x0, y0, x1, y1] = symBox(s, def);
     if (o.interactive) out.push(`<rect data-sym="${s.id}" x="${x0 - 1}" y="${y0 - 1}" width="${x1 - x0 + 2}" height="${y1 - y0 + 2}" fill="${isSel ? "rgba(26,115,232,0.08)" : "transparent"}" stroke="${isSel ? SEL : "none"}" stroke-width="0.2" stroke-dasharray="1 0.8" style="cursor:move"/>`);
-    out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${def.svg}</g>`);
+    let svg = def.svg;
+    const tk = kindOfSym(s.sym);
+    if (tk) {
+      const [cid, , hex] = termColor(tk, s.color);
+      if (cid !== "grey") svg = svg.replace(/<circle ([^>]*?)\/>/g, (m, at: string) => (/fill=/.test(at) ? m : `<circle fill="${cid === "ge" ? "#7cc576" : hex}" ${at}/>`));
+    }
+    out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${svg}</g>`);
     // identificação, descrição e referência (sempre direitas)
     const tx = x1 + 1.5;
     const lines = [s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());

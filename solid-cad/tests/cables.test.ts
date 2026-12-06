@@ -89,3 +89,66 @@ test("régua de bornes: pontes, tampas, calha e ponteiras", () => {
   assert.ok(pb.some((r) => r.name.startsWith("Batente")));
   assert.ok(!pb.some((r) => r.name === "Borne"));
 });
+
+test("bornes duplo, quádruplo, três níveis e cores", async () => {
+  const { termColor, kindOfSym, KIND_SYM } = await import("../src/schematic/terminals.ts");
+  assert.equal(kindOfSym("e_terminal_4c"), "4c");
+  assert.equal(KIND_SYM["3l"], "e_terminal_3l");
+  assert.equal(termColor("pe")[0], "ge");
+  assert.equal(termColor("n")[1], "azul");
+  assert.equal(termColor("pass", "red")[1], "vermelho");
+  const d = newSchematic("t");
+  const a = place(d, "e_terminal_4c", 100, 100, { tag: "X5", value: "1" });
+  place(d, "e_terminal_3l", 120, 100, { tag: "X5", value: "2" });
+  place(d, "e_terminal_l", 140, 100, { tag: "X5", value: "3", color: "brown" });
+  connect(d, pinPos(a, "1"), [95, 60], "e_power");
+  connect(d, pinPos(a, "3"), [105, 60], "e_power");
+  const [s] = buildStrips(d);
+  assert.deepEqual(s.terms.map((t) => t.kind), ["4c", "3l", "l"]);
+  assert.equal(s.terms[0].wires[0], 2);
+  assert.equal(s.warnings.filter((w) => /fios no mesmo lado/.test(w)).length, 0);
+  assert.ok(s.items.some((i) => /quádruplo/.test(i.name)));
+  assert.ok(s.items.some((i) => /fase .*castanho/.test(i.name)));
+  assert.equal(s.items.find((i) => i.name.startsWith("Marcadores"))!.qty, 1);
+});
+
+test("quadro: aparelhos nas calhas, porta, armário e material", async () => {
+  const { layoutPanel, fitEnclosure, panelSvg, panelDevices } = await import("../src/schematic/panel.ts");
+  const d = newSchematic("q");
+  place(d, "e_isolator3", 0, 0, { tag: "Q0" });
+  for (let i = 1; i <= 12; i++) place(d, "e_ul_cb1", 0, 0, { tag: "Q" + i });
+  place(d, "e_rcd", 0, 0, { tag: "Q20" });
+  place(d, "e_contactor3", 0, 0, { tag: "K1", value: "LC1D09" });
+  place(d, "e_coil", 0, 0, { tag: "K1" });
+  place(d, "e_coil", 0, 0, { tag: "K2" });
+  place(d, "e_pb_no", 0, 0, { tag: "S1" });
+  place(d, "e_estop", 0, 0, { tag: "S0" });
+  place(d, "e_motor3", 0, 0, { tag: "M1" });
+  for (let i = 1; i <= 10; i++) place(d, "e_terminal", 300 + i * 10, 300, { tag: "X1", value: String(i) });
+  const devs = panelDevices(d);
+  assert.equal(devs.find((x) => x.tag === "K1")!.kind, "cont");
+  assert.equal(devs.find((x) => x.tag === "K2")!.kind, "relay");
+  assert.ok(!devs.some((x) => x.tag === "M1"));
+  const L = layoutPanel(d, { W: 400, H: 500 });
+  assert.equal(L.door.length, 2);
+  assert.equal(L.devs.find((x) => x.tag === "Q0")!.row, 1);
+  // a régua vai para uma fila própria, a última
+  const xr = L.devs.find((x) => x.tag === "X1")!;
+  assert.equal(xr.row, L.rows.length);
+  assert.ok(L.devs.filter((x) => x.row === 1).reduce((a, x) => a + x.w, 0) <= L.x1 - L.x0);
+  for (const r of L.rows) assert.ok(r.used <= L.x1 - L.x0 + 2);
+  assert.match(panelSvg(L), /^<svg/);
+  // pequeno de mais → aviso; ajustar escolhe um que chega
+  assert.ok(layoutPanel(d, { W: 300, H: 300 }).warnings.some((w) => /Altura/.test(w)));
+  const f = fitEnclosure(d)!;
+  assert.ok(f[0] * f[1] <= 400 * 600);
+  assert.ok(!layoutPanel(d, { W: f[0], H: f[1] }).warnings.some((w) => /Altura|não cabe/.test(w)));
+  // fila manual e ordem manual
+  d.panel = { ...L.cfg, row: { Q0: 3 }, order: ["K1"] };
+  const L2 = layoutPanel(d);
+  assert.equal(L2.devs[0].tag, "K1");
+  assert.equal(L2.devs.find((x) => x.tag === "Q0")!.row, 3);
+  const pb = projectBom([d], []);
+  assert.ok(pb.some((r) => r.name.startsWith("Armário")));
+  assert.ok(!pb.some((r) => r.name.startsWith("Calha DIN 35×7,5 perfurada (EN")));
+});

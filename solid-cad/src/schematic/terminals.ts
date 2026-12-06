@@ -7,17 +7,39 @@ import type { SchStrip, SchSymbol, SchematicDoc } from "../core/types.ts";
 import { key, natural, nets, pinsOf } from "./model.ts";
 import { parseComp } from "./cables.ts";
 
-export type TermKind = "pass" | "pe" | "n" | "fuse" | "disc" | "2l";
+export type TermKind = "pass" | "l" | "pe" | "n" | "fuse" | "disc" | "2l" | "3l" | "4c";
 export const TERM_KINDS: [TermKind, string][] = [
   ["pass", "Borne de passagem"],
+  ["l", "Borne de fase L"],
   ["pe", "Borne de terra PE (verde-amarelo)"],
   ["n", "Borne de neutro N (azul)"],
   ["fuse", "Borne fusível 5×20"],
   ["disc", "Borne seccionável (faca)"],
-  ["2l", "Borne de dois níveis"],
+  ["2l", "Borne duplo (dois níveis)"],
+  ["3l", "Borne de três níveis L / N / PE"],
+  ["4c", "Borne quádruplo (4 ligações)"],
 ];
-export const kindOfSym = (sym: string): TermKind | null =>
-  sym === "e_terminal" ? "pass" : sym === "e_terminal_pe" ? "pe" : sym === "e_terminal_n" ? "n" : sym === "e_terminal_fuse" ? "fuse" : sym === "e_terminal_disc" ? "disc" : sym === "e_terminal_2l" ? "2l" : null;
+export const KIND_SYM: Record<TermKind, string> = { pass: "e_terminal", l: "e_terminal_l", pe: "e_terminal_pe", n: "e_terminal_n", fuse: "e_terminal_fuse", disc: "e_terminal_disc", "2l": "e_terminal_2l", "3l": "e_terminal_3l", "4c": "e_terminal_4c" };
+/** cores possíveis dos bornes ("ge" = verde-amarelo) */
+export const TERM_COLORS: [id: string, name: string, hex: string][] = [
+  ["grey", "cinzento", "#a9adb2"],
+  ["blue", "azul", "#2f6fd6"],
+  ["ge", "verde-amarelo", "#2e9e4a"],
+  ["red", "vermelho", "#d93025"],
+  ["black", "preto", "#3a3d41"],
+  ["brown", "castanho", "#8d5524"],
+  ["orange", "laranja", "#f08a24"],
+  ["yellow", "amarelo", "#f9c80e"],
+  ["green", "verde", "#2e9e4a"],
+  ["white", "branco", "#f2f2f2"],
+  ["violet", "violeta", "#7b3fa0"],
+  ["beige", "bege", "#d8c8a8"],
+];
+const DEFAULT_COLOR: Record<TermKind, string> = { pass: "grey", l: "grey", pe: "ge", n: "blue", fuse: "black", disc: "grey", "2l": "grey", "3l": "grey", "4c": "grey" };
+export const termColor = (kind: TermKind, color?: string) => TERM_COLORS.find(([c]) => c === (color || DEFAULT_COLOR[kind])) ?? TERM_COLORS[0];
+/** ligações por lado admitidas sem ponte */
+const MAX_WIRES: Record<TermKind, number> = { pass: 2, l: 2, pe: 2, n: 2, fuse: 2, disc: 2, "2l": 4, "3l": 6, "4c": 4 };
+export const kindOfSym = (sym: string): TermKind | null => (Object.entries(KIND_SYM).find(([, v]) => v === sym)?.[0] as TermKind | undefined) ?? null;
 
 /** Bornes de passagem: largura (mm) e corrente nominal (A) por secção, valores típicos de catálogo (IEC 60947-7-1). */
 export const TERM_SIZES: Record<SchStrip["conn"], [S: number, w: number, In: number][]> = {
@@ -38,7 +60,8 @@ export function termSize(conn: SchStrip["conn"], S: number): { S: number; w: num
 export function termWidth(kind: TermKind, cfg: SchStrip): number {
   if (kind === "fuse") return 8.2;
   if (kind === "disc") return 6.2;
-  if (kind === "2l") return 5.2;
+  if (kind === "2l" || kind === "3l") return 5.2;
+  if (kind === "4c") return termSize(cfg.conn, Math.min(cfg.S, 4)).w;
   return termSize(cfg.conn, cfg.S).w;
 }
 export const END_PLATE = 2.2;
@@ -60,6 +83,8 @@ export interface StripTerm {
   sym: SchSymbol;
   name: string;
   kind: TermKind;
+  /** cor (id de TERM_COLORS) */
+  color: string;
   w: number;
   /** n.º de fios em cada lado (1 = interno/quadro, 2 = externo/campo) */
   wires: [number, number];
@@ -89,7 +114,7 @@ export interface Strip {
   warnings: string[];
 }
 
-const housing = (k: TermKind, cfg: SchStrip) => (k === "pass" || k === "pe" || k === "n" ? "std" + cfg.S : k);
+const housing = (k: TermKind, cfg: SchStrip) => (k === "pass" || k === "l" || k === "pe" || k === "n" ? "std" + cfg.S : k);
 
 /** Monta todas as réguas de bornes do esquema. */
 export function buildStrips(doc: SchematicDoc): Strip[] {
@@ -121,8 +146,8 @@ export function buildStrips(doc: SchematicDoc): Strip[] {
         const ss = pins.filter((p) => ids.includes(p.id)).flatMap((p) => ends.get(key(p.pos)) ?? []);
         return [ss.length, Math.max(0, ...ss.map((x) => x || cfg.S))] as const;
       };
-      const a = side(["1", "3"]), b = side(["2", "4"]);
-      return { sym: s, name: s.value || s.label || String(i + 1), kind, w: termWidth(kind, cfg), wires: [a[0], b[0]], S: [a[1] || cfg.S, b[1] || cfg.S], bridgeNext: false };
+      const a = side(["1", "3", "5"]), b = side(["2", "4", "6"]);
+      return { sym: s, name: s.value || s.label || String(i + 1), kind, color: termColor(kind, s.color)[0], w: termWidth(kind, cfg), wires: [a[0], b[0]], S: [a[1] || cfg.S, b[1] || cfg.S], bridgeNext: false };
     });
     // pontes: bornes seguidos com a mesma rede (o terra liga pela calha e não leva ponte)
     for (let i = 0; i + 1 < st.length; i++) {
@@ -154,9 +179,9 @@ export function buildStrips(doc: SchematicDoc): Strip[] {
     const sz = termSize(cfg.conn, cfg.S);
     if (sz.S !== cfg.S) warnings.push(`Não há bornes de ${cfg.S} mm² nesta ligação: usado ${sz.S} mm².`);
     st.forEach((t) => {
-      const maxS = t.kind === "fuse" ? 4 : t.kind === "disc" ? 4 : t.kind === "2l" ? 2.5 : sz.S;
+      const maxS = t.kind === "fuse" || t.kind === "disc" ? 4 : t.kind === "2l" || t.kind === "3l" ? 2.5 : t.kind === "4c" ? Math.min(sz.S, 4) : sz.S;
       if (Math.max(...t.S) > maxS + 1e-9) warnings.push(`${tag}:${t.name}: fio de ${Math.max(...t.S)} mm² não cabe num borne de ${maxS} mm².`);
-      if (Math.max(...t.wires) > 2) warnings.push(`${tag}:${t.name}: ${Math.max(...t.wires)} fios no mesmo lado — use ponte ou borne de dois níveis.`);
+      if (Math.max(...t.wires) > MAX_WIRES[t.kind]) warnings.push(`${tag}:${t.name}: ${Math.max(...t.wires)} fios no mesmo lado — use ponte, borne quádruplo ou de dois níveis.`);
     });
     const items = stripItems(tag, cfg, st, spare, plates.length, bridges, rail);
     out.push({ tag, cfg, terms: st, spare, plates, bridges, used, rail, items, warnings });
@@ -177,21 +202,25 @@ function stripItems(tag: string, cfg: SchStrip, st: StripTerm[], spare: number, 
   };
   const sz = termSize(cfg.conn, cfg.S);
   const label: Record<TermKind, string> = {
-    pass: `Borne de passagem ${connName(cfg.conn)} ${fmt(sz.S)} mm², cinzento`,
-    pe: `Borne de terra PE ${connName(cfg.conn)} ${fmt(sz.S)} mm², verde-amarelo`,
-    n: `Borne de neutro ${connName(cfg.conn)} ${fmt(sz.S)} mm², azul`,
+    pass: `Borne de passagem ${connName(cfg.conn)} ${fmt(sz.S)} mm²`,
+    l: `Borne de fase ${connName(cfg.conn)} ${fmt(sz.S)} mm²`,
+    pe: `Borne de terra PE ${connName(cfg.conn)} ${fmt(sz.S)} mm²`,
+    n: `Borne de neutro ${connName(cfg.conn)} ${fmt(sz.S)} mm²`,
     fuse: `Borne fusível ${connName(cfg.conn)} 4 mm² para fusível 5×20`,
     disc: `Borne seccionável de faca ${connName(cfg.conn)} 4 mm²`,
-    "2l": `Borne de dois níveis ${connName(cfg.conn)} 2,5 mm²`,
+    "2l": `Borne duplo (dois níveis) ${connName(cfg.conn)} 2,5 mm²`,
+    "3l": `Borne de três níveis L/N/PE ${connName(cfg.conn)} 2,5 mm²`,
+    "4c": `Borne quádruplo (4 ligações) ${connName(cfg.conn)} ${fmt(Math.min(sz.S, 4))} mm²`,
   };
-  for (const t of st) add(label[t.kind], t.kind === "pass" || t.kind === "pe" || t.kind === "n" ? `${fmt(sz.w)} mm · ${sz.In} A · ${tag}` : `${fmt(t.w)} mm · ${tag}`, 1);
-  add(label.pass + " (reserva)", `${fmt(sz.w)} mm · ${tag}`, spare);
+  const std = (k: TermKind) => k === "pass" || k === "l" || k === "pe" || k === "n";
+  for (const t of st) add(`${label[t.kind]}, ${termColor(t.kind, t.color)[1]}`, std(t.kind) ? `${fmt(sz.w)} mm · ${sz.In} A · ${tag}` : `${fmt(t.w)} mm · ${tag}`, 1);
+  add(`${label.pass}, cinzento (reserva)`, `${fmt(sz.w)} mm · ${tag}`, spare);
   add("Tampa final", `${fmt(END_PLATE)} mm · ${tag}`, plates);
   add("Batente de fim (travão) para calha DIN", `${fmt(END_STOP)} mm, com parafuso · ${tag}`, 2);
   if (cfg.groupMarker) add("Porta-etiquetas de grupo (bandeira de identificação)", `para o batente · «${tag}»`, 2);
   // marcadores: tiras de 10, pela largura do borne
   const widths = new Map<number, number>();
-  for (const t of st) widths.set(t.w, (widths.get(t.w) ?? 0) + (t.kind === "2l" ? 2 : 1));
+  for (const t of st) widths.set(t.w, (widths.get(t.w) ?? 0) + (t.kind === "2l" ? 2 : t.kind === "3l" ? 3 : 1));
   widths.set(termWidth("pass", cfg), (widths.get(termWidth("pass", cfg)) ?? 0) + spare);
   for (const [w, n] of widths) add("Marcadores numerados (tira de 10)", `${fmt(Math.floor(w))} mm · ${tag}`, Math.ceil(n / 10), "tira");
   for (const b of bridges) {
@@ -256,7 +285,6 @@ export function railBars(cuts: number[], bar = 2000): number {
 
 // ------------------------------------------------------------ desenho (vista de cima, à escala)
 
-const KIND_FILL: Record<TermKind, string> = { pass: "#a9adb2", pe: "#2e9e4a", n: "#2f6fd6", fuse: "#55585c", disc: "#a9adb2", "2l": "#a9adb2" };
 const e = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 export function stripSvg(s: Strip, scale = 4): string {
@@ -278,17 +306,19 @@ export function stripSvg(s: Strip, scale = 4): string {
     parts.push(`<rect x="${x}" y="5" width="${END_PLATE}" height="62" fill="#8a8e93" stroke="#55585c" stroke-width="0.2"/>`);
     x += END_PLATE;
   };
-  const term = (kind: TermKind, w: number, name: string, wires: [number, number]) => {
-    const f = KIND_FILL[kind];
+  const term = (kind: TermKind, w: number, name: string, wires: [number, number], color = "") => {
+    const [cid, , f] = termColor(kind, color);
     parts.push(`<rect x="${x}" y="5" width="${w}" height="62" fill="${f}" stroke="#55585c" stroke-width="0.25"/>`);
-    if (kind === "pe") for (let y = 8; y < 64; y += 6) parts.push(`<path d="M${x} ${y}l${w} 3v2.2l-${w} -3z" fill="#f9d71c"/>`);
+    if (cid === "ge") for (let y = 8; y < 64; y += 6) parts.push(`<path d="M${x} ${y}l${w} 3v2.2l-${w} -3z" fill="#f9d71c"/>`);
     const hole = (y: number, used: boolean) => parts.push(`<circle cx="${x + w / 2}" cy="${y}" r="${Math.min(w * 0.32, 2.4)}" fill="${used ? "#30343a" : "#4b4f55"}"/>`);
     const button = (y: number) => parts.push(`<rect x="${x + w * 0.18}" y="${y}" width="${w * 0.64}" height="3.2" rx="0.6" fill="#f08a24"/>`);
     hole(10, wires[0] > 0);
     button(14);
     hole(62, wires[1] > 0);
     button(55);
-    if (kind === "2l") (hole(20, false), hole(52, false));
+    if (kind === "2l" || kind === "3l") (hole(20, false), hole(52, false));
+    if (kind === "3l") (hole(46, false), hole(26, false));
+    if (kind === "4c") (parts.push(`<circle cx="${x + w / 2}" cy="20" r="${Math.min(w * 0.32, 2.4)}" fill="#4b4f55"/><circle cx="${x + w / 2}" cy="50" r="${Math.min(w * 0.32, 2.4)}" fill="#4b4f55"/>`), button(23.5), button(45));
     if (kind === "fuse") parts.push(`<rect x="${x + 0.8}" y="24" width="${w - 1.6}" height="20" rx="1" fill="#222"/><rect x="${x + w / 2 - 1.2}" y="27" width="2.4" height="14" fill="#eee"/>`);
     if (kind === "disc") parts.push(`<rect x="${x + w * 0.2}" y="42" width="${w * 0.6}" height="9" rx="0.8" fill="#f08a24"/>`);
     // marcador
@@ -302,7 +332,7 @@ export function stripSvg(s: Strip, scale = 4): string {
   const bx: number[] = [];
   s.terms.forEach((t, i) => {
     bx[i] = x;
-    term(t.kind, t.w, t.name, t.wires);
+    term(t.kind, t.w, t.name, t.wires, t.color);
     if (s.plates.includes(i)) plate();
   });
   const passW = termWidth("pass", s.cfg);
@@ -312,7 +342,7 @@ export function stripSvg(s: Strip, scale = 4): string {
   // pontes por cima
   for (const b of s.bridges) {
     const a = bx[b.from], z = bx[b.from + b.poles - 1] + s.terms[b.from + b.poles - 1].w;
-    const col = s.terms[b.from].kind === "n" ? "#1a4fa8" : "#c62828";
+    const col = s.terms[b.from].color === "blue" ? "#1a4fa8" : "#c62828";
     parts.push(`<rect x="${a + 0.8}" y="20.5" width="${z - a - 1.6}" height="3.4" rx="0.8" fill="${col}"/>`);
     for (let i = 0; i < b.poles; i++) parts.push(`<circle cx="${bx[b.from + i] + s.terms[b.from + i].w / 2}" cy="22.2" r="0.9" fill="#fff" fill-opacity="0.7"/>`);
   }

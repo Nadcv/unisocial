@@ -15,6 +15,8 @@ import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG }
 import { type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
+import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, fitEnclosure, layoutPanel, panelSvg } from "./panel.ts";
+import { KIND_SYM, TERM_COLORS, TERM_KINDS, kindOfSym, termColor } from "./terminals.ts";
 import { CONN_NAMES, DEFAULT_STRIP, FERRULE_COLORS, RAILS, TERM_SIZES, buildStrips, stripSvg, stripsMaterial } from "./terminals.ts";
 import { ALL_CABLES, CABLE_FAMILIES, cableInfo, cableSchedule, cableText as cableLabel, cableTotals, cableType, checkCable, methodName, numberCables, numberWires, wireEnds } from "./cables.ts";
 import { readSvg } from "./svgImport.ts";
@@ -891,6 +893,7 @@ export class SchematicMode implements Mode {
           [
             b("tube", "Lista de cabos", () => this.cableDialog(), false, "Cabos atribuídos às ligações: origem, destino, comprimento, Iz, queda de tensão e metros a encomendar"),
             b("dimension", "Numerar fios", () => this.numberWiresDialog(), false, "Numera os fios por rede (1, 2, 3…): a mesma rede fica com o mesmo número"),
+            b("cnc", "Quadro", () => this.panelDialog(), false, "Vista do quadro: armário, calhas DIN e ranhuradas, aparelhos do esquema à escala, réguas de bornes e porta"),
             b("component", "Régua de bornes", () => this.stripDialog(), false, "Calha DIN, bornes push-in/parafuso, terra e neutro, batentes, tampas, pontes, marcadores e ponteiras: desenho e material"),
             b("library", "Cabos e fios", () => this.cableCatalogDialog(), false, "Catálogo de todos os fios e cabos: energia, comando, dados, fibra, incêndio, MT e linhas aéreas"),
           ],
@@ -1267,8 +1270,29 @@ export class SchematicMode implements Mode {
         def?.name ?? s.sym,
         textField("Identificação", s.tag, (v) => set((q) => (q.tag = v.trim() || q.tag))),
         textField("Descrição", s.label ?? "", (v) => set((q) => (q.label = v || undefined))),
-        textField("Referência / valor", s.value ?? "", (v) => set((q) => (q.value = v || undefined))),
-        h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0 6px" }, "Contactos com a mesma identificação da bobina (ex.: K1) pertencem ao mesmo aparelho."),
+        textField(kindOfSym(s.sym) ? "N.º do borne" : "Referência / valor", s.value ?? "", (v) => set((q) => (q.value = v || undefined))),
+        ...(kindOfSym(s.sym)
+          ? [
+              selectField("Tipo de borne", kindOfSym(s.sym)!, TERM_KINDS, (v) => set((q) => ((q.sym = KIND_SYM[v as keyof typeof KIND_SYM]), delete q.color))),
+              h(
+                "div",
+                { class: "field" },
+                h("label", {}, "Cor do borne"),
+                h(
+                  "div",
+                  { style: "display:flex;flex-wrap:wrap;gap:3px" },
+                  ...TERM_COLORS.map(([c, n, hex]) =>
+                    h("button", {
+                      title: n,
+                      onclick: () => set((q) => (q.color = c)),
+                      style: `width:20px;height:20px;border-radius:4px;cursor:pointer;border:2px solid ${termColor(kindOfSym(s.sym)!, s.color)[0] === c ? "var(--accent,#1a73e8)" : "#888"};background:${c === "ge" ? "repeating-linear-gradient(135deg,#2e9e4a 0 4px,#f9d71c 4px 8px)" : hex}`,
+                    }),
+                  ),
+                ),
+              ),
+              h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0 6px" }, "Bornes com a mesma identificação (X1) formam uma régua: veja «Régua de bornes» e «Quadro»."),
+            ]
+          : [h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0 6px" }, "Contactos com a mesma identificação da bobina (ex.: K1) pertencem ao mesmo aparelho.")]),
         h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => this.rotateSel() }, "Rodar 90°"), h("button", { class: "btn", onclick: () => this.mirrorSel() }, "Espelhar"), h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar")),
       );
     }
@@ -1623,6 +1647,128 @@ export class SchematicMode implements Mode {
       ),
     );
     return out;
+  }
+
+  private panelDialog() {
+    const body = h("div", { style: "max-width:1150px" });
+    const setP = (fn: (c: NonNullable<SchematicDoc["panel"]>) => void) => {
+      this.update((x) => {
+        const c = { ...DEFAULT_PANEL, ...(x.panel ?? {}) };
+        fn(c);
+        x.panel = c;
+      });
+      draw();
+    };
+    const draw = () => {
+      const L = layoutPanel(this.doc);
+      const c = L.cfg;
+      if (!L.devs.length && !L.door.length && !L.off.length) {
+        body.replaceChildren(msg("info", "O esquema ainda não tem aparelhos de quadro. Coloque disjuntores, diferenciais, contactores, relés, fontes, variadores, bornes e botões: aparecem aqui na calha DIN, à escala."));
+        return;
+      }
+      const encl = ENCLOSURES.map(([w, hh]) => [`${w}x${hh}`, `${w} × ${hh} mm`] as [string, string]);
+      const cur = `${c.W}x${c.H}`;
+      const cfgBox = h(
+        "div",
+        { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px" },
+        selectField("Armário (L × A)", encl.some(([k]) => k === cur) ? cur : "", encl.some(([k]) => k === cur) ? encl : [["", `${c.W} × ${c.H} mm`], ...encl], (v) => v && setP((q) => ([q.W, q.H] = v.split("x").map(Number) as [number, number]))),
+        numField("Largura", c.W, (v) => v >= 150 && setP((q) => (q.W = v)), { unit: "mm", min: 150, step: 50 }),
+        numField("Altura", c.H, (v) => v >= 150 && setP((q) => (q.H = v)), { unit: "mm", min: 150, step: 50 }),
+        selectField("Profundidade", String(c.D), DEPTHS.map((d) => [String(d), `${d} mm`] as [string, string]), (v) => setP((q) => (q.D = Number(v)))),
+        selectField("Material", c.material, [["metal", "Metálico"], ["poliester", "Poliéster"], ["plastico", "Plástico"]], (v) => setP((q) => (q.material = v as typeof q.material))),
+        selectField("Calha ranhurada", String(c.duct), [25, 40, 60, 80].map((d) => [String(d), `${d} mm`] as [string, string]), (v) => setP((q) => (q.duct = Number(v)))),
+        numField("Reserva nas calhas", c.reserve, (v) => setP((q) => (q.reserve = Math.max(0, v))), { unit: "%", min: 0 }),
+        h("div", { style: "align-self:end;margin-bottom:8px;display:flex;gap:4px" },
+          h("button", { class: "btn", title: "Escolhe o armário normalizado mais pequeno onde tudo cabe", onclick: () => {
+            const f = fitEnclosure(this.doc);
+            if (f) setP((q) => ([q.W, q.H] = f));
+            else toast("Nem o maior armário chega: divida o quadro.", "error");
+          } }, "Ajustar armário"),
+          h("button", { class: "btn", title: "Volta à disposição automática", onclick: () => setP((q) => (delete q.order, delete q.row)) }, "Disposição automática"),
+        ),
+      );
+      const view = h("div", { style: "overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fafafa;max-height:58vh" });
+      view.innerHTML = panelSvg(L, Math.min(1, 680 / (2 * c.W + 100)));
+      // lista de aparelhos com fila e ordem
+      const list = [...L.devs, ...L.door, ...L.off];
+      const nRows = L.rows.length + 1;
+      const order = list.map((d) => d.tag);
+      const move = (tag: string, dir: -1 | 1) => {
+        const i = order.indexOf(tag), j = i + dir;
+        if (j < 0 || j >= order.length) return;
+        [order[i], order[j]] = [order[j], order[i]];
+        setP((q) => (q.order = order.slice()));
+      };
+      const tbl = h("table", { class: "bend" }, h("tr", {}, ...["", "Aparelho", "Descrição", "L × A × P (mm)", "Onde", "Fila", "No campo"].map((t) => h("th", {}, t))));
+      for (const d of list) {
+        const inDoor = d.kind === "door";
+        const isOff = L.off.includes(d);
+        const rowSel = h(
+          "select",
+          { disabled: inDoor || isOff, onchange: (ev: Event) => setP((q) => {
+            const v = Number((ev.target as HTMLSelectElement).value);
+            q.row = { ...(q.row ?? {}) };
+            if (v) q.row[d.tag] = v;
+            else delete q.row[d.tag];
+          }) },
+          h("option", { value: "0", selected: !c.row?.[d.tag] }, `auto (${d.row || "—"})`),
+          ...Array.from({ length: nRows }, (_, i) => h("option", { value: String(i + 1), selected: c.row?.[d.tag] === i + 1 }, String(i + 1))),
+        );
+        tbl.append(
+          h(
+            "tr",
+            {},
+            h("td", { style: "white-space:nowrap" }, h("button", { class: "btn small", title: "Antes", onclick: () => move(d.tag, -1) }, "↑"), h("button", { class: "btn small", title: "Depois", onclick: () => move(d.tag, 1) }, "↓")),
+            h("td", {}, h("b", {}, d.tag)),
+            h("td", {}, d.name + (d.value ? ` · ${d.value}` : "")),
+            h("td", {}, `${String(d.w).replace(".", ",")} × ${d.h} × ${d.d}`),
+            h("td", {}, isOff ? "campo" : inDoor ? "porta" : "placa"),
+            h("td", {}, rowSel),
+            h("td", {}, h("input", { type: "checkbox", checked: isOff, title: "Aparelho montado fora do quadro", onchange: (ev: Event) => setP((q) => {
+              const on = (ev.target as HTMLInputElement).checked;
+              q.off = [...new Set([...(q.off ?? []).filter((t) => t !== d.tag), ...(on ? [d.tag] : [])])];
+            }) })),
+          ),
+        );
+      }
+      const mt = h("table", { class: "bend" }, h("tr", {}, ...["Material", "Referência", "Qt.", ""].map((t) => h("th", {}, t))));
+      for (const it of L.items) mt.append(h("tr", {}, h("td", {}, it.name), h("td", {}, it.ref), h("td", {}, it.qty ? String(it.qty).replace(".", ",") : "—"), h("td", {}, it.unit)));
+      body.replaceChildren(
+        cfgBox,
+        ...L.warnings.map((w) => msg("warn", w)),
+        view,
+        h("p", { style: "color:var(--muted);font-size:12px;margin:4px 0" }, "As réguas de bornes saem do esquema (veja «Régua de bornes»); a cor de cada borne e de cada botão muda-se no painel do símbolo. As medidas (L × A × P) servem também para a futura vista 3D."),
+        h("details", { open: true }, h("summary", {}, `Aparelhos (${list.length}) — ordem, fila e montagem`), tbl),
+        h("details", {}, h("summary", {}, "Material do quadro"), mt),
+      );
+    };
+    draw();
+    modal(`Quadro — ${this.doc.name}`, body, [
+      { label: "Fechar" },
+      {
+        label: "Nova folha com o desenho",
+        action: () => {
+          const L = layoutPanel(this.doc);
+          const { shapes, layers } = readSvg(panelSvg(L));
+          this.applyImport(`${this.doc.name} - quadro.svg`, { shapes, layers, warnings: [], summary: "", realSize: true }, "new", L.cfg.W * 2 > 700 ? "A2" : "A3", "fit");
+        },
+      },
+      { label: "Desenho SVG", action: () => (download(`${this.doc.name} - quadro.svg`, panelSvg(layoutPanel(this.doc)), "image/svg+xml"), false) },
+      {
+        label: "Imprimir",
+        primary: true,
+        action: () => {
+          const L = layoutPanel(this.doc);
+          printHtml(
+            `Quadro — ${this.doc.name}`,
+            `<h1>Quadro — ${escHtml(this.doc.name)}</h1><div>${panelSvg(L, Math.min(1, 700 / (2 * L.cfg.W + 100)))}</div>` +
+              htmlTable(["Aparelho", "Descrição", "L × A × P (mm)", "Onde", "Fila"], [...L.devs, ...L.door].map((d) => [d.tag, d.name + (d.value ? ` · ${d.value}` : ""), `${d.w} × ${d.h} × ${d.d}`, d.kind === "door" ? "porta" : "placa", d.kind === "door" ? "" : String(d.row)])) +
+              `<h2>Material do quadro</h2>` + htmlTable(["Material", "Referência", "Qt.", ""], L.items.map((i) => [i.name, i.ref, String(i.qty), i.unit])),
+          );
+          return false;
+        },
+      },
+    ]);
   }
 
   private stripDialog() {
