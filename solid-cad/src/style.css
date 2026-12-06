@@ -1810,3 +1810,49 @@ textarea {
 .report-preview table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
 .report-preview td, .report-preview th { border: 1px solid #ccc; padding: 2px 6px; text-align: left; }
 .report-preview td.n { text-align: right; }
+.calc-search {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  font: inherit;
+}
+.calc-tabs {
+  flex-wrap: wrap;
+}
+.calc-tabs .rf-tab {
+  padding: 5px 9px;
+  font-size: 12.5px;
+}
+.calc-list {
+  max-height: 68vh;
+  overflow: auto;
+}
+.calc-group {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7785;
+  margin: 8px 8px 2px;
+}
+.calc-area {
+  display: block;
+  font-size: 10.5px;
+  color: #6b7785;
+  font-weight: normal;
+}
+.calc-form textarea {
+  width: 100%;
+  font: 12px ui-monospace, Consolas, monospace;
+}
+.calc-fig {
+  margin-top: 10px;
+  background: #fff;
+  border: 1px solid var(--line2, #d5dce4);
+  border-radius: 6px;
+  padding: 6px;
+}
+.calc-fig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}

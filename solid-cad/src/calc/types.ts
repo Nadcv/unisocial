@@ -16,6 +16,9 @@ export interface Field {
   /** só mostrar quando a condição se verifica */
   show?: (v: Vals) => boolean;
   help?: string;
+  /** campo de texto livre (lista de ligações, matriz, fórmula química…): "line" ou "area" (várias linhas) */
+  text?: "line" | "area";
+  rows?: number;
 }
 
 export type Level = "ok" | "warn" | "error";
@@ -27,9 +30,11 @@ export interface Result {
   /** verificações: [nível, texto] */
   checks: [Level, string][];
   notes?: string[];
+  /** figura SVG (gráfico, corte, diagrama fasorial…) */
+  figure?: string;
 }
 
-export type Area = "elec" | "tele" | "mech" | "elet" | "cana";
+export type Area = "elec" | "circ" | "power" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro";
 
 export interface Calc {
   id: string;
@@ -38,14 +43,27 @@ export interface Calc {
   desc: string;
   fields: Field[];
   run: (v: Vals) => Result;
+  /** subtítulo na lista da área */
+  group?: string;
+  /** palavras para a pesquisa */
+  keywords?: string;
 }
 
 export const AREAS: [Area, string][] = [
-  ["elec", "Elétrica"],
+  ["elec", "Elétrica BT"],
+  ["circ", "Circuitos"],
+  ["power", "AT / MAT e subestações"],
+  ["mach", "Máquinas elétricas"],
+  ["gen", "Centrais e barragens"],
   ["tele", "Telecomunicações"],
-  ["mech", "Mecânica"],
   ["elet", "Eletrónica"],
+  ["mech", "Mecânica"],
   ["cana", "Canalização"],
+  ["phys", "Física"],
+  ["chem", "Química"],
+  ["math", "Matemática"],
+  ["comp", "Informática"],
+  ["petro", "Petróleo e gás"],
 ];
 
 export const num = (v: Vals, k: string) => {

@@ -11,8 +11,10 @@ import { TELECOM_CALCS } from "./telecom.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
 import { PLUMBING_CALCS } from "./plumbing.ts";
+import { CIRCUIT_CALCS } from "./circuits.ts";
+import { POWER_CALCS } from "./power.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -39,11 +41,20 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   let calc: Calc = ALL_CALCS.find((c) => c.id === (calcId ?? last[cur])) ?? ALL_CALCS.find((c) => c.area === cur)!;
   const vals = (c: Calc): Vals => ({ ...defaults(c), ...(store[c.id] ?? {}) });
 
-  const tabs = h("div", { class: "rf-tabs" });
+  const tabs = h("div", { class: "rf-tabs calc-tabs" });
+  let query = "";
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const search = h("input", {
+    type: "search",
+    class: "calc-search",
+    placeholder: `Pesquisar entre ${ALL_CALCS.length} cálculos e fórmulas (ex.: curto-circuito, Kirchhoff, pH, flecha, Weibull)`,
+    oninput: (e: Event) => ((query = (e.target as HTMLInputElement).value), renderList()),
+    onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+  }) as HTMLInputElement;
   const list = h("div", { class: "calc-list" });
   const form = h("div", { class: "rf-in calc-form" });
   const out = h("div", { class: "rf-out calc-out" });
-  const body = h("div", { class: "calc" }, tabs, h("div", { class: "calc-cols" }, list, form, out));
+  const body = h("div", { class: "calc" }, search, tabs, h("div", { class: "calc-cols" }, list, form, out));
 
   const remember = () => {
     (store as any)._last = { ...last, area: cur, [cur]: calc.id };
@@ -65,6 +76,11 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     out.append(h("table", { class: "datatable calc-table" }, h("tbody", {}, ...r.rows.map(([k, x]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, x)))))));
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
     for (const n of r.notes ?? []) out.append(h("p", { class: "muted" }, n));
+    if (r.figure) {
+      const fig = h("div", { class: "calc-fig" });
+      fig.innerHTML = r.figure;
+      out.append(fig);
+    }
   };
 
   const renderForm = () => {
@@ -82,7 +98,17 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
         result();
       };
       let input: HTMLElement;
-      if (fd.options) {
+      if (fd.text) {
+        const ta = (fd.text === "area" ? h("textarea", { rows: String(fd.rows ?? 7), spellcheck: "false" }) : h("input", { type: "text", spellcheck: "false" })) as HTMLInputElement | HTMLTextAreaElement;
+        ta.value = String(v[fd.key]);
+        ta.addEventListener("input", () => {
+          store[calc.id] = { ...(store[calc.id] ?? {}), [fd.key]: ta.value };
+          save(store);
+          result();
+        });
+        ta.addEventListener("keydown", (e) => e.stopPropagation());
+        input = ta;
+      } else if (fd.options) {
         const sel = h("select", { onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }) as HTMLSelectElement;
         for (const [k, l] of fd.options) sel.append(h("option", { value: k }, l));
         sel.value = String(v[fd.key]);
@@ -119,12 +145,34 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     );
   };
 
+  const renderList = () => {
+    list.innerHTML = "";
+    const q = norm(query.trim());
+    if (q) {
+      const words = q.split(/\s+/);
+      const hits = ALL_CALCS.filter((c) => {
+        const t = norm(`${c.name} ${c.desc} ${c.keywords ?? ""} ${c.group ?? ""} ${AREAS.find(([k]) => k === c.area)?.[1]}`);
+        return words.every((w) => t.includes(w));
+      });
+      if (!hits.length) list.append(h("p", { class: "muted" }, "Nada encontrado."));
+      for (const c of hits)
+        list.append(
+          h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), (cur = c.area), render()) }, c.name, h("small", { class: "calc-area" }, AREAS.find(([k]) => k === c.area)?.[1] ?? "")),
+        );
+      return;
+    }
+    let g: string | undefined;
+    for (const c of ALL_CALCS.filter((x) => x.area === cur)) {
+      if (c.group && c.group !== g) list.append(h("div", { class: "calc-group" }, c.group));
+      g = c.group;
+      list.append(h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), render()) }, c.name));
+    }
+  };
+
   const render = () => {
     tabs.innerHTML = "";
     for (const [k, l] of AREAS) tabs.append(h("button", { class: "rf-tab" + (k === cur ? " active" : ""), onclick: () => ((cur = k), (calc = ALL_CALCS.find((c) => c.id === last[k]) ?? ALL_CALCS.find((c) => c.area === k)!), render()) }, l));
-    list.innerHTML = "";
-    for (const c of ALL_CALCS.filter((x) => x.area === cur))
-      list.append(h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), render()) }, c.name));
+    renderList();
     remember();
     renderForm();
     result();
@@ -145,6 +193,7 @@ function printCalc(c: Calc, v: Vals) {
     kv(r.rows) +
     (r.checks.length ? `<ul>${r.checks.map(([l, t]) => `<li>${l === "ok" ? "✔" : l === "warn" ? "⚠" : "✖"} ${esc(t)}</li>`).join("")}</ul>` : "") +
     (r.notes ?? []).map((n) => `<p style="color:#666;font-size:11px">${esc(n)}</p>`).join("") +
+    (r.figure ? `<div style="max-width:150mm;margin:4mm 0">${r.figure}</div>` : "") +
     `<p style="color:#666;font-size:11px">SolidCAD · ${new Date().toLocaleDateString("pt-PT")}</p>`;
   printHtml(c.name, body);
 }
