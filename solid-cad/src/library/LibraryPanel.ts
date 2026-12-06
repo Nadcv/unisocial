@@ -9,6 +9,7 @@ import type { Kernel } from "../kernel/client.ts";
 import { CATEGORIES, LANGS, WEB_SOURCES, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
 import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
+import { splitToParts } from "./splitModel.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 
@@ -61,7 +62,6 @@ const UI = {
   ),
 };
 
-const PALETTE = ["#d7dade", "#5b6470", "#3c4048", "#9aa4ad", "#c27a3e", "#2f6fd2", "#e4e6e8", "#7a8590", "#4f7d5c", "#b23b3b"];
 
 export interface LibraryOptions {
   kernel: Kernel;
@@ -112,35 +112,11 @@ export function openLibrary(opts: LibraryOptions) {
   async function insertSplit(e: UserLibEntry) {
     if (!opts.onInsertMany) return insert(userLibPart(e, opts.assemblyId ?? undefined));
     toast(L("splitting"));
-    let solids;
+    let parts: PartDoc[];
     try {
-      solids = await opts.kernel.splitStep(e.step, 80);
+      parts = await splitToParts(opts.kernel, e.name, e.step, { ports: e.ports, owner: opts.assemblyId ?? undefined, material: e.manufacturer || e.reference, smallLabel: L("small") });
     } catch (err) {
       return toast((err as Error).message, "error");
-    }
-    const owner = opts.assemblyId ?? undefined;
-    const parts: PartDoc[] = solids.map((so, i) => {
-      const d = [0, 1, 2].map((k) => Math.round(so.bbox[1][k] - so.bbox[0][k]));
-      const name = so.count > 1 ? `${e.name} — ${L("small")} (${so.count})` : `${e.name} — ${i + 1} (${d.join("×")})`;
-      return {
-        id: "part_" + Math.random().toString(36).slice(2, 10),
-        kind: "part",
-        name,
-        features: [{ id: "imp" + i, type: "import", name: "Modelo importado", format: "step", data: so.step }],
-        material: { name: e.manufacturer || e.reference || "Conforme fabricante", density: 7.85, color: so.count > 1 ? "#8a929b" : PALETTE[i % PALETTE.length] },
-        ports: [],
-        embedded: owner,
-      } as PartDoc;
-    });
-    // ligações definidas no modelo inteiro: ficam na peça que as contém (ou na mais próxima)
-    for (const port of e.ports) {
-      let best = 0, bd = Infinity;
-      solids.forEach((so, i) => {
-        const c = [0, 1, 2].map((k) => Math.max(so.bbox[0][k] - port.pos[k], 0, port.pos[k] - so.bbox[1][k]));
-        const dd = Math.hypot(c[0], c[1], c[2]);
-        if (dd < bd) (bd = dd), (best = i);
-      });
-      parts[best].ports!.push(structuredClone(port));
     }
     opts.onInsertMany(parts, e.reference ? `${e.name} (${e.reference})` : e.name);
     close();

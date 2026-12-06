@@ -29,6 +29,7 @@ import { libDef, libPorts } from "../library/catalog.ts";
 import { applyLibParams, getLang, libFeatureOf } from "../library/parts.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
 import { saveUserLib } from "../library/userlib.ts";
+import { importedStep, openAsAssembly } from "../library/splitModel.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 import { openCnc, openNesting } from "../cnc/CncPanel.ts";
@@ -406,6 +407,8 @@ export class PartMode implements Mode {
       items.push({ label: "Esboço nesta face", icon: "sketch", action: () => this.sketchOnFace(pick.face) });
       items.push({ label: "Normal a", icon: "normalTo", action: () => this.normalToFace(pick.face) });
     }
+    if (importedStep(this.part))
+      items.push({ label: "Separar em peças (tirar portas, painéis, fitas…)", icon: "explode", action: () => void this.splitIntoParts() }, "-");
     items.push(
       { label: "Ajustar ao ecrã", icon: "fit", action: () => this.ctx.vp.fit() },
       { label: "Vista isométrica", icon: "iso", action: () => this.ctx.vp.standardView("iso") },
@@ -670,6 +673,7 @@ export class PartMode implements Mode {
           [b("linearPattern", "Padrão linear", () => this.newFeature("linearPattern"), { disabled: busy }), b("circularPattern", "Padrão circular", () => this.newFeature("circularPattern"), { disabled: busy }), b("mirror", "Espelho", () => this.newFeature("mirror"), { disabled: busy })],
           [b("plane", "Plano de referência", () => this.newFeature("plane"), { disabled: busy }), b("import", "Importar STEP", () => this.importStep(), { disabled: busy })],
           [b("library", "Biblioteca", () => this.openLib(), { disabled: busy })],
+          ...(importedStep(this.part) ? [[b("explode", "Separar em peças", () => void this.splitIntoParts(), { title: "Cria uma montagem com cada peça do modelo separada: tirar portas, painéis, fitas; explodir; guardar peças na biblioteca" })]] : []),
         ],
       },
       {
@@ -1864,6 +1868,22 @@ export class PartMode implements Mode {
         });
       },
     });
+  }
+
+  /** Modelo importado inteiro → montagem com uma peça por sólido (a peça original fica como estava). */
+  private async splitIntoParts() {
+    const step = importedStep(this.part);
+    if (!step) return toast("Só modelos importados (STEP) sem operações por cima se separam em peças.", "error");
+    this.ctx.status("A separar o modelo em peças…");
+    toast("A separar o modelo em peças… (modelos grandes podem demorar alguns minutos)");
+    try {
+      const n = await openAsAssembly({ kernel: this.ctx.kernel, store: this.ctx.store }, this.part.name, step, this.part.ports ?? []);
+      if (n <= 1) toast("O modelo é um só sólido: não há peças para separar.", "error");
+      else toast(`${n} peças separadas numa montagem nova. Clique numa peça e Delete para a tirar; botão direito para esconder, mover, substituir ou guardar na biblioteca.`, "ok");
+    } catch (e) {
+      this.ctx.status("");
+      toast("Não foi possível separar: " + stepErrorText(e), "error");
+    }
   }
 
   private async saveToLibrary() {

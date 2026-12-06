@@ -19,6 +19,7 @@ import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
+import { openAsAssembly } from "./library/splitModel.ts";
 import { placedItems } from "./piping/assemblyItems.ts";
 
 const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing", schematic: "schematic" } as const;
@@ -553,7 +554,7 @@ class App implements AppCtx {
     if (!/\.json$/i.test(f.name)) {
       try {
         const m = mainModel(await modelsFromFile(f.name, await f.arrayBuffer()));
-        return this.importStepAsPart(m.name, m.text);
+        return this.chooseStepOpen(m.name, m.text);
       } catch (e) {
         return toast((e as Error).message, "error");
       }
@@ -568,6 +569,34 @@ class App implements AppCtx {
       toast(`Projeto "${p.name}" aberto.`, "ok");
     } catch (e) {
       toast("Não foi possível abrir: " + (e as Error).message, "error");
+    }
+  }
+
+  /** Um STEP de fora: peça a peça (máquinas, grupos de fabricantes) ou uma peça só. */
+  chooseStepOpen(name: string, text: string) {
+    const base = name.replace(/\.(step|stp|p21)$/i, "") || "Importada";
+    const body = h(
+      "div",
+      { style: "max-width:520px;line-height:1.45" },
+      h("p", {}, `«${base}» (${(text.length / 1e6).toFixed(1)} MB). Como quer abrir?`),
+      h("p", { class: "msg info" }, "Peça a peça: cada painel, porta, fita, componente… fica separado para o tirar, esconder, mover, explodir, substituir ou guardar na biblioteca. É o indicado para máquinas e grupos de fabricantes e também abre mais depressa."),
+    );
+    modal("Abrir modelo STEP", body, [
+      { label: "Cancelar" },
+      { label: "Uma só peça", action: () => void this.importStepAsPart(name, text) },
+      { label: "Peça a peça (montagem editável)", primary: true, action: () => void this.importStepAsAssembly(base, text) },
+    ]);
+  }
+
+  async importStepAsAssembly(name: string, text: string) {
+    this.status(`A separar «${name}» em peças…`);
+    try {
+      const n = await openAsAssembly({ kernel: this.kernel, store: this.store }, name, text);
+      toast(`${name}: ${n} peças. Clique numa peça para a selecionar (Delete tira-a); botão direito para mover, esconder, substituir ou guardar na biblioteca; Explodir no separador Montagem.`, "ok");
+    } catch (e) {
+      this.status("");
+      if ((e as Error).message === CANCELLED) return;
+      toast("Não foi possível separar: " + stepErrorText(e), "error");
     }
   }
 

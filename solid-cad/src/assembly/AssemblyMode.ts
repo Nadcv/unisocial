@@ -8,6 +8,8 @@ import type { AssemblyDoc, Component, ExplodeStep, FaceGeom, Mate, MateType, Par
 import type { BuildReply } from "../kernel/protocol.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { contextMenu, download, h, icon, modal, toast } from "../ui/dom.ts";
+import { saveUserLib } from "../library/userlib.ts";
+import { importedStep, shortName, splitToParts } from "../library/splitModel.ts";
 import { checkField, group, msg, numField, pmHeader, selBox, selectField, textField } from "../ui/forms.ts";
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
@@ -604,8 +606,55 @@ export class AssemblyMode implements Mode {
       { label: "Duplicar", icon: "component", action: () => this.addComponent(c.partId, [c.transform.position[0] + 20, c.transform.position[1], c.transform.position[2]]) },
       { label: "Substituir pela biblioteca…", icon: "replace", action: () => (this.setSel([c.id]), this.replaceComponent()) },
       "-",
-      { label: "Eliminar", icon: "trash", action: () => ((this.sel = [c.id]), this.deleteSel()) },
+      { label: "Guardar na minha biblioteca…", icon: "library", action: () => void this.saveComponentToLibrary(c) },
+      { label: "Separar esta peça em peças", icon: "explode", action: () => void this.splitComponent(c), disabled: !this.partOf(c) || !importedStep(this.partOf(c)!) },
+      "-",
+      { label: "Eliminar (tirar do conjunto)", icon: "trash", action: () => ((this.sel = [c.id]), this.deleteSel()) },
     ]);
+  }
+
+  private partOf(c: Component) {
+    return this.ctx.store.doc<PartDoc>(c.partId);
+  }
+
+  /** Guarda a peça (tal como está, com as suas ligações) na minha biblioteca para a usar noutros projetos. */
+  private async saveComponentToLibrary(c: Component) {
+    const part = this.partOf(c);
+    if (!part) return;
+    const name = prompt("Nome na biblioteca:", part.name.replace(/<\d+>$/, ""))?.trim();
+    if (!name) return;
+    try {
+      const step = importedStep(part) ?? new TextDecoder().decode(await this.ctx.kernel.export("step", [{ part }]));
+      await saveUserLib({ id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, category: "other", step, ports: structuredClone(part.ports ?? []), color: part.material.color, source: `SolidCAD — ${this.asm.name}`, created: new Date().toISOString() });
+      toast(`«${name}» guardado em Biblioteca → A minha biblioteca.`, "ok");
+    } catch (e) {
+      toast("Não foi possível guardar: " + (e as Error).message, "error");
+    }
+  }
+
+  /** Troca um componente pelas peças que o compõem, no mesmo sítio. */
+  private async splitComponent(c: Component) {
+    const part = this.partOf(c);
+    const step = part && importedStep(part);
+    if (!part || !step) return;
+    toast("A separar em peças…");
+    let parts: PartDoc[];
+    try {
+      parts = await splitToParts(this.ctx.kernel, part.name.replace(/ — .*$/, ""), step, { maxParts: 50, ports: part.ports ?? [], owner: this.asmId, material: part.material.name });
+    } catch (e) {
+      return toast("Não foi possível separar: " + (e as Error).message, "error");
+    }
+    if (parts.length <= 1) return toast("Esta peça é um só sólido: não há mais nada para separar.", "error");
+    const comps: Component[] = parts.map((p) => ({ id: uid("c"), partId: p.id, name: `${shortName(p.name)}<1>`, transform: structuredClone(c.transform) }));
+    this.sel = [c.id];
+    this.deleteSel();
+    this.ctx.store.update((pr) => {
+      pr.docs.push(...parts);
+      (pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc).components.push(...comps);
+    });
+    this.sel = comps.map((q) => q.id);
+    this.renderLeft();
+    toast(`${parts.length} peças separadas.`, "ok");
   }
 
   private update(fn: (a: AssemblyDoc) => void) {
