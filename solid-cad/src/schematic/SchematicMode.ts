@@ -1,9 +1,11 @@
 // Modo Esquema: editor 2D de esquemas elétricos, de refrigeração, mecânicos/hidráulicos e de telecomunicações.
 // Paleta de símbolos à esquerda, folha ao centro; ligações ortogonais que acompanham os símbolos.
 
-import type { SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
+import type { CircuitLoad, SchBoard, SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
 import { PLAN_SCALES, WALL_LAYER, checkPlan, planOf, roomArea, roomOfPoint, roomQuantities, toMm, wallLength, type PlanCheck } from "./plan.ts";
-import { esc as escHtml, htmlTable, printHtml } from "../ui/report.ts";
+import { esc as escHtml, htmlTable, printHtml, REPORT_CSS } from "../ui/report.ts";
+import { KIND_NAMES, PROTECTIONS, boardOf, boardTotals, cableText, circuitRows, loadOf } from "./loads.ts";
+import { memoriaHtml, type MemoriaInfo } from "../docs/memoria.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
 import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
@@ -854,6 +856,7 @@ export class SchematicMode implements Mode {
             b("port", "Lista de bornes", () => this.terminalDialog(), false, "Réguas de bornes: o que liga a cada borne, por dentro e por fora"),
           ],
           [b("mass", "Material do projeto", () => this.projectBomDialog(), false, "Lista única: todos os esquemas e montagens 3D do projeto")],
+          [b("measure", "Cálculo do quadro", () => this.boardDialog(), false, "Unifilar → correntes, proteções, secções e quedas de tensão (RTIEBT)")],
         ],
       },
       {
@@ -900,7 +903,7 @@ export class SchematicMode implements Mode {
         label: "Folha",
         groups: [
           [b("newDoc", "Nova folha", () => this.newSheet(), false, "Acrescenta uma folha a seguir a esta (as referências cruzadas e a numeração abrangem todas as folhas)"), b("bendTable", this.doc.bom ? "Retirar lista da folha" : "Lista na folha", () => this.toggleBom())],
-          [b("library", "Exemplos", () => this.examplesDialog(), false, "Esquemas prontos para adaptar")],
+          [b("library", "Exemplos", () => this.examplesDialog(), false, "Esquemas prontos para adaptar"), b("note", "Memória descritiva", () => this.memoriaDialog(), false, "Texto base da memória descritiva e justificativa, a partir de todas as folhas")],
           [b("fit", "Ajustar folha (F)", () => this.fitSheet()), b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print()), b("pdf", "Imprimir todas as folhas", () => this.printAll())],
         ],
       },
@@ -995,6 +998,146 @@ export class SchematicMode implements Mode {
         { label: "Fechar", primary: true },
       ],
     );
+  }
+
+  // ------------------------------------------------------------ quadro de cargas e memória descritiva
+
+  private boardDialog() {
+    const d = this.doc;
+    const prot = d.symbols.filter((s) => PROTECTIONS.has(s.sym));
+    if (!prot.length)
+      return void modal("Cálculo do quadro", msg("info", "Esta folha não tem disjuntores. Coloque o esquema unifilar (Elétrico → Unifilar: disjuntores, diferenciais, disjuntores-motor) e volte a abrir."), [{ label: "OK", primary: true }]);
+    const loads = new Map(prot.map((s) => [s.id, loadOf(s)]));
+    let board: SchBoard = boardOf(d);
+    const work = (): SchematicDoc => ({ ...d, board, symbols: d.symbols.map((s) => (loads.has(s.id) ? { ...s, load: loads.get(s.id) } : s)) });
+    const n = (v: number, k = 1) => v.toFixed(k).replace(".", ",");
+    const res = h("div");
+    const tbody = h("tbody");
+    const sel = <T extends string>(v: T, opts: [T, string][], on: (v: T) => void) => {
+      const e = h("select", { onchange: (ev: Event) => (on((ev.target as HTMLSelectElement).value as T), recalc()) }, ...opts.map(([k, l]) => h("option", { value: k, selected: k === v }, l))) as HTMLSelectElement;
+      return e;
+    };
+    const num = (v: number, on: (v: number) => void, w = 62) =>
+      h("input", { type: "number", value: String(v), style: `width:${w}px`, step: "any", min: "0", onkeydown: (e: KeyboardEvent) => e.stopPropagation(), onchange: (ev: Event) => { const x = Number((ev.target as HTMLInputElement).value); if (x > 0) on(x); recalc(); } });
+    const outCells = new Map<string, HTMLElement[]>();
+    for (const s of [...prot].sort((a, b) => a.tag.localeCompare(b.tag, "pt", { numeric: true }))) {
+      const l = loads.get(s.id)!;
+      const set = (p: Partial<CircuitLoad>) => loads.set(s.id, { ...loads.get(s.id)!, ...p });
+      const outs = [0, 1, 2, 3, 4, 5].map(() => h("td", { class: "n" }));
+      outCells.set(s.id, outs);
+      tbody.append(
+        h(
+          "tr",
+          {},
+          h("td", {}, h("b", {}, s.tag), s.label ? h("div", { class: "muted", style: "font-size:11px" }, s.label) : ""),
+          h("td", {}, sel(l.kind, KIND_NAMES, (v) => set({ kind: v }))),
+          h("td", {}, num(l.P, (v) => set({ P: v }), 70)),
+          h("td", {}, sel(String(l.phases) as "1" | "3", [["1", "1~"], ["3", "3~"]], (v) => set({ phases: v === "3" ? 3 : 1 }))),
+          h("td", {}, num(l.cos, (v) => set({ cos: Math.min(1, v) }), 52)),
+          h("td", {}, num(l.L, (v) => set({ L: v }), 52)),
+          h("td", {}, sel(l.method, [["B2", "B2 (tubo)"], ["C", "C (à vista)"], ["E", "E (caminho)"]], (v) => set({ method: v }))),
+          h("td", {}, sel(l.curve, [["B", "B"], ["C", "C"], ["D", "D"]], (v) => set({ curve: v }))),
+          ...outs,
+        ),
+      );
+    }
+    const recalc = () => {
+      const w = work();
+      const rows = circuitRows([w]);
+      for (const r of rows) {
+        const [ib, inn, sec, iz, du, ok] = outCells.get(r.sym.id)!;
+        ib.textContent = n(r.Ib);
+        inn.textContent = `${r.load.curve}${r.r.In}`;
+        sec.textContent = cableText(r.load, r.r.S);
+        iz.textContent = n(r.r.Iz);
+        du.textContent = n(r.r.dUpct, 2);
+        ok.textContent = r.r.ok ? "✔" : "✖";
+        ok.title = r.r.ok ? `Secção definida por: ${r.r.limitedBy}` : "Não cumpre: aumente a secção, encurte o circuito ou mude a curva";
+        ok.style.color = r.r.ok ? "var(--ok, #2a8)" : "var(--err)";
+      }
+      const t = boardTotals(w, rows);
+      res.innerHTML = `<p style="margin:8px 0 0">Potência instalada <b>${n(t.Pinst / 1000, 2)} kW</b> · simultânea <b>${n(t.Psim / 1000, 2)} kW</b> · ${board.supply === "3~400" ? `fases L1/L2/L3 ${t.phases.map((x) => n(x)).join(" / ")} A` : `corrente ${n(t.Ib)} A`} · alimentação <b>${t.supply.In} A, ${board.supply === "3~400" ? "5G" : "3G"}${String(t.supply.S).replace(".", ",")} mm²</b> (ΔU ${n(t.supply.dUpct, 2)} %)${t.supply.ok ? "" : ' <span style="color:var(--err)">— alimentação não cumpre</span>'}</p>`;
+      return { w, rows, t };
+    };
+    const settings = h(
+      "div",
+      { style: "display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:8px" },
+      selectField("Alimentação do quadro", board.supply, [["3~400", "Trifásica 400 V"], ["1~230", "Monofásica 230 V"]], (v) => ((board = { ...board, supply: v }), recalc())),
+      numField("Simultaneidade ks", board.ks, (v) => ((board = { ...board, ks: Math.min(1, v) }), recalc()), { min: 0.1 }),
+      numField("Comprimento da alimentação (m)", board.supplyL, (v) => ((board = { ...board, supplyL: v }), recalc()), { min: 1 }),
+      numField("Impedância a montante (Ω)", board.zup, (v) => ((board = { ...board, zup: v }), recalc()), { min: 0.001 }),
+    );
+    const head = ["Circuito", "Tipo", "P (W)", "Fases", "cos φ", "L (m)", "Instalação", "Curva", "Ib (A)", "Proteção", "Cabo", "Iz (A)", "ΔU (%)", ""];
+    const tbl = h("table", { class: "board-table" }, h("thead", {}, h("tr", {}, ...head.map((x) => h("th", {}, x)))), tbody);
+    recalc();
+    const report = () => {
+      const { w, rows, t } = recalc();
+      const b = boardOf(w);
+      return `<h1>${escHtml(d.name)} — quadro de cargas</h1>${htmlTable(
+        ["Circuito", "Descrição", "Tipo", "P (W)", "Fases", "L (m)", "Ib (A)", "Proteção", "Cabo (mm²)", "Iz (A)", "ΔU (%)", "Cumpre"],
+        rows.map((r) => [r.sym.tag, r.sym.label ?? "", KIND_NAMES.find(([k]) => k === r.load.kind)![1], Math.round(r.load.P), r.load.phases === 3 ? "3~" : "1~", n(r.load.L, 0), n(r.Ib), `${r.load.curve}${r.r.In}`, cableText(r.load, r.r.S), n(r.r.Iz), n(r.r.dUpct, 2), r.r.ok ? "sim" : "não"]),
+        { num: [3, 5, 6, 9, 10], foot: [["Potência instalada (kW)", "", "", n(t.Pinst / 1000, 2)], [`Potência simultânea, ks ${n(b.ks, 2)} (kW)`, "", "", n(t.Psim / 1000, 2)], ["Alimentação do quadro", "", "", `${t.supply.In} A · ${b.supply === "3~400" ? "5G" : "3G"}${String(t.supply.S).replace(".", ",")} · ΔU ${n(t.supply.dUpct, 2)} %`]] },
+      )}<p class="muted">Cabos de cobre isolados a PVC, 30 °C, um circuito por tubo/caminho. Queda de tensão máxima: 3 % iluminação, 5 % restantes usos (RTIEBT). Verificação do disparo magnético com impedância a montante de ${n(b.zup, 3)} Ω.</p>`;
+    };
+    const body = h("div", { class: "board-dlg" }, h("p", { class: "muted", style: "margin:0 0 8px;font-size:12px" }, "Um circuito por disjuntor do unifilar. Altere potência, comprimento e instalação: a proteção, a secção e a queda de tensão são recalculadas (RTIEBT)."), settings, h("div", { style: "overflow:auto;max-height:52vh" }, tbl), res);
+    modal("Cálculo do quadro", body, [
+      { label: "Imprimir / PDF", action: () => (printHtml(`${d.name} — quadro de cargas`, report()), false) },
+      { label: "Cancelar" },
+      {
+        label: "Aplicar ao esquema",
+        primary: true,
+        action: () => {
+          const rows = circuitRows([work()]);
+          const val = new Map(rows.map((r) => [r.sym.id, r]));
+          this.update((x) => {
+            x.board = board;
+            for (const s of x.symbols) {
+              const r = val.get(s.id);
+              if (!r) continue;
+              s.load = r.load;
+              s.value = r.value;
+            }
+          });
+          this.render();
+          toast(`${rows.length} circuito(s) atualizados no esquema`);
+        },
+      },
+    ]);
+    body.closest(".modal")?.classList.add("modal-wide");
+  }
+
+  private memoriaDialog() {
+    const KEY = "solidcad.memoria";
+    let info: MemoriaInfo = { obra: this.ctx.store.project.name ?? "", local: "", dono: "", tecnico: "", inscricao: "", data: new Date().toLocaleDateString("pt-PT") };
+    try {
+      info = { ...info, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), data: info.data };
+    } catch {
+      /* ignora */
+    }
+    const set = (k: keyof MemoriaInfo) => (v: string) => (info = { ...info, [k]: v });
+    const body = h(
+      "div",
+      {},
+      h("p", { class: "muted", style: "margin:0 0 8px;font-size:12px" }, "Texto base gerado a partir de todas as folhas do projeto: objeto, regulamentação, compartimentos, quadros e circuitos, equipamentos de incêndio, sinalização e verificações. Reveja e complete antes de entregar."),
+      textField("Obra", info.obra, set("obra")),
+      textField("Local", info.local, set("local")),
+      textField("Dono de obra", info.dono, set("dono")),
+      textField("Técnico responsável", info.tecnico, set("tecnico")),
+      textField("Inscrição (ordem / associação)", info.inscricao, set("inscricao")),
+      textField("Data", info.data, set("data")),
+    );
+    const html = () => {
+      localStorage.setItem(KEY, JSON.stringify(info));
+      return memoriaHtml(schematicSheets(this.ctx.store.project.docs), info);
+    };
+    modal("Memória descritiva", body, [
+      {
+        label: "Word (.doc)",
+        action: () => (download(`Memória descritiva${info.obra ? " - " + info.obra : ""}.doc`, `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>${REPORT_CSS.replace(/margin:14mm/, "margin:0")}</style></head><body>${html()}</body></html>`, "application/msword"), false),
+      },
+      { label: "Imprimir / PDF", primary: true, action: () => (printHtml("Memória descritiva", html()), false) },
+      { label: "Fechar" },
+    ]);
   }
 
   private renumberAll() {

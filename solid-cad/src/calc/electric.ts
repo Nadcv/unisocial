@@ -56,6 +56,8 @@ export interface LineInput {
   curve: keyof typeof CURVE_K;
   /** impedância de defeito a montante (Ω) */
   zup: number;
+  /** secção mínima imposta (mm²), ex.: 2,5 nos circuitos de tomadas */
+  Smin?: number;
 }
 
 export const lineCurrent = (P_W: number, U: number, phases: 1 | 3, cos: number, eta = 1) => P_W / ((phases === 3 ? Math.sqrt(3) : 1) * U * cos * eta);
@@ -94,7 +96,7 @@ export interface LineResult {
 export function sizeLine(i: LineInput): LineResult {
   const In = nextUp(BREAKERS, i.Ib);
   const trip = CURVE_K[i.curve] * In;
-  const secs = SECTIONS.filter((s) => (i.mat === "al" ? s >= 16 : true));
+  const secs = SECTIONS.filter((s) => (i.mat === "al" ? s >= 16 : true) && s >= (i.Smin ?? 0));
   const evalS = (S: number) => {
     const Iz = izOf(i, S);
     const d = voltageDrop(i, S);

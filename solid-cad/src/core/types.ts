@@ -539,6 +539,32 @@ export interface SchSymbol {
   label?: string;
   /** referência / valor / código do fabricante */
   value?: string;
+  /** dados do circuito (aparelhos de proteção do quadro) para o cálculo de cabos e proteções */
+  load?: CircuitLoad;
+}
+
+export type LoadKind = "luz" | "tomadas" | "motor" | "aquecimento" | "outro";
+export interface CircuitLoad {
+  kind: LoadKind;
+  /** potência (W) */
+  P: number;
+  phases: 1 | 3;
+  cos: number;
+  /** comprimento até à carga mais afastada (m) */
+  L: number;
+  method: "B2" | "C" | "E";
+  curve: "B" | "C" | "D";
+}
+
+/** Dados do quadro (cálculo das cargas). */
+export interface SchBoard {
+  /** coeficiente de simultaneidade */
+  ks: number;
+  /** impedância a montante (Ω) */
+  zup: number;
+  /** comprimento do cabo de alimentação do quadro (m) */
+  supplyL: number;
+  supply: "3~400" | "1~230";
 }
 
 /** Ligação desenhada (fio, tubo, linha mecânica ou cabo de rede): polilinha ortogonal. */
@@ -623,6 +649,8 @@ export interface SchematicDoc {
   bom?: { x: number; y: number } | null;
   /** planta (escala, compartimentos) — plantas de instalações, ITED e segurança contra incêndio */
   plan?: SchPlan;
+  /** quadro elétrico (cálculo de cargas a partir do unifilar) */
+  board?: SchBoard;
   title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
 }
 
