@@ -17,6 +17,7 @@ import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
 import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
+import { openUnits } from "./units/UnitsPanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { openAsAssembly, shortName } from "./library/splitModel.ts";
@@ -109,6 +110,23 @@ class App implements AppCtx {
       q("export", "Exportar…", (/* */) => this.exportMenu()),
       h("button", { class: "qbtn lib-btn", title: "Biblioteca de componentes (frigoríficos, mecânicos e elétricos) e modelos 3D da internet", onclick: () => this.library() }, icon("library", 18), h("span", {}, "Biblioteca")),
       h("button", { class: "qbtn lib-btn", title: "Cálculos de elétrica, telecomunicações, mecânica e eletrónica", onclick: () => openCalcs() }, icon("calc", 18), h("span", {}, "Cálculos")),
+      h(
+        "button",
+        {
+          class: "qbtn lib-btn",
+          title: "Unidades condensadoras: ficha de parametrização por n.º de série, esquema elétrico automático, bornes e cabos",
+          onclick: () =>
+            openUnits({
+              addSchematic: (d) =>
+                this.store.update((p) => {
+                  p.docs.push(d);
+                  p.activeId = d.id;
+                }),
+            }),
+        },
+        icon("refrig", 18),
+        h("span", {}, "Unidades"),
+      ),
     );
     const tabs = h("div", { class: "doctabs" });
     for (const d of s.project.docs) {

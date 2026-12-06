@@ -1777,3 +1777,22 @@ textarea {
   padding: 8px 12px;
   font-size: 13px;
 }
+
+/* ---------- unidades condensadoras ---------- */
+.units { display: grid; grid-template-columns: 250px 1fr; gap: 14px; min-height: 60vh; }
+.unit-side { border-right: 1px solid var(--line, #ddd); padding-right: 10px; }
+.unit-list { display: flex; flex-direction: column; gap: 6px; }
+.unit-list input[type="search"] { width: 100%; box-sizing: border-box; }
+.unit-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.unit-items { display: flex; flex-direction: column; gap: 3px; max-height: 58vh; overflow: auto; }
+.unit-item { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.unit-item:hover { background: rgba(0, 0, 0, 0.04); }
+.unit-item.active { border-color: var(--accent, #1a73e8); background: rgba(26, 115, 232, 0.08); }
+.unit-item small { color: var(--muted, #666); }
+.unit-form { max-height: 72vh; overflow: auto; padding-right: 4px; }
+.unit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; align-items: end; }
+.unit-bar { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: 0; background: var(--bg, #fff); padding: 4px 0 8px; z-index: 1; }
+.unit-params td, .unit-params th { padding: 3px 6px; }
+.unit-params tr.grp td { font-weight: bold; background: rgba(0, 0, 0, 0.04); }
+.unit-params input, .unit-params select { width: 100%; box-sizing: border-box; }
+@media (max-width: 760px) { .units { grid-template-columns: 1fr; } .unit-side { border-right: 0; } }
