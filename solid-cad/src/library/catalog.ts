@@ -35,7 +35,7 @@ export interface LibPort extends Port {
   stub: number;
 }
 
-export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "telecom";
+export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom";
 
 export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "units", name: t3("Grupos condensadores", "Condensing units", "Unidades condensadoras") },
@@ -50,6 +50,7 @@ export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "fittings", name: t3("Uniões para brasar", "Brazing fittings", "Accesorios para soldar") },
   { id: "hydraulic", name: t3("Hidráulica (água / glicol)", "Hydronics (water / glycol)", "Hidráulica (agua / glicol)") },
   { id: "hvac", name: t3("AVAC e condutas", "HVAC and ductwork", "Climatización y conductos") },
+  { id: "plumbing", name: t3("Canalização e sanitários", "Plumbing and sanitary", "Fontanería y sanitarios") },
   { id: "telecom", name: t3("Telecomunicações e redes", "Telecom and networks", "Telecomunicaciones y redes") },
   { id: "structure", name: t3("Estrutura", "Structure", "Estructura") },
   { id: "mechanical", name: t3("Mecânica (fixação e perfis)", "Mechanical (fasteners and profiles)", "Mecánica (fijación y perfiles)") },
@@ -129,6 +130,30 @@ const DN_PARAM = (key: string, def: string): ParamDef => ({
 });
 /** Ligação de tubo de água (DN). */
 const dport = (id: string, name: string, pos: Vec3, dir: Vec3, dn: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: dnOd(dn), stub });
+/** Tubo de PVC de esgoto (EN 1329 / EN 1401): diâmetro exterior → espessura (mm). */
+export const PVC_WALL: Record<string, number> = { "32": 3, "40": 3, "50": 3, "75": 3, "90": 3, "110": 3.2, "125": 3.2, "160": 3.2, "200": 3.9 };
+export const pvcWall = (d: string | number) => PVC_WALL[String(d)] ?? 3;
+const PVC_PARAM = (key: string, def: string): ParamDef => ({
+  key,
+  label: t3("Diâmetro exterior", "Outside diameter", "Diámetro exterior"),
+  kind: "select",
+  def,
+  options: Object.keys(PVC_WALL).map((k) => [k, t3(`Ø${k}`, `Ø${k}`, `Ø${k}`)]),
+});
+/** Ligação de esgoto (PVC). */
+const pport = (id: string, name: string, pos: Vec3, dir: Vec3, d: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: Number(d), stub });
+/** Tubo de água em plástico (multicamada / PPR / PEX): diâmetro exterior → espessura (mm). */
+export const WP_WALL: Record<string, number> = { "16": 2, "20": 2.8, "25": 3.5, "32": 4.4, "40": 5.5, "50": 6.9, "63": 8.6 };
+const WP_PARAM = (key: string, def: string): ParamDef => ({
+  key,
+  label: t3("Diâmetro exterior", "Outside diameter", "Diámetro exterior"),
+  kind: "select",
+  def,
+  options: Object.keys(WP_WALL).map((k) => [k, t3(`Ø${k}`, `Ø${k}`, `Ø${k}`)]),
+});
+const wport = (id: string, name: string, pos: Vec3, dir: Vec3, d: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: Number(d), stub });
+/** Diâmetro do termoacumulador (mm) conforme a capacidade. */
+export const whD = (V: number) => (V <= 50 ? 380 : V <= 100 ? 450 : 520);
 /** Vaso cilíndrico de V litros com altura ≈ 1,4 × diâmetro: [D, H] em mm. */
 export const vesselDims = (V: number): [number, number] => {
   const D = Math.cbrt((Math.max(0.5, V) * 1e6 * 4) / (Math.PI * 1.4));
@@ -1947,6 +1972,218 @@ export const LIBRARY: LibDef[] = [
     ports: () => [eport("bus", "Barramento", [0, 15, 0], [0, 1, 0], 15, 5.2)],
     color: "#f4f4f4",
     mass: () => 0.12,
+  },
+  // ---------------------------------------------------------- canalização (água e esgoto)
+  {
+    id: "pvc_pipe",
+    cat: "plumbing",
+    name: t3("Tubo de PVC (esgoto)", "PVC drain pipe", "Tubo de PVC (saneamiento)"),
+    desc: t3("Tubo de PVC para esgoto e águas pluviais (EN 1329 / EN 1401), troço reto com o comprimento que quiser.", "PVC soil/waste and rainwater pipe (EN 1329 / EN 1401), straight length.", "Tubo de PVC para saneamiento y pluviales (EN 1329 / EN 1401), tramo recto."),
+    keywords: "tubo pvc esgoto drenagem pluvial queda coletor ramal descarga drain waste soil pipe saneamiento desague",
+    web: t3("tubo PVC esgoto", "PVC soil pipe", "tubo PVC saneamiento"),
+    params: [PVC_PARAM("D", "110"), P.num("L", L.Len, 1000, "mm", 20, 6000, 50)],
+    ports: (p) => [pport("a", "Ponta A", [0, 0, 0], [-1, 0, 0], p.D, 0), pport("b", "Ponta B", [num(p, "L"), 0, 0], [1, 0, 0], p.D, 0)],
+    color: "#9aa3ab",
+    mass: (p) => (Math.PI * (num(p, "D") ** 2 - (num(p, "D") - 2 * pvcWall(p.D)) ** 2) / 4) * num(p, "L") * 1.4e-6,
+  },
+  {
+    id: "pvc_elbow",
+    cat: "plumbing",
+    name: t3("Curva de PVC", "PVC bend", "Codo de PVC"),
+    desc: t3("Curva de esgoto com abocardamento (45° ou 87°30').", "Socketed drain bend (45° or 87.5°).", "Codo de saneamiento con copa (45° u 87,5°)."),
+    keywords: "curva pvc cotovelo joelho esgoto 45 87 90 bend elbow drain codo saneamiento",
+    web: t3("curva PVC esgoto", "PVC drain bend", "codo PVC saneamiento"),
+    params: [PVC_PARAM("D", "110"), P.select("A", t3("Ângulo", "Angle", "Ángulo"), "87", [["45", t3("45°", "45°", "45°")], ["87", t3("87°30'", "87.5°", "87,5°")]])],
+    ports: (p) => {
+      const D = num(p, "D"), a = ((p.A === "45" ? 45 : 87.5) * Math.PI) / 180, Lr = D * 0.7 + 25;
+      return [pport("a", "Entrada", [-Lr, 0, 0], [-1, 0, 0], p.D, 0), pport("b", "Saída", [Lr * Math.cos(a), Lr * Math.sin(a), 0], [Math.cos(a), Math.sin(a), 0], p.D, 0)];
+    },
+    color: "#9aa3ab",
+    mass: (p) => num(p, "D") / 600,
+  },
+  {
+    id: "pvc_branch",
+    cat: "plumbing",
+    name: t3("Forquilha / tê de PVC", "PVC branch / tee", "Injerto / te de PVC"),
+    desc: t3("Derivação de esgoto a 45° (forquilha) ou 87°30' (tê), com redução na derivação.", "Drain branch at 45° or 87.5° (tee), reduced branch.", "Derivación de saneamiento a 45° o 87,5° (te), con reducción."),
+    keywords: "forquilha te pvc derivacao esgoto ramal branch tee wye junction injerto te saneamiento",
+    web: t3("forquilha PVC esgoto", "PVC drain branch", "injerto PVC saneamiento"),
+    params: [PVC_PARAM("D", "110"), { ...PVC_PARAM("d", "50"), label: t3("Diâmetro da derivação", "Branch diameter", "Diámetro de la derivación") }, P.select("A", t3("Ângulo", "Angle", "Ángulo"), "45", [["45", t3("45° (forquilha)", "45° (wye)", "45° (injerto)")], ["87", t3("87°30' (tê)", "87.5° (tee)", "87,5° (te)")]])],
+    ports: (p) => {
+      const D = num(p, "D"), a = ((p.A === "45" ? 45 : 87.5) * Math.PI) / 180, h = D + 40, Lb = D * 0.8 + 40;
+      return [
+        pport("a", "Entrada", [-h, 0, 0], [-1, 0, 0], p.D, 0),
+        pport("b", "Saída", [h, 0, 0], [1, 0, 0], p.D, 0),
+        pport("c", "Derivação", [-Lb * Math.cos(a), Lb * Math.sin(a), 0], [-Math.cos(a), Math.sin(a), 0], p.d, 0),
+      ];
+    },
+    color: "#9aa3ab",
+    mass: (p) => num(p, "D") / 400,
+  },
+  {
+    id: "pvc_reducer",
+    cat: "plumbing",
+    name: t3("Redução de PVC", "PVC reducer", "Reducción de PVC"),
+    desc: t3("Redução excêntrica de esgoto.", "Eccentric drain reducer.", "Reducción excéntrica de saneamiento."),
+    keywords: "reducao pvc esgoto reducer drain reduccion saneamiento",
+    web: t3("redução PVC esgoto", "PVC drain reducer", "reducción PVC saneamiento"),
+    params: [PVC_PARAM("D", "110"), { ...PVC_PARAM("d", "75"), label: t3("Diâmetro menor", "Smaller diameter", "Diámetro menor") }],
+    ports: (p) => {
+      const D = num(p, "D"), d = num(p, "d"), Lr = D * 0.6 + 30;
+      return [pport("big", "Lado maior", [-Lr, 0, 0], [-1, 0, 0], p.D, 0), pport("small", "Lado menor", [Lr, (d - D) / 2, 0], [1, 0, 0], p.d, 0)];
+    },
+    color: "#9aa3ab",
+    mass: () => 0.15,
+  },
+  {
+    id: "water_pipe",
+    cat: "plumbing",
+    name: t3("Tubo de água (PPR / multicamada / PEX)", "Water pipe (PPR / multilayer / PEX)", "Tubo de agua (PPR / multicapa / PEX)"),
+    desc: t3("Troço reto de tubo de abastecimento de água fria ou quente.", "Straight length of hot or cold water supply pipe.", "Tramo recto de tubo de agua fría o caliente."),
+    keywords: "tubo agua ppr multicamada pex polipropileno abastecimento fria quente water pipe multilayer supply tubo agua multicapa",
+    web: t3("tubo multicamada", "multilayer pipe", "tubo multicapa"),
+    params: [
+      P.select("mat", t3("Material", "Material", "Material"), "multi", [["multi", t3("Multicamada (PEX-AL-PEX)", "Multilayer (PEX-AL-PEX)", "Multicapa (PEX-AL-PEX)")], ["ppr", t3("PPR PN20", "PPR PN20", "PPR PN20")], ["pex", t3("PEX", "PEX", "PEX")]]),
+      WP_PARAM("D", "20"),
+      P.num("L", L.Len, 1000, "mm", 20, 6000, 50),
+    ],
+    ports: (p) => [wport("a", "Ponta A", [0, 0, 0], [-1, 0, 0], p.D, 0), wport("b", "Ponta B", [num(p, "L"), 0, 0], [1, 0, 0], p.D, 0)],
+    color: "#e8e8e8",
+    colorOf: (p) => (p.mat === "ppr" ? "#2e8b57" : p.mat === "pex" ? "#c84b4b" : "#e8e8e8"),
+    mass: (p) => num(p, "D") * num(p, "L") * 6e-6,
+  },
+  {
+    id: "water_manifold",
+    cat: "plumbing",
+    name: t3("Coletor de distribuição", "Distribution manifold", "Colector de distribución"),
+    desc: t3("Coletor de latão com válvulas para distribuir água por tubo multicamada/PEX (sistema em estrela).", "Brass manifold with valves for multilayer/PEX home-run distribution.", "Colector de latón con llaves para distribución en estrella."),
+    keywords: "coletor distribuidor latao multicamada pex estrela agua manifold colector distribuidor",
+    web: t3("coletor de distribuição água latão", "brass water manifold", "colector distribución agua latón"),
+    params: [P.int("n", t3("N.º de saídas", "Number of outlets", "N.º de salidas"), 4, 2, 12), WP_PARAM("d", "16")],
+    ports: (p) => {
+      const k = Math.round(num(p, "n")), Lm = k * 50 + 60;
+      const out = [dport("in", "Entrada", [-Lm / 2 - 20, 0, 0], [-1, 0, 0], "20", 20)];
+      for (let i = 0; i < k; i++) out.push(wport(`o${i + 1}`, `Saída ${i + 1}`, [-Lm / 2 + 55 + i * 50, -60, 0], [0, -1, 0], p.d, 25));
+      return out;
+    },
+    color: "#c8a23c",
+    mass: (p) => 0.3 + num(p, "n") * 0.15,
+  },
+  {
+    id: "wc",
+    cat: "plumbing",
+    name: t3("Sanita com autoclismo", "Toilet with cistern", "Inodoro con cisterna"),
+    desc: t3("Sanita de pousar com autoclismo acoplado; saída Ø110 horizontal ou vertical. Parede em Z = 0, chão em Y = 0.", "Close-coupled floor toilet; Ø110 horizontal or vertical outlet. Wall at Z = 0, floor at Y = 0.", "Inodoro de pie con cisterna; salida Ø110 horizontal o vertical. Pared en Z = 0, suelo en Y = 0."),
+    keywords: "sanita wc retrete autoclismo sanitario louca toilet wc cistern inodoro vater",
+    web: t3("sanita com autoclismo", "close coupled toilet", "inodoro con cisterna"),
+    params: [P.select("out", t3("Saída", "Outlet", "Salida"), "h", [["h", t3("Horizontal (parede)", "Horizontal (wall)", "Horizontal (pared)")], ["v", t3("Vertical (chão)", "Vertical (floor)", "Vertical (suelo)")]])],
+    ports: (p) => [
+      p.out === "v" ? pport("waste", "Esgoto", [0, -30, 250], [0, -1, 0], "110", 30) : pport("waste", "Esgoto", [0, 180, -40], [0, 0, -1], "110", 40),
+      wport("water", "Água fria", [-150, 450, -20], [0, 0, -1], "16", 20),
+    ],
+    color: "#f7f7f5",
+    mass: () => 28,
+  },
+  {
+    id: "washbasin",
+    cat: "plumbing",
+    name: t3("Lavatório", "Washbasin", "Lavabo"),
+    desc: t3("Lavatório suspenso com coluna/sifão; água fria e quente; esgoto Ø40 para a parede (Z = 0). Topo a 850 mm.", "Wall-hung basin with trap; hot and cold water; Ø40 waste to the wall (Z = 0). Rim at 850 mm.", "Lavabo suspendido con sifón; agua fría y caliente; desagüe Ø40 a la pared (Z = 0). Borde a 850 mm."),
+    keywords: "lavatorio lavabo pia casa de banho sanitario louca washbasin sink basin lavamanos",
+    web: t3("lavatório suspenso", "wall hung washbasin", "lavabo suspendido"),
+    params: [P.num("W", L.W, 550, "mm", 350, 1200, 10)],
+    ports: (p) => {
+      const W = num(p, "W");
+      return [
+        pport("waste", "Esgoto", [0, 480, -10], [0, 0, -1], "40", 10),
+        wport("cold", "Água fria", [-W / 2 + 120, 560, -10], [0, 0, -1], "16", 10),
+        wport("hot", "Água quente", [W / 2 - 120, 560, -10], [0, 0, -1], "16", 10),
+      ];
+    },
+    color: "#f7f7f5",
+    mass: () => 14,
+  },
+  {
+    id: "kitchen_sink",
+    cat: "plumbing",
+    name: t3("Lava-loiça", "Kitchen sink", "Fregadero"),
+    desc: t3("Lava-loiça de encastrar com cuba(s); esgoto Ø40 vertical. Topo da bancada em Y = 0.", "Inset kitchen sink with bowl(s); vertical Ø40 waste. Worktop at Y = 0.", "Fregadero encastrado con seno(s); desagüe Ø40 vertical. Encimera en Y = 0."),
+    keywords: "lava loica pia cozinha cuba banca inox kitchen sink fregadero",
+    web: t3("lava-loiça inox encastrar", "inset stainless kitchen sink", "fregadero inox encastrar"),
+    params: [P.num("W", L.W, 800, "mm", 400, 1600, 10), P.int("bowls", t3("N.º de cubas", "Bowls", "N.º de senos"), 1, 1, 2)],
+    ports: () => [pport("waste", "Esgoto", [0, -260, 0], [0, -1, 0], "40", 60), wport("cold", "Água fria", [-60, -30, 180], [0, -1, 0], "16", 30), wport("hot", "Água quente", [60, -30, 180], [0, -1, 0], "16", 30)],
+    color: "#c9ced3",
+    mass: (p) => 6 + num(p, "bowls") * 2,
+  },
+  {
+    id: "shower_tray",
+    cat: "plumbing",
+    name: t3("Base de duche", "Shower tray", "Plato de ducha"),
+    desc: t3("Base de duche com válvula Ø50 em baixo; chão em Y = 0.", "Shower tray with Ø50 waste underneath; floor at Y = 0.", "Plato de ducha con válvula Ø50 debajo; suelo en Y = 0."),
+    keywords: "base duche chuveiro poliban shower tray plato ducha",
+    web: t3("base de duche", "shower tray", "plato de ducha"),
+    params: [P.num("W", L.W, 900, "mm", 600, 2000, 10), P.num("D", L.Depth, 800, "mm", 600, 1200, 10)],
+    ports: () => [pport("waste", "Esgoto", [0, -40, 0], [0, -1, 0], "50", 40)],
+    color: "#f7f7f5",
+    mass: (p) => (num(p, "W") * num(p, "D")) / 30000,
+  },
+  {
+    id: "bathtub",
+    cat: "plumbing",
+    name: t3("Banheira", "Bathtub", "Bañera"),
+    desc: t3("Banheira retangular com pés; esgoto Ø40 numa das pontas. Chão em Y = 0.", "Rectangular bath on legs; Ø40 waste at one end. Floor at Y = 0.", "Bañera rectangular con patas; desagüe Ø40 en un extremo. Suelo en Y = 0."),
+    keywords: "banheira banho bath bathtub tub bañera",
+    web: t3("banheira acrílica", "acrylic bathtub", "bañera acrílica"),
+    params: [P.num("L", L.Len, 1700, "mm", 1200, 2000, 10), P.num("W", L.W, 700, "mm", 600, 900, 10)],
+    ports: (p) => [pport("waste", "Esgoto", [-num(p, "L") / 2 + 150, 40, 0], [0, -1, 0], "40", 30)],
+    color: "#f7f7f5",
+    mass: () => 30,
+  },
+  {
+    id: "floor_drain",
+    cat: "plumbing",
+    name: t3("Ralo sifonado", "Floor gully (trapped)", "Sumidero sifónico"),
+    desc: t3("Ralo de pavimento com sifão; entradas Ø40 e saída Ø50 (ou Ø75). Pavimento em Y = 0.", "Trapped floor gully; Ø40 inlets and Ø50 (or Ø75) outlet. Floor at Y = 0.", "Bote sifónico de suelo; entradas Ø40 y salida Ø50 (o Ø75). Suelo en Y = 0."),
+    keywords: "ralo sifonado sifao pavimento caixa sifonada floor drain gully trap bote sifonico sumidero",
+    web: t3("ralo sifonado", "floor gully trap", "bote sifónico"),
+    params: [P.select("out", t3("Saída", "Outlet", "Salida"), "50", [["50", t3("Ø50", "Ø50", "Ø50")], ["75", t3("Ø75", "Ø75", "Ø75")]])],
+    ports: (p) => [pport("out", "Saída", [95, -110, 0], [1, 0, 0], p.out, 25), pport("in1", "Entrada 1", [-95, -70, 0], [-1, 0, 0], "40", 25), pport("in2", "Entrada 2", [0, -70, -95], [0, 0, -1], "40", 25)],
+    color: "#8d949b",
+    mass: () => 0.6,
+  },
+  {
+    id: "water_heater",
+    cat: "plumbing",
+    name: t3("Termoacumulador", "Electric water heater", "Termo eléctrico"),
+    desc: t3("Termoacumulador elétrico vertical de parede; água fria e quente 1/2\" em baixo. Parede em Z = 0.", "Vertical wall-hung electric water heater; 1/2\" cold and hot at the bottom. Wall at Z = 0.", "Termo eléctrico vertical mural; 1/2\" fría y caliente abajo. Pared en Z = 0."),
+    keywords: "termoacumulador cilindro agua quente aqs esquentador boiler water heater calentador termo electrico",
+    web: t3("termoacumulador elétrico", "electric water heater", "termo eléctrico"),
+    params: [P.num("V", t3("Capacidade", "Capacity", "Capacidad"), 80, "L", 30, 300, 10), P.num("P", t3("Potência", "Power", "Potencia"), 1500, "W", 500, 6000, 100)],
+    ports: (p) => {
+      const D = whD(num(p, "V"));
+      return [
+        dport("cold", "Água fria", [-50, -40, D / 2 + 20], [0, -1, 0], "15", 40),
+        dport("hot", "Água quente", [50, -40, D / 2 + 20], [0, -1, 0], "15", 40),
+        eport("power", "Alimentação", [0, 30, D + 20], [0, 0, 1], 10, 9),
+      ];
+    },
+    color: "#f0f0f0",
+    mass: (p) => 12 + num(p, "V") * 0.25,
+  },
+  {
+    id: "water_meter",
+    cat: "plumbing",
+    name: t3("Contador de água", "Water meter", "Contador de agua"),
+    desc: t3("Contador volumétrico com ligações roscadas.", "Volumetric water meter with threaded connections.", "Contador volumétrico con conexiones roscadas."),
+    keywords: "contador agua medidor caudalimetro water meter contador agua",
+    web: t3("contador de água", "water meter", "contador de agua"),
+    params: [{ ...DN_PARAM("DN", "20"), options: ["15", "20", "25", "32", "40"].map((k) => [k, t3(`DN${k}`, `DN${k}`, `DN${k}`)] as [string, T3]) }],
+    ports: (p) => {
+      const h = 55 + dnOd(p.DN) * 0.8;
+      return [dport("in", "Entrada", [-h, 0, 0], [-1, 0, 0], p.DN, 15), dport("out", "Saída", [h, 0, 0], [1, 0, 0], p.DN, 15)];
+    },
+    color: "#2f6fd2",
+    mass: () => 0.9,
   },
 ];
 

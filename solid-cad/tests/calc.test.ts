@@ -65,3 +65,31 @@ test("eletrónica: séries E, LED, cores e divisor", () => {
   assert.equal(si(4700, "Ω"), "4,7 kΩ");
   for (const c of ELECTRONIC_CALCS) c.run(Object.fromEntries(c.fields.map((f) => [f.key, f.def])));
 });
+
+import { PLUMBING_CALCS, drainDesignFlow, partialFlow, pipeLoss, waterDesignFlow } from "../src/calc/plumbing.ts";
+
+test("canalização: caudais de cálculo (DR 23/95)", () => {
+  // lavatório + sanita + chuveiro + lava-loiça: Qa = 0,55 L/s
+  assert.ok(Math.abs(waterDesignFlow(0.55) - 0.4026) < 0.005);
+  assert.equal(waterDesignFlow(0.1), 0.1); // nunca acima do acumulado
+  assert.ok(Math.abs(drainDesignFlow(180) - 118.4) < 1);
+});
+
+test("canalização: perda de carga e escoamento parcial", () => {
+  const r = pipeLoss(0.4, 16, 0.007, 10);
+  assert.ok(Math.abs(r.v - 1.99) < 0.01);
+  assert.ok(r.J > 2000 && r.J < 3500, `J=${r.J}`); // ~2,7 kPa/m
+  // tubo cheio: Manning K=120, D=0,1036 m, i=2 % → ~ 12 L/s
+  const full = partialFlow(103.6, 1, 0.02, 120);
+  const A = Math.PI * 0.1036 ** 2 / 4, Rh = 0.1036 / 4;
+  assert.ok(Math.abs(full.q - 120 * A * Rh ** (2 / 3) * Math.sqrt(0.02) * 1000) < 0.01);
+  assert.ok(Math.abs(partialFlow(103.6, 0.5, 0.02).q - full.q / 2) < 0.05);
+});
+
+test("canalização: todas as calculadoras correm com os valores por defeito", () => {
+  for (const c of PLUMBING_CALCS) {
+    const v = Object.fromEntries(c.fields.map((x) => [x.key, x.def]));
+    const r = c.run(v);
+    assert.ok(r.main && !r.main[1].includes("NaN"), c.id);
+  }
+});

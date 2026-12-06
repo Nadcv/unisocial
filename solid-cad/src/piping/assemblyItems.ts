@@ -64,10 +64,11 @@ export function placedItems(asm: AssemblyDoc, get: DocGetter, opts: { tubes?: bo
 
 // ------------------------------------------------------------ listas
 
-export type Discipline = "refrigeration" | "hvac" | "mechanical" | "electrical" | "telecom" | "other";
+export type Discipline = "refrigeration" | "hvac" | "plumbing" | "mechanical" | "electrical" | "telecom" | "other";
 export const DISCIPLINE_LABEL: Record<Discipline, string> = {
   refrigeration: "Frigorífica",
   hvac: "AVAC / hidráulica",
+  plumbing: "Canalização (água e esgoto)",
   mechanical: "Mecânica / estrutura",
   electrical: "Elétrica",
   telecom: "Telecomunicações / redes",
@@ -75,7 +76,7 @@ export const DISCIPLINE_LABEL: Record<Discipline, string> = {
 };
 
 const disciplineOf = (cat: CategoryId | undefined): Discipline =>
-  !cat ? "other" : cat === "electrical" ? "electrical" : cat === "telecom" ? "telecom" : cat === "hydraulic" || cat === "hvac" ? "hvac" : cat === "mechanical" || cat === "structure" ? "mechanical" : "refrigeration";
+  !cat ? "other" : cat === "electrical" ? "electrical" : cat === "telecom" ? "telecom" : cat === "hydraulic" || cat === "hvac" ? "hvac" : cat === "plumbing" ? "plumbing" : cat === "mechanical" || cat === "structure" ? "mechanical" : "refrigeration";
 
 export interface BomRow {
   n: number;
@@ -154,7 +155,7 @@ export function bomRows(asm: AssemblyDoc, get: DocGetter, volumes: (partId: stri
     const c = cableSize(k);
     rows.push({ n: 0, name: `Cabo ${c?.label ?? k}`, detail: c?.use ?? "", discipline: c?.data ? "telecom" : "electrical", qty: round(m * 1.15, 1), unit: "m (+15 %)", massKg: c ? (c.kgPerKm * m) / 1000 : null });
   }
-  const order: Discipline[] = ["refrigeration", "hvac", "mechanical", "electrical", "telecom", "other"];
+  const order: Discipline[] = ["refrigeration", "hvac", "plumbing", "mechanical", "electrical", "telecom", "other"];
   rows.sort((a, b) => order.indexOf(a.discipline) - order.indexOf(b.discipline));
   rows.forEach((r, i) => (r.n = i + 1));
   return rows;

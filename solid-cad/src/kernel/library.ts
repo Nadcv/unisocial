@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { RACK_U, dnOd, libDef, od, rackH, vesselDims, type LibPort, type Params } from "../library/catalog.ts";
+import { RACK_U, WP_WALL, dnOd, libDef, od, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
@@ -930,6 +930,76 @@ const BUILDERS: Record<string, Builder> = {
   smoke_detector: (p, ports) => {
     if (p.type === "pir") return [box([-32, -100, -25], [32, 0, 25]), cyl(18, [0, -40, 25], [0, -40, 30]), ...stubs(ports)];
     return [cyl(55, [0, -15, 0], [0, 0, 0]), cyl(50, [0, -50, 0], [0, -15, 0]), ...stubs(ports)];
+  },
+  // ---------------------------------------------------------- canalização
+  pvc_pipe: (p) => {
+    const D = n(p, "D"), Ln = n(p, "L");
+    return [pipe(D / 2, D / 2 - pvcWall(p.D as string), [0, 0, 0], [Ln, 0, 0])];
+  },
+  pvc_elbow: (p, ports) => {
+    const D = n(p, "D"), w = pvcWall(p.D as string), [a, b] = ports;
+    return [pipe(D / 2 + w, D / 2 - w, a.pos, [0, 0, 0]), pipe(D / 2 + w, D / 2 - w, [0, 0, 0], b.pos), R.makeSphere(D / 2 + w).cut(R.makeSphere(D / 2 - w)) as S];
+  },
+  pvc_branch: (p, ports) => {
+    const D = n(p, "D"), d = n(p, "d"), w = pvcWall(p.D as string), [a, b, c] = ports;
+    return [pipe(D / 2 + w, D / 2 - w, a.pos, b.pos), pipe(d / 2 + w, d / 2 - w, [0, 0, 0], c.pos)];
+  },
+  pvc_reducer: (p, ports) => {
+    const D = n(p, "D"), d = n(p, "d"), w = pvcWall(p.D as string), [big, small] = ports;
+    const mid: Vec3 = [0, small.pos[1], 0];
+    return [pipe(D / 2 + w, D / 2 - w, big.pos, [0, 0, 0]), pipe(d / 2 + w, d / 2 - w, mid, small.pos), cyl(D / 2 + w, [-2, 0, 0], [2, 0, 0])];
+  },
+  water_pipe: (p) => {
+    const D = n(p, "D"), Ln = n(p, "L");
+    return [pipe(D / 2, D / 2 - (WP_WALL[String(p.D)] ?? 2), [0, 0, 0], [Ln, 0, 0])];
+  },
+  water_manifold: (p, ports) => {
+    const k = Math.round(n(p, "n")), Lm = k * 50 + 60;
+    const out: S[] = [cyl(16, [-Lm / 2, 0, 0], [Lm / 2, 0, 0])];
+    for (let i = 0; i < k; i++) {
+      const x = -Lm / 2 + 55 + i * 50;
+      out.push(cyl(10, [x, 0, 0], [x, -35, 0]), cyl(9, [x, 0, 0], [x, 0, 45]), box([x - 12, -4, 45], [x + 12, 4, 50]));
+    }
+    return [...out, ...stubs(ports)];
+  },
+  wc: (_p, ports) => {
+    const bowl = revolveY([[0, 0], [120, 0], [150, 200], [190, 400], [0, 400]], [0, 0, 300]);
+    return [bowl, box([-180, 380, 140], [180, 420, 520]), box([-190, 400, 0], [190, 800, 170]), cyl(55, [0, 180, 160], [0, 180, 0]), ...stubs(ports)];
+  },
+  washbasin: (p, ports) => {
+    const W = n(p, "W"), D = 450;
+    const top = box([-W / 2, 700, 0], [W / 2, 850, D]).cut(box([-W / 2 + 50, 720, 60], [W / 2 - 50, 851, D - 50])) as S;
+    return [top, cyl(20, [0, 720, D / 2], [0, 560, D / 2]), cyl(20, [0, 560, D / 2], [0, 480, D / 2]), cyl(20, [0, 480, D / 2], [0, 480, 0]), cyl(12, [0, 850, 30], [0, 920, 30]), ...stubs(ports)];
+  },
+  kitchen_sink: (p, ports) => {
+    const W = n(p, "W"), D = 500, nb = Math.round(n(p, "bowls"));
+    const out: S[] = [box([-W / 2, -1, -D / 2], [W / 2, 0, D / 2])];
+    const bw = (W - 60 - (nb - 1) * 30) / nb;
+    for (let i = 0; i < nb; i++) {
+      const x0 = -W / 2 + 30 + i * (bw + 30);
+      out.push(box([x0, -180, -D / 2 + 70], [x0 + bw, -1, D / 2 - 40]).cut(box([x0 + 1, -179, -D / 2 + 71], [x0 + bw - 1, 0, D / 2 - 41])) as S);
+    }
+    return [...out, cyl(20, [0, -180, 0], [0, -200, 0]), cyl(12, [0, 0, D / 2 - 30], [0, 250, D / 2 - 30]), box([-80, -30, 170], [80, -1, 190]), ...stubs(ports)];
+  },
+  shower_tray: (p, ports) => {
+    const W = n(p, "W"), D = n(p, "D");
+    return [box([-W / 2, 0, -D / 2], [W / 2, 40, D / 2]).cut(box([-W / 2 + 30, 30, -D / 2 + 30], [W / 2 - 30, 41, D / 2 - 30])) as S, ...stubs(ports)];
+  },
+  bathtub: (p, ports) => {
+    const Ln = n(p, "L"), W = n(p, "W");
+    const shell = box([-Ln / 2, 60, -W / 2], [Ln / 2, 560, W / 2]).cut(box([-Ln / 2 + 60, 120, -W / 2 + 60], [Ln / 2 - 60, 561, W / 2 - 60])) as S;
+    const legs = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => cyl(20, [sx * (Ln / 2 - 120), 0, sz * (W / 2 - 100)], [sx * (Ln / 2 - 120), 60, sz * (W / 2 - 100)])));
+    return [shell, ...legs, cyl(20, [-Ln / 2 + 150, 120, 0], [-Ln / 2 + 150, 40, 0]), ...stubs(ports)];
+  },
+  floor_drain: (_p, ports) => [cyl(75, [0, -120, 0], [0, -10, 0]).cut(cyl(65, [0, -110, 0], [0, -9, 0])) as S, box([-80, -10, -80], [80, 0, 80]), ...stubs(ports)],
+  water_heater: (p, ports) => {
+    const V = n(p, "V"), D = whD(V), H = (V * 1e6) / (Math.PI * ((D / 2 - 40) ** 2)) + 200;
+    const body = vesselY(D / 2, 0, H, D * 0.18, [0, 0, D / 2 + 20]);
+    return [body, box([-80, H * 0.55, 0], [80, H * 0.62, 20]), cyl(30, [0, 20, D / 2 + 20], [0, -10, D / 2 + 20]), ...stubs(ports)];
+  },
+  water_meter: (p, ports) => {
+    const d = dnOd(p.DN as string), h = 55 + d * 0.8 - 15;
+    return [cyl(d / 2 + 6, [-h, 0, 0], [h, 0, 0]), cyl(45, [0, 0, 0], [0, 55, 0]), cyl(42, [0, 55, 0], [0, 62, 0]), ...stubs(ports)];
   },
   frame_base: (p) => {
     const Ln = n(p, "L"), W = n(p, "W"), H = n(p, "H");

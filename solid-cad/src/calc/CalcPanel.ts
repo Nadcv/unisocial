@@ -10,8 +10,9 @@ import { ELECTRIC_CALCS } from "./electric.ts";
 import { TELECOM_CALCS } from "./telecom.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
+import { PLUMBING_CALCS } from "./plumbing.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {

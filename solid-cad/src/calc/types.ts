@@ -29,7 +29,7 @@ export interface Result {
   notes?: string[];
 }
 
-export type Area = "elec" | "tele" | "mech" | "elet";
+export type Area = "elec" | "tele" | "mech" | "elet" | "cana";
 
 export interface Calc {
   id: string;
@@ -45,6 +45,7 @@ export const AREAS: [Area, string][] = [
   ["tele", "Telecomunicações"],
   ["mech", "Mecânica"],
   ["elet", "Eletrónica"],
+  ["cana", "Canalização"],
 ];
 
 export const num = (v: Vals, k: string) => {
