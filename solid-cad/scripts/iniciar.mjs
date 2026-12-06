@@ -180,7 +180,8 @@ async function ask(q) {
 async function checkUpdate() {
   const cfg = config();
   if (!cfg.ativo || args.includes("--sem-atualizar")) return false;
-  say("A procurar versão nova do SolidCAD…");
+  say("A procurar versão nova do SolidCAD… (até 15 s)");
+  say("  Não clique dentro desta janela: se o título mudar para \"Selecionar\", o programa fica parado; carregue em Esc.");
   let rel;
   try {
     rel = await latest(cfg);
@@ -315,6 +316,7 @@ if (await alive()) {
   process.exit(0);
 }
 say(`\nA abrir o SolidCAD ${localVersion()}. Deixe esta janela aberta (pode minimizá-la); feche-a para desligar o programa.`);
+say('Não clique dentro desta janela; se o título começar por "Selecionar", carregue em Esc para o programa continuar.');
 const vite = spawn(`npx vite --port ${PORT} --strictPort`, { cwd: APP, stdio: ["inherit", "ignore", "inherit"], shell: true });
 vite.on("exit", (code) => process.exit(code ?? 0));
 for (let i = 0; i < 120 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 500));
