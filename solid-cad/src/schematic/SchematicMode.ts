@@ -15,6 +15,8 @@ import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG }
 import { type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
+import { CONN_NAMES, DEFAULT_STRIP, FERRULE_COLORS, RAILS, TERM_SIZES, buildStrips, stripSvg, stripsMaterial } from "./terminals.ts";
+import { ALL_CABLES, CABLE_FAMILIES, cableInfo, cableSchedule, cableText as cableLabel, cableTotals, cableType, checkCable, methodName, numberCables, numberWires, wireEnds } from "./cables.ts";
 import { readSvg } from "./svgImport.ts";
 import { schematicExamples } from "./examples.ts";
 import { crossRefs, pageOf, projectBom, schematicSheets, terminalList } from "./xref.ts";
@@ -52,6 +54,9 @@ export class SchematicMode implements Mode {
   private placeRot = 0;
   private placeMirror = false;
   private wireStyleId = "";
+  /** cabo predefinido para as novas ligações ("" = sem cabo) */
+  private cablePreset = "";
+  private cableCompPreset = "3G2,5";
   private wirePts: Vec2[] = [];
   private mouse: Vec2 = [0, 0];
   private hoverPin: Vec2 | null = null;
@@ -287,6 +292,7 @@ export class SchematicMode implements Mode {
     this.wirePts = [];
     if (pts.length >= 2) {
       const w: SchWire = { id: uid("w"), pts, style: this.wireStyleId };
+      if (this.cablePreset) w.cable = { type: this.cablePreset, comp: this.cableCompPreset };
       this.update((d) => d.wires.push(w));
     }
     this.render();
@@ -832,6 +838,32 @@ export class SchematicMode implements Mode {
       ...DISCIPLINES.map(([dk, dn]) => h("optgroup", { label: dn }, ...WIRE_STYLES.filter((w) => w.disc === dk).map((w) => h("option", { value: w.id, selected: w.id === this.wireStyleId }, w.name)))),
     ) as HTMLSelectElement;
     const styleBox = h("div", { class: "rstack", style: "justify-content:center;gap:2px;font-size:11px;color:var(--muted)" }, "Tipo de ligação", styleSel);
+    const compIn = h("input", {
+      type: "text",
+      value: this.cableCompPreset,
+      list: "sch-comp-list",
+      style: "width:78px",
+      title: "Composição: 3G2,5 · 5G6 · 1x16 · 3x95+50 · 4x2x0,5",
+      onkeydown: (e: KeyboardEvent) => e.stopPropagation(),
+      onchange: (e: Event) => (this.cableCompPreset = (e.target as HTMLInputElement).value.trim() || this.cableCompPreset),
+    }) as HTMLInputElement;
+    const compList = h("datalist", { id: "sch-comp-list" }, ...(cableInfo(this.cablePreset)?.comps ?? ["3G1,5", "3G2,5", "5G2,5", "5G6", "1x2,5"]).map((c) => h("option", { value: c })));
+    const cableSel = h(
+      "select",
+      {
+        style: "max-width:170px",
+        title: "Cabo atribuído às novas ligações (todos os fios e cabos do catálogo)",
+        onchange: (e: Event) => {
+          this.cablePreset = (e.target as HTMLSelectElement).value;
+          const c = cableInfo(this.cablePreset);
+          if (c?.comps?.length && !c.comps.includes(this.cableCompPreset)) this.cableCompPreset = c.comps[0];
+          this.ctx.refreshRibbon();
+        },
+      },
+      h("option", { value: "", selected: !this.cablePreset }, "— sem cabo —"),
+      ...this.cableOptions(this.cablePreset),
+    ) as HTMLSelectElement;
+    const cableBox = h("div", { class: "rstack", style: "justify-content:center;gap:2px;font-size:11px;color:var(--muted)" }, "Cabo / fio", h("div", { style: "display:flex;gap:3px" }, cableSel, compIn, compList));
     return [
       {
         id: "sch",
@@ -841,6 +873,7 @@ export class SchematicMode implements Mode {
             b("move", "Selecionar", () => this.setTool("select"), this.tool === "select"),
             b("line", "Ligação (W)", () => this.setTool("wire"), this.tool === "wire", "Fio, tubo, linha ou cabo: clique de pino em pino"),
             { kind: "el", el: styleBox },
+            { kind: "el", el: cableBox },
             b("note", "Texto", () => this.setTool("text"), this.tool === "text"),
           ],
           [
@@ -854,6 +887,12 @@ export class SchematicMode implements Mode {
             b("bendTable", "Lista de material", () => this.bomDialog()),
             b("mate", "Lista de ligações", () => this.netDialog()),
             b("port", "Lista de bornes", () => this.terminalDialog(), false, "Réguas de bornes: o que liga a cada borne, por dentro e por fora"),
+          ],
+          [
+            b("tube", "Lista de cabos", () => this.cableDialog(), false, "Cabos atribuídos às ligações: origem, destino, comprimento, Iz, queda de tensão e metros a encomendar"),
+            b("dimension", "Numerar fios", () => this.numberWiresDialog(), false, "Numera os fios por rede (1, 2, 3…): a mesma rede fica com o mesmo número"),
+            b("component", "Régua de bornes", () => this.stripDialog(), false, "Calha DIN, bornes push-in/parafuso, terra e neutro, batentes, tampas, pontes, marcadores e ponteiras: desenho e material"),
+            b("library", "Cabos e fios", () => this.cableCatalogDialog(), false, "Catálogo de todos os fios e cabos: energia, comando, dados, fibra, incêndio, MT e linhas aéreas"),
           ],
           [b("mass", "Material do projeto", () => this.projectBomDialog(), false, "Lista única: todos os esquemas e montagens 3D do projeto")],
           [b("measure", "Cálculo do quadro", () => this.boardDialog(), false, "Unifilar → correntes, proteções, secções e quedas de tensão (RTIEBT)")],
@@ -1240,6 +1279,7 @@ export class SchematicMode implements Mode {
         "Ligação",
         selectField("Tipo", w.style, WIRE_STYLES.map((st) => [st.id, `${DISCIPLINES.find(([k]) => k === st.disc)?.[1]} — ${st.name}`] as [string, string]), (v) => set((q) => (q.style = v))),
         textField("N.º do fio / cabo", w.label ?? "", (v) => set((q) => (q.label = v || undefined))),
+        ...this.wireCablePanel(w, set),
         h("div", { class: "btnrow" }, h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar")),
       );
     }
@@ -1525,6 +1565,272 @@ export class SchematicMode implements Mode {
   }
 
   // ------------------------------------------------------------ listas
+
+  private cableOptions(cur: string): HTMLElement[] {
+    return CABLE_FAMILIES.map((f) => h("optgroup", { label: f }, ...ALL_CABLES.filter((c) => c.family === f).map((c) => h("option", { value: c.id, selected: c.id === cur }, c.name))));
+  }
+
+  /** campos do cabo no painel de uma ligação */
+  private wireCablePanel(w: SchWire, set: (fn: (q: SchWire) => void) => void): (HTMLElement | null)[] {
+    const c = w.cable;
+    const sel = h(
+      "select",
+      {
+        onchange: (e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          set((q) => {
+            if (!v) return void delete q.cable;
+            const info = cableInfo(v);
+            const comp = q.cable?.comp && (cableType(v) || !info?.comps?.length) ? q.cable.comp : info?.comps?.[0] ?? "3G2,5";
+            q.cable = { ...(q.cable ?? {}), type: v, comp };
+          });
+        },
+      },
+      h("option", { value: "", selected: !c }, "— sem cabo —"),
+      ...this.cableOptions(c?.type ?? ""),
+    );
+    const out: (HTMLElement | null)[] = [h("div", { class: "field" }, h("label", {}, "Cabo / fio"), sel)];
+    if (!c) {
+      out.push(h("p", { style: "color:var(--muted);font-size:12px;margin:2px 0 6px" }, "Atribua um cabo real para entrar na lista de cabos, com comprimento, verificação da corrente e queda de tensão."));
+      return out;
+    }
+    const info = cableInfo(c.type), power = cableType(c.type);
+    const upd = (fn: (k: NonNullable<SchWire["cable"]>) => void) => set((q) => q.cable && fn(q.cable));
+    const compIn = h("input", { type: "text", value: c.comp, list: "sch-comp-w", onkeydown: (e: KeyboardEvent) => e.stopPropagation(), onchange: (e: Event) => upd((k) => (k.comp = (e.target as HTMLInputElement).value.trim() || k.comp)) });
+    out.push(h("div", { class: "field" }, h("label", {}, "Composição"), compIn, h("datalist", { id: "sch-comp-w" }, ...(info?.comps ?? []).map((x) => h("option", { value: x })))));
+    out.push(numField("Comprimento", c.L ?? 0, (v) => upd((k) => (k.L = v > 0 ? v : undefined)), { unit: "m", min: 0, step: 1 }));
+    if (power) {
+      out.push(numField("Corrente de serviço Ib", c.I ?? 0, (v) => upd((k) => (k.I = v > 0 ? v : undefined)), { unit: "A", min: 0 }));
+      out.push(numField("Tensão", c.U ?? 0, (v) => upd((k) => (k.U = v > 0 ? v : undefined)), { unit: "V", min: 0 }));
+      const ck = checkCable(c);
+      if (ck) {
+        out.push(msg("info", `Iz ≈ ${ck.Iz.toFixed(0)} A (${methodName(power)}, 30 °C) · R ≈ ${ck.R.toFixed(2)} Ω/km a ${power.Tmax} °C`));
+        for (const [l, t] of ck.msgs) out.push(msg(l === "ok" ? "info" : l, t));
+      } else out.push(msg("warn", "Composição não reconhecida (ex.: 3G2,5 · 5G6 · 1x16 · 3x95+50)."));
+    }
+    const [a, b] = wireEnds(this.doc, w);
+    out.push(h("p", { style: "color:var(--muted);font-size:12px;margin:4px 0" }, `${info?.desc ?? ""}${info ? ` · ${info.U}` : ""}`, h("br"), info ? `Uso: ${info.use}` : "", h("br"), `Liga ${a} → ${b}`));
+    out.push(
+      h(
+        "div",
+        { class: "btnrow" },
+        h("button", { class: "btn", title: "Copiar este cabo para todas as ligações com o mesmo tipo de linha que ainda não têm cabo", onclick: () => {
+          let n = 0;
+          this.update((x) => x.wires.forEach((q) => q.style === w.style && !q.cable && ((q.cable = { type: c.type, comp: c.comp }), n++)));
+          toast(`Cabo aplicado a ${n} ligaç${n === 1 ? "ão" : "ões"}.`);
+        } }, "Aplicar às do mesmo tipo"),
+        h("button", { class: "btn", onclick: () => ((this.cablePreset = c.type), (this.cableCompPreset = c.comp), this.ctx.refreshRibbon(), toast("Cabo predefinido para as novas ligações.")) }, "Usar nas novas"),
+      ),
+    );
+    return out;
+  }
+
+  private stripDialog() {
+    const body = h("div", { style: "max-width:1100px" });
+    const draw = () => {
+      const strips = buildStrips(this.doc);
+      if (!strips.length) {
+        body.replaceChildren(
+          msg("info", "O esquema ainda não tem bornes. Coloque bornes da paleta «Alimentação e proteção» (passagem, terra PE, neutro N, fusível, seccionável, dois níveis) com a mesma identificação (X1) e numere-os em «Referência / valor» (1, 2, 3…)."),
+          h("p", { style: "color:var(--muted);font-size:12px" }, "Os bornes seguidos que estão na mesma rede levam ponte de encaixe; o terra liga à calha e não leva ponte."),
+        );
+        return;
+      }
+      const blocks = strips.map((st) => {
+        const set = (fn: (c: typeof st.cfg) => void) => {
+          this.update((x) => {
+            x.strips ??= {};
+            const c = { ...DEFAULT_STRIP, ...(x.strips[st.tag] ?? {}) };
+            fn(c);
+            x.strips[st.tag] = c;
+          });
+          draw();
+        };
+        const view = h("div", { style: "overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fafafa;padding:4px;max-width:100%" });
+        view.innerHTML = stripSvg(st, 3);
+        const tbl = h("table", { class: "bend" }, h("tr", {}, ...["Material", "Referência", "Qt.", ""].map((t) => h("th", {}, t))));
+        for (const it of st.items) tbl.append(h("tr", {}, h("td", {}, it.name), h("td", {}, it.ref), h("td", {}, String(it.qty)), h("td", {}, it.unit)));
+        const cfg = h(
+          "div",
+          { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 12px" },
+          selectField("Ligação dos bornes", st.cfg.conn, CONN_NAMES, (v) => set((c) => (c.conn = v as typeof c.conn))),
+          selectField("Secção dos bornes", String(st.cfg.S), TERM_SIZES[st.cfg.conn].map(([S, w, I]) => [String(S), `${String(S).replace(".", ",")} mm² (${String(w).replace(".", ",")} mm · ${I} A)`] as [string, string]), (v) => set((c) => (c.S = Number(v)))),
+          selectField("Calha", st.cfg.rail, RAILS, (v) => set((c) => (c.rail = v as typeof c.rail))),
+          numField("Bornes de reserva", st.cfg.spare, (v) => set((c) => (c.spare = Math.max(0, v))), { unit: "%", min: 0 }),
+          selectField("Ponteiras (código de cores)", st.cfg.ferrule, [["din", "DIN 46228-4"], ["fr", "Francês NF C 63-023"], ["none", "Sem ponteiras (fio rígido)"]], (v) => set((c) => (c.ferrule = v as typeof c.ferrule))),
+          h("label", { class: "check", style: "align-self:end;margin-bottom:8px" }, h("input", { type: "checkbox", checked: st.cfg.groupMarker, onchange: (e: Event) => set((c) => (c.groupMarker = (e.target as HTMLInputElement).checked)) }), "Bandeiras de identificação nos batentes"),
+        );
+        return h(
+          "div",
+          { style: "margin-bottom:16px" },
+          h("h3", { style: "margin:6px 0" }, `Régua ${st.tag}`),
+          cfg,
+          view,
+          ...st.warnings.map((w) => msg("warn", w)),
+          h("details", { open: strips.length === 1 }, h("summary", {}, `Material da régua ${st.tag}`), tbl),
+        );
+      });
+      const tot = stripsMaterial(strips);
+      const tt = h("table", { class: "bend" }, h("tr", {}, ...["Material", "Referência", "Qt.", ""].map((t) => h("th", {}, t))));
+      for (const it of tot) tt.append(h("tr", {}, h("td", {}, it.name), h("td", {}, it.ref), h("td", {}, String(it.qty)), h("td", {}, it.unit)));
+      const legend = h(
+        "p",
+        { style: "font-size:12px;color:var(--muted)" },
+        "Ponteiras: ",
+        ...FERRULE_COLORS[strips[0].cfg.ferrule === "fr" ? "fr" : "din"].slice(0, 8).flatMap(([S, n, c]) => [h("span", { style: `display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid #888;background:${c};margin:0 3px 0 8px` }), `${String(S).replace(".", ",")} mm² ${n}`]),
+      );
+      body.replaceChildren(...blocks, h("h3", { style: "margin:6px 0" }, strips.length > 1 ? "Total de todas as réguas" : "Total"), tt, legend);
+    };
+    draw();
+    const all = () => buildStrips(this.doc);
+    modal(`Réguas de bornes — ${this.doc.name}`, body, [
+      { label: "Fechar" },
+      {
+        label: "Desenho SVG",
+        action: () => {
+          for (const st of all()) download(`${this.doc.name} - régua ${st.tag}.svg`, stripSvg(st, 4), "image/svg+xml");
+          return false;
+        },
+      },
+      {
+        label: "Imprimir",
+        action: () => {
+          const strips = all();
+          const rows = stripsMaterial(strips);
+          printHtml(
+            `Réguas de bornes — ${this.doc.name}`,
+            `<h1>Réguas de bornes — ${escHtml(this.doc.name)}</h1>` +
+              strips.map((st) => `<h2>Régua ${escHtml(st.tag)}</h2><div style="overflow:hidden">${stripSvg(st, 2.2)}</div>` + htmlTable(["Material", "Referência", "Qt.", ""], st.items.map((i) => [i.name, i.ref, String(i.qty), i.unit]))).join("") +
+              `<h2>Total</h2>` + htmlTable(["Material", "Referência", "Qt.", ""], rows.map((i) => [i.name, i.ref, String(i.qty), i.unit])),
+          );
+          return false;
+        },
+      },
+      {
+        label: "Exportar CSV",
+        primary: true,
+        action: () => {
+          const strips = all();
+          download(`${this.doc.name} - réguas de bornes.csv`, "\ufeff" + toCsv([["Régua", "Material", "Referência", "Qt.", "Unid."], ...strips.flatMap((st) => st.items.map((i) => [st.tag, i.name, i.ref, i.qty, i.unit])), [], ["Total", "", "", "", ""], ...stripsMaterial(strips).map((i) => ["", i.name, i.ref, i.qty, i.unit])]), "text/csv");
+          return false;
+        },
+      },
+    ]);
+  }
+
+  private cableDialog() {
+    const rows = cableSchedule(this.doc);
+    let reserve = 10;
+    const n = (v: number | undefined, d = 0) => (v === undefined || !isFinite(v) ? "—" : v.toFixed(d).replace(".", ","));
+    const head = ["Cabo", "Tipo", "Composição", "De", "Para", "L (m)", "Iz (A)", "ΔU (%)", "Estado"];
+    const tbl = h("table", { class: "bend" }, h("tr", {}, ...head.map((t) => h("th", {}, t))));
+    for (const r of rows) {
+      const st = r.check ? (r.check.ok ? (r.check.msgs.some(([l]) => l === "warn") ? "⚠" : "✓") : "✗") : "—";
+      tbl.append(h("tr", {}, h("td", {}, r.label || "—"), h("td", {}, cableInfo(r.type)?.name ?? r.type), h("td", {}, r.comp), h("td", {}, r.from), h("td", {}, r.to), h("td", {}, n(r.L)), h("td", {}, n(r.Iz)), h("td", {}, n(r.check?.dUpct, 2)), h("td", {}, st)));
+    }
+    const totBox = h("div", {});
+    const drawTot = () => {
+      const tot = cableTotals(rows, reserve);
+      const t = h("table", { class: "bend" }, h("tr", {}, ...["Tipo", "Composição", "Troços", "Soma (m)", "Encomendar (m)", "Cobre/alumínio (kg)"].map((x) => h("th", {}, x))));
+      for (const e of tot) t.append(h("tr", {}, h("td", {}, cableInfo(e.type)?.name ?? e.type), h("td", {}, e.comp), h("td", {}, String(e.n)), h("td", {}, n(e.L)), h("td", {}, String(e.order)), h("td", {}, e.cuKg ? n(e.cuKg, 1) : "—")));
+      totBox.replaceChildren(h("h4", { style: "margin:10px 0 4px" }, "Totais para encomenda"), t);
+      return tot;
+    };
+    drawTot();
+    const noLen = rows.filter((r) => !r.L).length;
+    const body = h(
+      "div",
+      { style: "max-width:900px" },
+      rows.length ? tbl : msg("info", "Nenhuma ligação tem cabo atribuído. Escolha um cabo em «Cabo / fio» antes de desenhar, ou selecione uma ligação e atribua-lhe um cabo."),
+      noLen ? msg("warn", `${noLen} cabo(s) sem comprimento: indique-o no painel da ligação.`) : null,
+      rows.some((r) => r.check && !r.check.ok) ? msg("error", "Há cabos com corrente acima da admissível ou queda de tensão excessiva.") : null,
+      numField("Reserva para encomenda", reserve, (v) => ((reserve = v), drawTot()), { unit: "%", min: 0 }),
+      totBox,
+    );
+    modal(`Lista de cabos — ${this.doc.name}`, body, [
+      { label: "Fechar" },
+      { label: "Numerar cabos W1, W2…", action: () => {
+        let k = 0;
+        this.update((x) => (k = numberCables(x)));
+        toast(`${k} cabo(s) numerado(s).`);
+      } },
+      {
+        label: "Exportar CSV",
+        primary: true,
+        action: () => {
+          const tot = cableTotals(rows, reserve);
+          download(
+            `${this.doc.name} - lista de cabos.csv`,
+            "\ufeff" + toCsv([head, ...rows.map((r) => [r.label, cableLabel({ type: r.type, comp: r.comp }), r.comp, r.from, r.to, r.L, r.Iz ? Math.round(r.Iz) : "", r.check?.dUpct?.toFixed(2) ?? "", r.check ? (r.check.ok ? "OK" : "verificar") : ""]), [], ["Tipo", "Composição", "Troços", "Soma (m)", "Encomendar (m)", "kg condutor"], ...tot.map((e) => [e.type, e.comp, e.n, e.L, e.order, e.cuKg.toFixed(1)])]),
+            "text/csv",
+          );
+          return false;
+        },
+      },
+    ]);
+  }
+
+  private numberWiresDialog() {
+    let keep = true, prefix = "";
+    const body = h(
+      "div",
+      { style: "max-width:420px" },
+      h("p", {}, "Cada rede (conjunto de ligações unidas) recebe um número; todos os troços da rede ficam com o mesmo número. As ligações com cabo atribuído não são renumeradas (use «Numerar cabos»)."),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: keep, onchange: (e: Event) => (keep = (e.target as HTMLInputElement).checked) }), "Manter os números já atribuídos"),
+      textField("Prefixo (opcional)", prefix, (v) => (prefix = v.trim())),
+    );
+    modal("Numerar fios", body, [
+      { label: "Cancelar" },
+      { label: "Apagar números", action: () => this.update((x) => x.wires.forEach((w) => !w.cable && delete w.label)) },
+      { label: "Numerar", primary: true, action: () => {
+        let k = 0;
+        this.update((x) => (k = numberWires(x, { keep, prefix })));
+        toast(`${k} ligação(ões) numerada(s).`);
+      } },
+    ]);
+  }
+
+  private cableCatalogDialog() {
+    let q = "";
+    const list = h("div", { style: "max-height:60vh;overflow:auto" });
+    const draw = () => {
+      const t = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      list.replaceChildren(
+        ...CABLE_FAMILIES.map((f) => {
+          const cs = ALL_CABLES.filter((c) => c.family === f && (!t || norm(`${c.name} ${c.desc} ${c.use} ${c.family}`).includes(t)));
+          if (!cs.length) return null;
+          const tbl = h("table", { class: "bend" }, h("tr", {}, ...["Cabo", "Tensão", "Construção", "Utilização", "Composições", ""].map((x) => h("th", {}, x))));
+          for (const c of cs) {
+            const p = cableType(c.id);
+            tbl.append(
+              h(
+                "tr",
+                {},
+                h("td", {}, h("b", {}, c.name)),
+                h("td", {}, c.U),
+                h("td", {}, c.desc + (p ? ` · ${p.Tmax} °C · ${p.secs[0]}–${p.secs[p.secs.length - 1]} mm²` : "")),
+                h("td", {}, c.use),
+                h("td", {}, (c.comps ?? []).join(" · ")),
+                h("td", {}, h("button", { class: "btn small", onclick: () => {
+                  this.cablePreset = c.id;
+                  if (c.comps?.length) this.cableCompPreset = c.comps[0];
+                  close();
+                  this.setTool("wire");
+                  this.ctx.refreshRibbon();
+                  toast(`Novas ligações com ${c.name}.`);
+                } }, "Usar")),
+              ),
+            );
+          }
+          return h("div", {}, h("h4", { style: "margin:10px 0 4px" }, f), tbl);
+        }).filter((x): x is HTMLDivElement => !!x),
+      );
+    };
+    const search = h("input", { type: "search", placeholder: "Procurar (ex.: solar, fibra, incêndio, enterrado, KNX)…", style: "width:100%", oninput: (e: Event) => ((q = (e.target as HTMLInputElement).value), draw()), onkeydown: (e: KeyboardEvent) => e.stopPropagation() });
+    draw();
+    const close = modal(`Fios e cabos — ${ALL_CABLES.length} tipos`, h("div", { style: "max-width:1000px" }, search, list), [{ label: "Fechar" }]);
+  }
 
   private bomDialog() {
     const rows = schBom(this.doc);

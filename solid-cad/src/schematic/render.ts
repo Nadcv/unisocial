@@ -7,6 +7,7 @@ import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform
 import { symbolDef, wireStyle } from "./symbols.ts";
 import type { XRef } from "./xref.ts";
 import { roomsSVG } from "./plan.ts";
+import { wireCaption } from "./cables.ts";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = `font-family="Arial, sans-serif"`;
@@ -74,7 +75,8 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const pts = w.pts.map((p) => p.join(",")).join(" ");
     if (o.interactive) out.push(`<polyline data-wire="${w.id}" points="${pts}" fill="none" stroke="transparent" stroke-width="3" style="cursor:pointer"/>`);
     out.push(`<polyline points="${pts}" fill="none" stroke="${s ? SEL : st.color}" stroke-width="${s ? st.width + 0.3 : st.width}"${st.dash ? ` stroke-dasharray="${st.dash}"` : ""} stroke-linejoin="round" pointer-events="none"/>`);
-    if (w.label) {
+    const cap = wireCaption(w);
+    if (cap) {
       // etiqueta no meio do troço mais comprido
       let best = 0, bi = 0;
       for (let i = 0; i + 1 < w.pts.length; i++) {
@@ -86,8 +88,8 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
       const vertical = Math.abs(a[0] - b[0]) < 1e-6;
       out.push(
         vertical
-          ? `<text x="${mx - 1}" y="${my}" font-size="2.2" text-anchor="middle" transform="rotate(-90 ${mx - 1} ${my})" fill="${st.color}" ${FONT} pointer-events="none">${esc(w.label)}</text>`
-          : `<text x="${mx}" y="${my - 1}" font-size="2.2" text-anchor="middle" fill="${st.color}" ${FONT} pointer-events="none">${esc(w.label)}</text>`,
+          ? `<text x="${mx - 1}" y="${my}" font-size="2.2" text-anchor="middle" transform="rotate(-90 ${mx - 1} ${my})" fill="${st.color}" ${FONT} pointer-events="none">${esc(cap)}</text>`
+          : `<text x="${mx}" y="${my - 1}" font-size="2.2" text-anchor="middle" fill="${st.color}" ${FONT} pointer-events="none">${esc(cap)}</text>`,
       );
     }
   }

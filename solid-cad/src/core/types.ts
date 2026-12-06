@@ -575,6 +575,36 @@ export interface SchWire {
   style: string;
   /** n.º do fio / identificação do cabo (opcional) */
   label?: string;
+  /** cabo real desta ligação (tipo do catálogo, composição, comprimento, corrente) */
+  cable?: SchCable;
+}
+
+/** Régua de bornes montada em calha DIN */
+export interface SchStrip {
+  /** secção nominal dos bornes de passagem (mm²) */
+  S: number;
+  /** ligação: push-in (mola de inserção direta), parafuso ou mola (gaiola) */
+  conn: "push" | "screw" | "spring";
+  /** calha DIN */
+  rail: "35x7.5" | "35x15" | "15x5";
+  /** reserva de bornes livres (%) */
+  spare: number;
+  /** código de cores das ponteiras */
+  ferrule: "din" | "fr" | "none";
+  /** porta-etiquetas de grupo nos batentes */
+  groupMarker: boolean;
+}
+export interface SchCable {
+  /** id do tipo no catálogo de cabos (ex.: "H07V-K", "XV") */
+  type: string;
+  /** composição: "1x2,5", "3G2,5", "5G6", "4x16"… */
+  comp: string;
+  /** comprimento real (m) */
+  L?: number;
+  /** corrente de serviço (A), para verificar Iz e queda de tensão */
+  I?: number;
+  /** tensão do circuito (V) para a queda de tensão */
+  U?: number;
 }
 
 export interface SchText {
@@ -651,6 +681,8 @@ export interface SchematicDoc {
   plan?: SchPlan;
   /** quadro elétrico (cálculo de cargas a partir do unifilar) */
   board?: SchBoard;
+  /** configuração das réguas de bornes (por identificação X1, X2…) */
+  strips?: Record<string, SchStrip>;
   title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
 }
 

@@ -1,9 +1,11 @@
 // Esquemas com várias folhas: numeração das folhas, referências cruzadas bobina ↔ contactos
 // (espelho de contactos), lista de bornes e lista de material do projeto. Puro (testado).
 
+import { buildStrips, stripsMaterial } from "./terminals.ts";
+import { cableInfo, cableTotalsOf } from "./cables.ts";
 import type { AnyDoc, SchematicDoc, SchSymbol, Vec2 } from "../core/types.ts";
 import { SHEETS, natural, nets, pinsOf, schBom, tagRange } from "./model.ts";
-import { symbolDef } from "./symbols.ts";
+import { SYMBOLS, symbolDef } from "./symbols.ts";
 
 /** Folhas do projeto: todos os esquemas pela ordem dos documentos. */
 export const schematicSheets = (docs: AnyDoc[]) => docs.filter((d): d is SchematicDoc => d.kind === "schematic");
@@ -94,10 +96,10 @@ export interface TerminalRow {
 export function terminalList(docs: AnyDoc[]): TerminalRow[] {
   const rows: TerminalRow[] = [];
   schematicSheets(docs).forEach((d, pi) => {
-    const terms = d.symbols.filter((s) => s.sym === "e_terminal");
+    const terms = d.symbols.filter((s) => s.sym.startsWith("e_terminal"));
     if (!terms.length) return;
     // bornes com a mesma identificação (régua X1) ficam com nomes únicos para as redes
-    const tmp: SchematicDoc = { ...d, symbols: d.symbols.map((s) => (s.sym === "e_terminal" ? { ...s, tag: `§${s.id}` } : s)) };
+    const tmp: SchematicDoc = { ...d, symbols: d.symbols.map((s) => (s.sym.startsWith("e_terminal") ? { ...s, tag: `§${s.id}` } : s)) };
     const list = nets(tmp).nets;
     const netOf = (pin: string) => list.find((n) => n.pins.includes(pin));
     const name = (pin: string) => {
@@ -146,14 +148,29 @@ export interface ProjectBomRow {
 export function projectBom(docs: AnyDoc[], asmRows: { name: string; detail: string; qty: number; unit: string; asm: string }[]): ProjectBomRow[] {
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
   const map = new Map<string, ProjectBomRow & { tags: string[]; asms: Set<string>; schQty: number; asmQty: number }>();
-  for (const d of schematicSheets(docs))
+  const termNames = new Set(SYMBOLS.filter((x) => x.id.startsWith("e_terminal")).map((x) => x.name));
+  for (const d of schematicSheets(docs)) {
+    const strips = buildStrips(d);
+    const extra: { name: string; value: string; qty: number; unit: string; tags: string[] }[] = [
+      ...stripsMaterial(strips).map((it) => ({ name: it.name, value: it.ref, qty: it.qty, unit: it.unit, tags: [] as string[] })),
+      ...cableTotalsOf(d).map((c) => ({ name: `Cabo ${cableInfo(c.type)?.name ?? c.type}`, value: c.comp, qty: c.order, unit: "m", tags: [] as string[] })),
+    ];
+    for (const r of extra) {
+      const k = norm(r.name) + "|" + norm(r.value);
+      const row = map.get(k) ?? { n: 0, name: r.name, ref: r.value, qty: 0, unit: r.unit, where: "", tags: [], asms: new Set<string>(), schQty: 0, asmQty: 0 };
+      row.schQty += r.qty;
+      if (r.unit !== "m") for (const t of strips.map((x) => x.tag)) if (!row.tags.includes(t)) row.tags.push(t);
+      map.set(k, row);
+    }
     for (const r of schBom(d)) {
+      if (strips.length && termNames.has(r.name)) continue;
       const k = norm(r.name) + "|" + norm(r.value);
       const row = map.get(k) ?? { n: 0, name: r.name, ref: r.value, qty: 0, unit: "un", where: "", tags: [], asms: new Set<string>(), schQty: 0, asmQty: 0 };
       row.tags.push(...r.tags);
       row.schQty += r.qty;
       map.set(k, row);
     }
+  }
   for (const r of asmRows) {
     const k = norm(r.name) + "|" + norm(r.detail);
     const byName = [...map.entries()].find(([kk, v]) => kk.startsWith(norm(r.name) + "|") && v.asmQty === 0 && v.schQty > 0);
@@ -179,4 +196,4 @@ export function projectBom(docs: AnyDoc[], asmRows: { name: string; detail: stri
 
 /** Pinos de um símbolo com o seu nome completo (para listas). */
 export const pinNames = (s: SchSymbol) => pinsOf(s).map((p) => `${s.tag}:${p.id}`);
-export const isTerminal = (s: SchSymbol) => symbolDef(s.sym)?.id === "e_terminal";
+export const isTerminal = (s: SchSymbol) => !!symbolDef(s.sym)?.id.startsWith("e_terminal");
