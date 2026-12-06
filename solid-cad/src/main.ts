@@ -237,8 +237,13 @@ class App implements AppCtx {
     if (this.busyTimer) return;
     this.busySince = performance.now();
     this.busyTimer = window.setInterval(() => {
-      const s = Math.round((performance.now() - this.busySince) / 1000);
-      if (s < 3) return;
+      const cur = this.kernel.current();
+      const s = Math.round((performance.now() - (cur?.since ?? this.busySince)) / 1000);
+      if (s < 3) {
+        this.busyBox?.remove();
+        this.busyBox = null;
+        return;
+      }
       if (!this.busyBox) {
         this.busyBox = h(
           "div",
@@ -251,14 +256,17 @@ class App implements AppCtx {
       }
       const mm = Math.floor(s / 60), ss = String(s % 60).padStart(2, "0");
       this.busyBox.querySelector(".busy-text")!.textContent =
-        `A calcular o modelo… ${mm}:${ss}` + (s > 20 ? " · modelos grandes de fabricantes podem demorar alguns minutos" : "");
+        `${cur?.label ? cur.label[0].toUpperCase() + cur.label.slice(1) : "A calcular o modelo"}… ${mm}:${ss}` +
+        (this.kernel.busy > 1 ? ` · mais ${this.kernel.busy - 1} à espera` : "") +
+        (s > 20 ? " · Cancelar salta só este cálculo" : "");
     }, 500);
   }
 
   cancelKernel() {
+    const cur = this.kernel.current();
     this.kernel.restart();
-    this.status("Cálculo cancelado. O modelo que estava a ser calculado fica por mostrar até ser alterado.");
-    toast("Cancelado. Para modelos muito grandes use a versão simplificada do fabricante ou importe só os componentes necessários.", "info");
+    this.status(`Cancelado: ${cur?.label ?? "cálculo"}. O resto continua; essa peça fica por mostrar até ser alterada.`);
+    toast(`Cancelado (${cur?.label ?? "cálculo"}). Os outros cálculos continuam.`, "info");
     this.kernel.ready.then(() => this.status("Kernel OpenCascade pronto.")).catch(() => {});
   }
 
@@ -277,7 +285,7 @@ class App implements AppCtx {
       (e: Error) => {
         if (e.message !== CANCELLED) throw e;
         // cancelado: fica com um erro em cache para não voltar a calcular sozinho (só quando a peça mudar)
-        const r: BuildReply = { partId: part.id, mesh: null, props: null, errors: { _kernel: "Cálculo cancelado. Para tentar de novo, altere a peça ou volte a abrir o SolidCAD; para desistir, elimine a peça." }, warnings: {}, ms: 0 };
+        const r: BuildReply = { partId: part.id, mesh: null, props: null, errors: { _kernel: "Cálculo cancelado. Para tentar de novo carregue em F5 (ou altere a peça); para desistir, elimine a peça." }, warnings: {}, ms: 0 };
         entry.reply = r;
         return r;
       },
