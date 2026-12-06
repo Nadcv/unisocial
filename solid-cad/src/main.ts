@@ -21,7 +21,11 @@ import { openUnits } from "./units/UnitsPanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { openAsAssembly, shortName } from "./library/splitModel.ts";
-import { placedItems } from "./piping/assemblyItems.ts";
+import { bomRows, placedItems } from "./piping/assemblyItems.ts";
+import { ifcTypeOf, parseStl, writeIfc, type IfcElement } from "./export/ifc.ts";
+import { viewerHtml, type ViewerModel } from "./export/viewer.ts";
+import { crossRefs, projectBom, schematicSheets } from "./schematic/xref.ts";
+import { schematicFile } from "./schematic/render.ts";
 
 const DOC_ICON = { part: "part", assembly: "assembly", drawing: "drawing", schematic: "schematic" } as const;
 const DOC_KIND = { part: "Peça", assembly: "Montagem", drawing: "Desenho", schematic: "Esquema" } as const;
@@ -645,12 +649,14 @@ class App implements AppCtx {
       items.push(
         { label: "STEP (.step) — para outros CAD", icon: "export", action: () => this.export3d("step") },
         { label: "STL (.stl) — para impressão 3D", icon: "export", action: () => this.export3d("stl") },
+        { label: "IFC (.ifc) — para BIM (Revit, ArchiCAD…)", icon: "export", action: () => void this.exportIfc() },
         { label: "Imagem (.png)", icon: "export", action: () => this.exportPng() },
       );
     } else {
       items.push({ label: "Use os botões do separador Folha/Desenho para SVG/PDF", icon: "drawing", action: () => {}, disabled: true });
     }
-    items.push("-", { label: "Projeto completo (.json)", icon: "save", action: () => this.saveProject() });
+    items.push("-", { label: "Consulta no telemóvel / tablet (.html)", icon: "eye", action: () => void this.exportViewer() });
+    items.push({ label: "Projeto completo (.json)", icon: "save", action: () => this.saveProject() });
     contextMenu(r.left + 220, r.bottom, items);
   }
 
@@ -671,6 +677,76 @@ class App implements AppCtx {
     } catch (e) {
       toast("Falha na exportação: " + (e as Error).message, "error");
     }
+  }
+
+  /** Peças de uma peça ou montagem, cada uma com a sua malha (mm, coordenadas da montagem). */
+  private async meshesOf(d: AnyDoc, onStep?: (i: number, n: number) => void) {
+    const items =
+      d.kind === "part"
+        ? [{ key: d.id, label: d.name, part: d }]
+        : d.kind === "assembly"
+          ? placedItems(d, (id) => this.store.doc(id))
+          : [];
+    const out: { name: string; color: string; material: string; mesh: ReturnType<typeof parseStl> }[] = [];
+    for (let i = 0; i < items.length; i++) {
+      onStep?.(i, items.length);
+      const it = items[i];
+      const comp = d.kind === "assembly" ? d.components.find((c) => c.id === it.key) : undefined;
+      try {
+        const buf = await this.kernel.export("stl", [it], 0.25);
+        out.push({ name: it.label, color: comp?.color ?? it.part.material.color, material: it.part.material.name, mesh: parseStl(buf) });
+      } catch {
+        /* peça vazia ou com erro: fica de fora */
+      }
+    }
+    return out;
+  }
+
+  async exportIfc() {
+    const d = this.store.active;
+    if (d.kind !== "part" && d.kind !== "assembly") return;
+    try {
+      const parts = await this.meshesOf(d, (i, n) => this.status(`A exportar IFC… ${i + 1}/${n}`));
+      if (!parts.length) return void toast("Nada para exportar.", "error");
+      const els: IfcElement[] = parts.map((p) => ({ name: p.name, mesh: p.mesh, color: p.color, material: p.material, type: ifcTypeOf(p.name), props: { Origem: "SolidCAD", Material: p.material } }));
+      const txt = writeIfc(els, { project: this.store.project.name || d.name, building: d.name });
+      download(`${d.name}.ifc`, txt, "application/x-step");
+      this.status(`IFC exportado: ${els.length} elemento(s), ${(txt.length / 1024).toFixed(0)} KB.`);
+    } catch (e) {
+      this.status("");
+      toast("Falha na exportação IFC: " + (e as Error).message, "error");
+    }
+  }
+
+  /** Um só ficheiro .html para abrir no telemóvel ou tablet: 3D, folhas dos esquemas e material. */
+  async exportViewer() {
+    const docs = this.store.project.docs;
+    const asms = docs.filter((x) => x.kind === "assembly");
+    const src = asms.length ? asms : docs.filter((x): x is PartDoc => x.kind === "part" && !x.embedded);
+    const models: ViewerModel[] = [];
+    try {
+      for (let k = 0; k < src.length; k++) {
+        const parts = await this.meshesOf(src[k], (i, n) => this.status(`A preparar a consulta: ${src[k].name} ${i + 1}/${n}…`));
+        if (parts.length) models.push({ name: src[k].name, parts: parts.map((p) => ({ name: p.name, color: p.color, mesh: p.mesh })) });
+      }
+    } catch (e) {
+      this.status("");
+      return void toast("Falha ao preparar os modelos: " + (e as Error).message, "error");
+    }
+    const sheets = schematicSheets(docs);
+    const xref = crossRefs(docs);
+    const get = (id: string) => docs.find((x) => x.id === id);
+    const asmRows = docs.flatMap((a) => (a.kind === "assembly" ? bomRows(a, get, () => undefined).map((r) => ({ name: r.name, detail: r.detail, qty: r.qty, unit: r.unit, asm: a.name })) : []));
+    const rows = projectBom(docs, asmRows);
+    const html = viewerHtml({
+      title: this.store.project.name || "Projeto",
+      date: new Date().toLocaleDateString("pt-PT"),
+      models,
+      sheets: sheets.map((s, i) => ({ name: s.name, svg: schematicFile(s, { xref, page: { n: i + 1, of: sheets.length } }) })),
+      bom: rows.length ? { head: ["N.º", "Designação", "Referência", "Qt.", "Unid.", "Onde"], rows: rows.map((r) => [r.n, r.name, r.ref || "—", r.qty, r.unit, r.where]) } : null,
+    });
+    download(`${this.store.project.name || "Projeto"} - consulta.html`, html, "text/html");
+    this.status(`Consulta exportada (${(html.length / 1024 / 1024).toFixed(1)} MB): envie o ficheiro para o telemóvel e abra no navegador.`);
   }
 
   private exportPng() {

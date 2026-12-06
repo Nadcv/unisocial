@@ -170,7 +170,7 @@ async function handle(msg: Envelope): Promise<{ result: unknown; transfer?: Tran
     case "export": {
       const shape = await compoundOf(msg.items);
       if (!shape) throw new Error("Nada para exportar: o modelo está vazio.");
-      const blob = msg.format === "step" ? shape.blobSTEP() : shape.blobSTL({ binary: true, tolerance: 0.02, angularTolerance: 0.1 } as any);
+      const blob = msg.format === "step" ? shape.blobSTEP() : shape.blobSTL({ binary: true, tolerance: msg.tolerance ?? 0.02, angularTolerance: msg.tolerance ? 0.35 : 0.1 } as any);
       const buf = await blob.arrayBuffer();
       return { result: buf, transfer: [buf] };
     }

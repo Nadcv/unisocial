@@ -49,7 +49,7 @@ export interface ViewReply {
 export type Request =
   | { type: "init" }
   | { type: "build"; part: PartDoc }
-  | { type: "export"; format: "step" | "stl"; items: PlacedPart[] }
+  | { type: "export"; format: "step" | "stl"; items: PlacedPart[]; tolerance?: number }
   | { type: "project"; items: PlacedPart[]; views: ViewRequest[] }
   | { type: "profile"; items: PlacedPart[]; dir: ViewDir; at?: number }
   | { type: "checkStep"; data: string }

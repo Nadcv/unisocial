@@ -100,8 +100,9 @@ export class Kernel {
     return this.call({ type: "build", part: stripForWorker(part) }, `a construir "${part.name}"`) as Promise<BuildReply>;
   }
 
-  export(format: "step" | "stl", items: PlacedPart[]): Promise<ArrayBuffer> {
-    return this.call({ type: "export", format, items: items.map((i) => ({ ...i, part: stripForWorker(i.part) })) }, `a exportar ${format.toUpperCase()}`) as Promise<ArrayBuffer>;
+  /** tolerance: desvio da triangulação do STL (mm); por omissão 0,02 (impressão 3D) */
+  export(format: "step" | "stl", items: PlacedPart[], tolerance?: number): Promise<ArrayBuffer> {
+    return this.call({ type: "export", format, items: items.map((i) => ({ ...i, part: stripForWorker(i.part) })), tolerance }, `a exportar ${format.toUpperCase()}`) as Promise<ArrayBuffer>;
   }
 
   project(items: PlacedPart[], views: ViewRequest[]): Promise<ViewReply[]> {
