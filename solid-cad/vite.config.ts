@@ -124,6 +124,8 @@ function precacheList(): Plugin {
     generateBundle(_, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith(".map"));
       this.emitFile({ type: "asset", fileName: "precache.json", source: JSON.stringify(files) });
+      // versão desta compilação (lida pela aplicação de computador ao atualizar)
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ version: VERSION }) });
     },
   };
 }
@@ -132,8 +134,9 @@ export default defineConfig({
   base: "./",
   plugins: [modelProxy(), updater(), precacheList()],
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
-  server: { watch: { ignored: ["**/Versoes_anteriores/**", "**/atualizacoes.log"] } },
-  optimizeDeps: { exclude: ["replicad-opencascadejs"] },
+  server: { watch: { ignored: ["**/Versoes_anteriores/**", "**/atualizacoes.log", "**/web/**", "**/desktop/**"] } },
+  // só a página do programa (web/ e desktop/ têm cópias compiladas que não devem ser analisadas)
+  optimizeDeps: { entries: ["index.html"], exclude: ["replicad-opencascadejs"] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },
 });

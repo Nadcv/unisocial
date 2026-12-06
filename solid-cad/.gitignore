@@ -4,3 +4,11 @@ _atualizacao
 Versoes_anteriores
 .github_token
 atualizacoes.log
+.github_token.txt
+github_token.txt
+desktop/node_modules
+desktop/release
+desktop/web
+desktop/lib
+desktop/icon.png
+desktop/icon.ico

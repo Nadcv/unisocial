@@ -39,7 +39,24 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 
 O kernel geométrico é o OpenCascade (via [replicad](https://replicad.xyz)) num Web Worker; a visualização usa three.js.
 
-## Abrir no computador
+## Programa instalável para Windows (recomendado)
+
+**SolidCAD-Instalar-<versão>.exe** instala o SolidCAD como um programa normal: atalho no ambiente de trabalho e
+no menu Iniciar, janela própria, **sem Node.js e sem janela preta**, não precisa de direitos de administrador
+(instala em `%LOCALAPPDATA%\Programs\SolidCAD`).
+
+* **Atualizações**: o programa procura sozinho versões novas e mostra a barra **Atualizar agora**; só descarrega a
+  aplicação (pasta `web/` do repositório), sem repetir o instalador. Na primeira vez guarde a chave de acesso em
+  **Ajuda → Procurar atualizações** (cole a chave ou escolha o ficheiro `.github_token` da pasta antiga). Se uma
+  versão descarregada não abrir, o programa volta sozinho à que veio no instalador.
+* **Projetos**: ficam guardados no próprio programa (separados dos da versão aberta pelo .bat). Para passar um
+  projeto da versão antiga: lá, **Guardar** (ficheiro), e no programa instalado **Abrir** esse ficheiro.
+* Desinstalar: Definições do Windows → Aplicações → SolidCAD (os projetos não são apagados).
+* Gerar o instalador (programadores): `cd desktop && npm install && node build.mjs` (precisa do `makensis`;
+  em Linux `apt install nsis`). Antes de publicar uma versão, `node desktop/build.mjs --so-web` atualiza `web/`.
+* Atalhos do programa: F5 recarrega, Ctrl + / Ctrl − / Ctrl 0 zoom da interface, F12 ferramentas de programador.
+
+## Abrir no computador (com Node.js e ficheiro .bat)
 
 1. Instale o **Node.js** (versão LTS, 20 ou mais recente) em https://nodejs.org.
 2. Descarregue o projeto (repositório privado Nadcv/solid-cad → **Code → Download ZIP**), descompacte-o e

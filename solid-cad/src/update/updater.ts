@@ -10,9 +10,20 @@ type Check = { local: string; remote?: string; newer?: boolean; notes?: string; 
 
 const PENDING = "solidcad.updatingTo";
 
-export const updaterAvailable = () => import.meta.env.DEV && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+/** Programa de computador (instalador .exe): ponte exposta pelo preload. */
+type Desktop = {
+  check: () => Promise<Check>;
+  install: () => Promise<{ ok?: boolean; log?: string; error?: string }>;
+  setToken: (text: string) => Promise<boolean>;
+  resetVersion: () => Promise<string>;
+};
+const desktop = (): Desktop | undefined => (window as unknown as { solidcadDesktop?: Desktop }).solidcadDesktop;
+
+export const updaterAvailable = () => !!desktop() || (import.meta.env.DEV && /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
 
 async function check(): Promise<Check> {
+  const d = desktop();
+  if (d) return d.check();
   const r = await fetch("/api/versao", { cache: "no-store" });
   if (!r.ok) return { local: __APP_VERSION__, error: `o servidor respondeu ${r.status}` };
   return (await r.json()) as Check;
@@ -41,15 +52,15 @@ async function install(c: Check) {
   const box = h("div", { class: "busy-box" }, h("span", { class: "busy-spin" }), h("span", {}, `A instalar a versão ${c.remote}… o programa recarrega sozinho no fim.`));
   document.body.append(box);
   try {
-    const r = await fetch("/api/atualizar", { method: "POST", headers: { "x-solidcad": "1" } });
-    const j = (await r.json()) as { log?: string; error?: string };
+    const d = desktop();
+    const j = d ? await d.install() : ((await (await fetch("/api/atualizar", { method: "POST", headers: { "x-solidcad": "1" } })).json()) as { log?: string; error?: string });
     box.remove();
     if (j.error) throw new Error(j.error);
     const ok = /Atualização concluída/.test(j.log ?? "");
     if (!ok) localStorage.removeItem(PENDING);
     modal(
       ok ? "Atualização instalada" : "A atualização não foi feita",
-      h("div", {}, h("pre", { style: "white-space:pre-wrap;max-width:620px" }, j.log || ""), ok ? h("p", {}, "Se o programa não recarregar sozinho, feche-o (incluindo a janela preta) e volte a abrir pelo ficheiro Abrir SolidCAD (Windows).bat.") : ""),
+      h("div", {}, h("pre", { style: "white-space:pre-wrap;max-width:620px" }, j.log || ""), ok ? h("p", {}, desktop() ? "O programa vai recarregar com a versão nova." : "Se o programa não recarregar sozinho, feche-o (incluindo a janela preta) e volte a abrir pelo ficheiro Abrir SolidCAD (Windows).bat.") : ""),
       [{ label: ok ? "Recarregar" : "Fechar", primary: true, action: () => void (ok && location.reload()) }],
     );
   } catch (e) {
@@ -67,12 +78,53 @@ export function startUpdater() {
     localStorage.removeItem(PENDING);
     if (pending === __APP_VERSION__) setTimeout(() => toast(`SolidCAD atualizado para a versão ${__APP_VERSION__}.`, "ok"), 1500);
   }
-  setTimeout(() => void check().then((c) => c.newer && banner(c)).catch(() => {}), 4000);
+  setTimeout(
+    () =>
+      void check()
+        .then((c) => {
+          if (c.newer) banner(c);
+          else if (c.error && !c.token && desktop() && !localStorage.getItem("solidcad.tokenHint")) {
+            localStorage.setItem("solidcad.tokenHint", "1");
+            toast("Para receber atualizações automáticas: Ajuda → Procurar atualizações → guardar a chave de acesso.");
+          }
+        })
+        .catch(() => {}),
+    4000,
+  );
+}
+
+/** Programa de computador: guardar a chave de acesso (fica só neste computador). */
+function tokenForm(): HTMLElement {
+  const input = h("input", { type: "password", placeholder: "github_pat_…", style: "flex:1;min-width:280px", onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+  const file = h("input", { type: "file", accept: ".txt,.github_token,*", style: "display:none" }) as HTMLInputElement;
+  const save = async (text: string) => {
+    if (!(await desktop()!.setToken(text))) return toast("Não foi encontrada nenhuma chave nesse texto.", "error");
+    document.querySelector(".modal-back")?.remove();
+    toast("Chave guardada neste computador.", "ok");
+    void checkNow();
+  };
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    if (f) await save(await f.text());
+  };
+  return h(
+    "div",
+    { style: "margin-top:10px" },
+    h("p", {}, "Cole aqui a chave (ou escolha o ficheiro .github_token da pasta antiga do SolidCAD). Fica guardada só neste computador."),
+    h(
+      "div",
+      { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" },
+      input,
+      h("button", { class: "btn primary", onclick: () => void save(input.value) }, "Guardar chave"),
+      h("button", { class: "btn", onclick: () => file.click() }, "Escolher ficheiro…"),
+      file,
+    ),
+  );
 }
 
 /** Botão "Procurar atualizações" da Ajuda: diz sempre o resultado, incluindo o motivo de falha. */
 export async function checkNow() {
-  if (!updaterAvailable()) return toast(`Versão ${__APP_VERSION__}. Esta cópia não se atualiza sozinha (só a aberta pelo ficheiro .bat).`);
+  if (!updaterAvailable()) return toast(`Versão ${__APP_VERSION__}. Esta cópia não se atualiza sozinha (só a aberta pelo ficheiro .bat ou o programa instalado).`);
   toast("A procurar versão nova…");
   try {
     const c = await check();
@@ -85,7 +137,8 @@ export async function checkNow() {
           h("p", {}, `Motivo: ${c.error}`),
           c.token
             ? h("p", {}, "A chave de acesso existe mas não foi aceite: confirme que é a chave certa e que não expirou.")
-            : h("p", {}, "Não foi encontrada a chave de acesso. Na pasta do SolidCAD deve existir o ficheiro .github_token (também serve .github_token.txt) só com a chave github_pat_…"),
+            : h("p", {}, desktop() ? "Ainda não há chave de acesso neste computador." : "Não foi encontrada a chave de acesso. Na pasta do SolidCAD deve existir o ficheiro .github_token (também serve .github_token.txt) só com a chave github_pat_…"),
+          desktop() ? tokenForm() : "",
           h("p", {}, `Versão instalada: ${c.local}.`),
         ),
         [{ label: "Fechar", primary: true }],

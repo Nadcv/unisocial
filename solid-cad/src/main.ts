@@ -765,5 +765,5 @@ if (!localStorage.getItem("solidcad.visited")) {
 startUpdater();
 
 // aplicação instalável e a funcionar sem internet (só na versão compilada)
-if (import.meta.env.PROD && "serviceWorker" in navigator && location.protocol !== "file:")
+if (import.meta.env.PROD && "serviceWorker" in navigator && location.protocol !== "file:" && location.protocol !== "app:")
   window.addEventListener("load", () => void navigator.serviceWorker.register(`./sw.js?v=${__APP_VERSION__}`).catch(() => {}));
