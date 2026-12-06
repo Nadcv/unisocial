@@ -1796,3 +1796,17 @@ textarea {
 .unit-params tr.grp td { font-weight: bold; background: rgba(0, 0, 0, 0.04); }
 .unit-params input, .unit-params select { width: 100%; box-sizing: border-box; }
 @media (max-width: 760px) { .units { grid-template-columns: 1fr; } .unit-side { border-right: 0; } }
+
+/* ---------- verificação de plantas ---------- */
+.plan-issues { max-height: 60vh; overflow: auto; display: flex; flex-direction: column; gap: 3px; min-width: min(720px, 90vw); }
+.plan-issue { padding: 5px 8px; border-radius: 5px; font-size: 13px; cursor: pointer; }
+.plan-issue.error { background: #fdecea; }
+.plan-issue.error b { color: #c62828; }
+.plan-issue.warn { background: #fff6e0; }
+.plan-issue.warn b { color: #b26a00; }
+.plan-issue.ok { background: #edf7ee; }
+.plan-issue.ok b { color: #2e7d32; }
+.report-preview { max-height: 62vh; overflow: auto; min-width: min(640px, 90vw); font-size: 13px; }
+.report-preview table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+.report-preview td, .report-preview th { border: 1px solid #ccc; padding: 2px 6px; text-align: left; }
+.report-preview td.n { text-align: right; }

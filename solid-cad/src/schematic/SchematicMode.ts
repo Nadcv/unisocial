@@ -1,7 +1,9 @@
 // Modo Esquema: editor 2D de esquemas elétricos, de refrigeração, mecânicos/hidráulicos e de telecomunicações.
 // Paleta de símbolos à esquerda, folha ao centro; ligações ortogonais que acompanham os símbolos.
 
-import type { SchDiscipline, SchLayer, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
+import type { SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
+import { PLAN_SCALES, WALL_LAYER, checkPlan, planOf, roomArea, roomOfPoint, roomQuantities, toMm, wallLength, type PlanCheck } from "./plan.ts";
+import { esc as escHtml, htmlTable, printHtml } from "../ui/report.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
 import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
@@ -21,8 +23,10 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "circle" | "arc";
-const DRAW_TOOLS: Tool[] = ["line", "rect", "circle", "arc"];
+type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "circle" | "arc" | "wall" | "room";
+const DRAW_TOOLS: Tool[] = ["line", "rect", "circle", "arc", "wall", "room"];
+/** ferramentas que desenham polilinhas ponto a ponto */
+const POLY_TOOLS: Tool[] = ["line", "wall", "room"];
 const SHEET_OPTS: [SheetSize, string][] = [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"], ["A1", "A1 (841×594)"], ["A0", "A0 (1189×841)"]];
 const KIND_NAME: Record<SchShape["kind"], string> = { poly: "Linha / polilinha", arc: "Arco", circle: "Círculo", text: "Texto do desenho" };
 
@@ -58,6 +62,8 @@ export class SchematicMode implements Mode {
   private curLayer = "Desenho";
   private shapesCache: { key: string; html: string } | null = null;
   private snapCache: Float64Array | null = null;
+  private showCheck = false;
+  private checkCache: { doc: SchematicDoc; check: PlanCheck } | null = null;
 
   constructor(ctx: AppCtx, docId: string) {
     this.ctx = ctx;
@@ -175,7 +181,7 @@ export class SchematicMode implements Mode {
     const ghost = this.tool === "place" && this.placeSym ? { sym: this.placeSym, x: snap(this.mouse[0]), y: snap(this.mouse[1]), rot: this.placeRot, mirror: this.placeMirror } : null;
     const key = [...this.sel].join(",");
     if (!this.shapesCache || this.shapesCache.key !== key) this.shapesCache = { key, html: shapesSVG(d, this.sel) };
-    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, shapesHtml: this.shapesCache.html, ...this.projectOpts(d.id) }) + `<g class="sch-ov"></g>`;
+    this.svg.innerHTML = schematicSVG(d, { interactive: true, sel: this.sel, showPins: this.tool === "wire", hoverPin: this.hoverPin, preview, ghost, shapesHtml: this.shapesCache.html, planOverlay: this.showCheck ? this.planCheck().overlay : undefined, ...this.projectOpts(d.id) }) + `<g class="sch-ov"></g>`;
     this.overlay = this.svg.querySelector(".sch-ov");
     this.renderOverlay();
   }
@@ -236,6 +242,8 @@ export class SchematicMode implements Mode {
       rect: "Retângulo: clique num canto e depois no canto oposto",
       circle: "Círculo: clique no centro e depois num ponto da circunferência",
       arc: "Arco: clique no início, num ponto do meio e no fim",
+      wall: "Parede: clique nos cantos · Shift = ortogonal · duplo clique ou Enter termina · espessura e escala no separador Planta",
+      room: "Compartimento: clique nos cantos · clique no 1.º ponto, duplo clique ou Enter fecha · a área aparece no meio",
     };
     this.ctx.hint(t[this.tool]);
   }
@@ -367,6 +375,10 @@ export class SchematicMode implements Mode {
     switch (this.tool) {
       case "line":
         return [{ ...base, kind: "poly", pts: [...pts, m] }];
+      case "wall":
+        return [{ ...base, kind: "poly", pts: [...pts, m], width: this.wallWidth(), color: "#333333" }];
+      case "room":
+        return [{ ...base, kind: "poly", pts: [...pts, m], closed: true, color: "#1a73e8", dash: "1 0.6" }];
       case "rect":
         return [{ ...base, kind: "poly", pts: rectPts(pts[0], m), closed: true }];
       case "circle":
@@ -380,7 +392,7 @@ export class SchematicMode implements Mode {
 
   private drawClick(p: Vec2) {
     const pts = this.drawPts;
-    if (this.tool === "line") {
+    if (POLY_TOOLS.includes(this.tool)) {
       if (pts.length >= 2 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 1e-6) return this.finishLine(true);
       if (pts.length && Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) < 1e-6) return this.finishLine(false);
       pts.push(p);
@@ -403,6 +415,25 @@ export class SchematicMode implements Mode {
   private finishLine(closed: boolean) {
     const pts = this.drawPts.filter((q, i, a) => !i || Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > 1e-6);
     this.drawPts = [];
+    if (this.tool === "room") {
+      if (pts.length >= 3) {
+        const plan = planOf(this.doc);
+        const name = prompt("Nome do compartimento:", `Compartimento ${plan.rooms.length + 1}`);
+        if (name !== null) {
+          const room: SchRoom = { id: uid("r"), name: name.trim() || `Compartimento ${plan.rooms.length + 1}`, pts };
+          this.update((d) => (d.plan = { ...planOf(d), rooms: [...planOf(d).rooms, room] }));
+          this.sel = new Set([room.id]);
+          this.renderLeft();
+        }
+      }
+      this.renderOverlay();
+      return;
+    }
+    if (this.tool === "wall") {
+      if (pts.length >= 2) this.addShapes([{ id: uid("g"), kind: "poly", layer: WALL_LAYER, pts, width: this.wallWidth(), color: "#333333", ...(closed && pts.length > 2 ? { closed: true } : {}) }], [{ name: WALL_LAYER, color: "#333333", visible: true }]);
+      this.renderOverlay();
+      return;
+    }
     if (pts.length >= 2) this.addShapes([{ id: uid("g"), kind: "poly", layer: this.curLayer, pts, ...(closed && pts.length > 2 ? { closed: true } : {}) }]);
     this.renderOverlay();
   }
@@ -529,6 +560,11 @@ export class SchematicMode implements Mode {
           const b = shapeBox(sh);
           if (inside([b[0], b[1]]) && inside([b[2], b[3]])) this.sel.add(sh.id);
         }
+        for (const r of d.plan?.rooms ?? []) if (r.pts.every(inside)) this.sel.add(r.id);
+      } else {
+        // clique numa zona vazia dentro de um compartimento: seleciona-o
+        const r = roomOfPoint(planOf(this.doc), dr.end);
+        if (r) this.sel.add(r.id);
       }
       this.renderLeft();
       this.render();
@@ -545,7 +581,7 @@ export class SchematicMode implements Mode {
 
   private onDouble() {
     if (this.tool === "wire" && this.wirePts.length >= 2) this.finishWire();
-    if (this.tool === "line" && this.drawPts.length >= 2) this.finishLine(false);
+    if (POLY_TOOLS.includes(this.tool) && this.drawPts.length >= 2) this.finishLine(this.tool === "room");
   }
 
   /** Desloca a seleção; as ligações presas aos pinos acompanham. A 1.ª chamada fica no histórico (desfazer). */
@@ -589,6 +625,7 @@ export class SchematicMode implements Mode {
           t.y += dy;
         }
       if (this.sel.has("bom") && d.bom) d.bom = { x: d.bom.x + dx, y: d.bom.y + dy };
+      if (d.plan) for (const r of d.plan.rooms) if (this.sel.has(r.id)) r.pts = r.pts.map((p) => [p[0] + dx, p[1] + dy] as Vec2);
       if (d.shapes) {
         const t = translateM(dx, dy);
         d.shapes = d.shapes.map((sh) => (this.sel.has(sh.id) ? transformShape(sh, t) : sh));
@@ -664,6 +701,7 @@ export class SchematicMode implements Mode {
       d.texts = d.texts.filter((t) => !ids.has(t.id));
       if (d.shapes) d.shapes = d.shapes.filter((sh) => !ids.has(sh.id));
       if (ids.has("bom")) d.bom = null;
+      if (d.plan) d.plan = { ...d.plan, rooms: d.plan.rooms.filter((r) => !ids.has(r.id)) };
     });
     this.sel.clear();
   }
@@ -723,7 +761,7 @@ export class SchematicMode implements Mode {
     }
     if (k === "escape") {
       if (DRAW_TOOLS.includes(this.tool) && this.drawPts.length) {
-        if (this.tool === "line" && this.drawPts.length >= 2) this.finishLine(false);
+        if (POLY_TOOLS.includes(this.tool) && this.drawPts.length >= 2) this.finishLine(this.tool === "room");
         else this.drawPts = [];
         this.render();
       } else if (this.tool === "wire" && this.wirePts.length) {
@@ -741,8 +779,8 @@ export class SchematicMode implements Mode {
       this.finishWire();
       return true;
     }
-    if (k === "enter" && this.tool === "line") {
-      this.finishLine(false);
+    if (k === "enter" && POLY_TOOLS.includes(this.tool)) {
+      this.finishLine(this.tool === "room");
       return true;
     }
     if (k === "l" && !e.shiftKey) {
@@ -838,6 +876,26 @@ export class SchematicMode implements Mode {
         ],
       },
       {
+        id: "plan",
+        label: "Planta",
+        groups: [
+          [{ kind: "el", el: this.planScaleBox() }],
+          [
+            b("line", "Parede", () => this.setTool("wall"), this.tool === "wall", "Paredes à escala da planta: clique ponto a ponto; duplo clique ou Enter termina; Shift = ortogonal"),
+            b("rect", "Compartimento", () => this.setTool("room"), this.tool === "room", "Contorno do compartimento ponto a ponto; clique no 1.º ponto, duplo clique ou Enter fecha"),
+          ],
+          [
+            b("bendTable", "Quantidades", () => this.quantitiesDialog(), false, "Símbolos por compartimento, áreas e paredes"),
+            b("measure", "Verificar", () => this.checkDialog(), false, "Detetores, botoneiras, extintores, iluminação de emergência e tamanho das placas"),
+            b("eye", this.showCheck ? "Ocultar verificação" : "Mostrar verificação", () => {
+              this.showCheck = !this.showCheck;
+              this.ctx.refreshRibbon();
+              this.render();
+            }, this.showCheck, "Coberturas dos detetores e pontos fora do alcance, na folha"),
+          ],
+        ],
+      },
+      {
         id: "sheet",
         label: "Folha",
         groups: [
@@ -847,6 +905,96 @@ export class SchematicMode implements Mode {
         ],
       },
     ];
+  }
+
+  private wallWidth() {
+    const plan = planOf(this.doc);
+    return Math.max(0.25, toMm(plan, plan.wall));
+  }
+
+  private planCheck(): PlanCheck {
+    const d = this.doc;
+    if (!this.checkCache || this.checkCache.doc !== d) this.checkCache = { doc: d, check: checkPlan(d) };
+    return this.checkCache.check;
+  }
+
+  private planScaleBox(): HTMLElement {
+    const plan = planOf(this.doc);
+    const sel = h(
+      "select",
+      { title: "Escala da planta", onchange: (e: Event) => this.update((d) => (d.plan = { ...planOf(d), scale: Number((e.target as HTMLSelectElement).value) })) },
+      ...PLAN_SCALES.map((n) => h("option", { value: String(n), selected: n === plan.scale }, `1:${n}`)),
+    );
+    const wall = h(
+      "select",
+      { title: "Espessura das paredes novas", onchange: (e: Event) => this.update((d) => (d.plan = { ...planOf(d), wall: Number((e.target as HTMLSelectElement).value) })) },
+      ...[0.07, 0.1, 0.11, 0.15, 0.2, 0.25, 0.3, 0.4].map((w) => h("option", { value: String(w), selected: Math.abs(w - plan.wall) < 1e-9 }, `${Math.round(w * 100)} cm`)),
+    );
+    return h("div", { class: "rstack", style: "justify-content:center;gap:2px;font-size:11px;color:var(--muted)" }, "Escala / paredes", h("div", { style: "display:flex;gap:4px" }, sel, wall));
+  }
+
+  private quantitiesDialog() {
+    const d = this.doc;
+    const plan = planOf(d);
+    const q = roomQuantities(d);
+    const n = (v: number) => v.toFixed(1).replace(".", ",");
+    const total = new Map<string, number>();
+    for (const r of q) for (const it of r.items) total.set(it.name, (total.get(it.name) ?? 0) + it.n);
+    const html =
+      q.map((r) => `<h3>${escHtml(r.room ? `${r.room.name} — ${n(r.areaM2)} m²` : "Fora dos compartimentos")}</h3>${r.items.length ? htmlTable(["Símbolo", "Qtd."], r.items.map((it) => [it.name, it.n]), { num: [1] }) : '<p class="muted">Sem símbolos.</p>'}`).join("") +
+      `<h2>Totais</h2>${htmlTable(["Símbolo", "Qtd."], [...total].sort((a, b) => a[0].localeCompare(b[0], "pt")).map(([k, v]) => [k, v]), { num: [1], foot: [["Área total dos compartimentos (m²)", n(plan.rooms.reduce((s, r) => s + roomArea(plan, r), 0))], ["Paredes desenhadas (m)", n(wallLength(d))]] })}`;
+    const box = h("div", { class: "report-preview" });
+    box.innerHTML = html;
+    const csv = () => {
+      const rows = [["Compartimento", "Área (m²)", "Símbolo", "Quantidade"]];
+      for (const r of q) for (const it of r.items) rows.push([r.room?.name ?? "Fora dos compartimentos", r.room ? n(r.areaM2) : "", it.name, String(it.n)]);
+      download(`${d.name} - quantidades.csv`, "\ufeff" + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(";")).join("\r\n"), "text/csv");
+    };
+    modal(`Quantidades por compartimento — escala 1:${plan.scale}`, box, [
+      { label: "CSV (Excel)", action: () => (csv(), false) },
+      { label: "Imprimir / PDF", action: () => (printHtml(`${d.name} — quantidades`, `<h1>${escHtml(d.name)} — quantidades por compartimento</h1>${html}`), false) },
+      { label: "Fechar", primary: true },
+    ]);
+  }
+
+  private checkDialog() {
+    const d = this.doc;
+    this.checkCache = null;
+    const c = this.planCheck();
+    const ICON = { ok: "✔", warn: "⚠", error: "✖" } as const;
+    const order = { error: 0, warn: 1, ok: 2 } as const;
+    const list = h("div", { class: "plan-issues" });
+    for (const it of [...c.issues].sort((a, b) => order[a.level] - order[b.level]))
+      list.append(
+        h(
+          "div",
+          {
+            class: "plan-issue " + it.level,
+            title: it.symId || it.roomId ? "Clique para selecionar na folha" : "",
+            onclick: () => {
+              const id = it.symId ?? it.roomId;
+              if (!id) return;
+              this.sel = new Set([id]);
+              this.renderLeft();
+              this.render();
+            },
+          },
+          h("b", {}, ICON[it.level]),
+          " ",
+          it.text,
+        ),
+      );
+    const errs = c.issues.filter((i) => i.level === "error").length;
+    const html = `<h1>${escHtml(d.name)} — verificação da planta</h1><p class="muted">Escala 1:${planOf(d).scale}. Raios de cobertura de referência: fumo 7,5 m, térmico 5,3 m (CEN/TS 54-14); botoneiras a 30 m; extintores a 15 m e 1 por 200 m²; placas A ≥ d²/2000 (NT 11 ANEPC). Confirmar sempre com o RT-SCIE e o projeto.</p>${htmlTable(["", "Verificação"], c.issues.map((i) => [i.level === "ok" ? "OK" : i.level === "warn" ? "Aviso" : "Falha", i.text]))}`;
+    modal(
+      `Verificação da planta — ${errs ? `${errs} falha(s)` : "sem falhas"}`,
+      h("div", {}, h("p", { class: "muted", style: "font-size:12px;margin:0 0 6px" }, "Valores de referência (CEN/TS 54-14, RT-SCIE, NT 11 da ANEPC). A distância às botoneiras e extintores é medida em linha reta; confirme os percursos reais."), list),
+      [
+        { label: this.showCheck ? "Ocultar na folha" : "Mostrar na folha", action: () => ((this.showCheck = !this.showCheck), this.ctx.refreshRibbon(), this.render()) },
+        { label: "Imprimir / PDF", action: () => (printHtml(`${d.name} — verificação`, html), false) },
+        { label: "Fechar", primary: true },
+      ],
+    );
   }
 
   private renumberAll() {
@@ -913,6 +1061,22 @@ export class SchematicMode implements Mode {
       );
     }
     const id = [...this.sel][0];
+    const room = d.plan?.rooms.find((r) => r.id === id);
+    if (room) {
+      const plan = planOf(d);
+      const setR = (fn: (r: SchRoom) => void) => this.update((x) => fn(x.plan!.rooms.find((r) => r.id === id)!));
+      const inside = d.symbols.filter((sy) => {
+        const b = symBox(sy);
+        return roomOfPoint(plan, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])?.id === id;
+      }).length;
+      return group(
+        "Compartimento",
+        textField("Nome", room.name, (v) => setR((r) => (r.name = v.trim() || r.name))),
+        textField("Utilização", room.use ?? "", (v) => setR((r) => (r.use = v || undefined))),
+        h("p", { style: "font-size:12px;margin:2px 0 6px" }, `Área ${roomArea(plan, room).toFixed(2).replace(".", ",")} m² · ${inside} símbolo(s) dentro`),
+        h("div", { class: "btnrow" }, h("button", { class: "btn danger", onclick: () => this.deleteSel() }, "Eliminar compartimento")),
+      );
+    }
     const s = d.symbols.find((q) => q.id === id);
     if (s) {
       const def = symbolDef(s.sym);

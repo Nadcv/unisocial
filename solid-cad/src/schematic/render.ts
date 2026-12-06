@@ -6,6 +6,7 @@ import { shapeColor, shapeSVG } from "./geom2d.ts";
 import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
 import { symbolDef, wireStyle } from "./symbols.ts";
 import type { XRef } from "./xref.ts";
+import { roomsSVG } from "./plan.ts";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = `font-family="Arial, sans-serif"`;
@@ -32,6 +33,8 @@ export interface RenderOpts {
   drawPreview?: SchShape[];
   /** ponto notável sob o cursor */
   snapMark?: Vec2 | null;
+  /** marcas da verificação da planta (coberturas, pontos em falta) */
+  planOverlay?: string;
 }
 
 const SEL = "#1a73e8";
@@ -59,7 +62,9 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     out.push(`<text x="7.5" y="${y + (H - 20) / rows / 2 + 1}" font-size="2.6" text-anchor="middle" ${FONT}>${String.fromCharCode(65 + j)}</text>`);
   }
   out.push(`<rect x="5" y="5" width="${W - 10}" height="${H - 10}" fill="none" stroke="#000" stroke-width="0.25"/>`);
+  out.push(roomsSVG(d, sel, !!o.interactive));
   out.push(o.shapesHtml ?? shapesSVG(d, sel));
+  if (o.planOverlay) out.push(`<g class="plan-check">${o.planOverlay}</g>`);
 
   // ligações
   for (const w of d.wires) {

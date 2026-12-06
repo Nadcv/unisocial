@@ -587,6 +587,24 @@ export interface SchUnderlay {
   locked?: boolean;
 }
 
+/** Compartimento de uma planta (polígono em mm de folha). */
+export interface SchRoom {
+  id: string;
+  name: string;
+  pts: Vec2[];
+  /** utilização (ex.: escritório, cozinha, armazém) */
+  use?: string;
+}
+
+/** Dados de planta: escala do desenho, compartimentos e espessura das paredes. */
+export interface SchPlan {
+  /** escala 1:N */
+  scale: number;
+  rooms: SchRoom[];
+  /** espessura das paredes desenhadas (m) */
+  wall: number;
+}
+
 export interface SchematicDoc {
   id: string;
   kind: "schematic";
@@ -603,6 +621,8 @@ export interface SchematicDoc {
   underlay?: SchUnderlay | null;
   /** lista de material na folha (canto superior direito por omissão) */
   bom?: { x: number; y: number } | null;
+  /** planta (escala, compartimentos) — plantas de instalações, ITED e segurança contra incêndio */
+  plan?: SchPlan;
   title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
 }
 
