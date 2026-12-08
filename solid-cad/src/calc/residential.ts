@@ -441,6 +441,102 @@ export function billSTP(o: { kWh: number; prepaid: boolean; prePrice: number; bl
 /** 1 € = 24,5 STN (câmbio fixo da dobra) */
 export const STN_EUR = 24.5;
 
+// ------------------------------------------------------------ fatura da EMAE (São Tomé e Príncipe) por leituras
+
+/** Escalões domésticos mensais da EMAE (kWh acumulados por mês; STN/kWh) — fatura de abril de 2026 */
+export const EMAE_BLOCKS: [number, number][] = [[50, 2.09], [150, 2.18], [250, 3.04], [Infinity, 4.59]];
+/** Taxa de uso doméstica (STN/mês) pelo escalão do consumo mensal; só a de «mais de 250 kWh» (16,29) vem da fatura */
+export const EMAE_USE_FEE: [number, number][] = [[50, 0], [150, 0], [250, 0], [Infinity, 16.29]];
+export const EMAE_NAMES = ["Tarifa social até 50 kWh", "51 – 150 kWh", "151 – 250 kWh", "mais de 250 kWh"];
+
+export interface EmaePeriod {
+  kWh: number;
+  days: number;
+  /** desconto (%) nas linhas deste período (ex.: acerto de leitura estimada) */
+  disc?: number;
+  label?: string;
+}
+export interface EmaeInput {
+  periods: EmaePeriod[];
+  /** dias de um mês para ajustar os escalões ao período (a EMAE usa ≈ 30,5) */
+  monthDays?: number;
+  blocks?: [number, number][];
+  useFee?: [number, number][];
+  /** meses faturados (taxa de uso e audiovisual) */
+  months?: number;
+  audio?: number;
+  audioAbove?: number;
+  vat?: number;
+  water?: number;
+  waterPrice?: number;
+}
+export interface EmaeLine {
+  name: string;
+  qty: number;
+  price: number;
+  disc: number;
+  vat: number;
+  value: number;
+}
+export interface EmaeBill {
+  lines: EmaeLine[];
+  energy: number;
+  kWh: number;
+  monthly: number;
+  vatValue: number;
+  total: number;
+  avg: number;
+}
+
+/** Divide o consumo de um período pelos escalões mensais ajustados aos dias (larguras arredondadas ao kWh). */
+export function emaeSplit(kWh: number, days: number, blocks: [number, number][] = EMAE_BLOCKS, monthDays = 30.5): number[] {
+  const fct = days / monthDays;
+  let rest = kWh, prev = 0;
+  return blocks.map(([lim]) => {
+    const w = lim === Infinity ? Infinity : Math.round((lim - prev) * fct);
+    prev = lim;
+    const q = Math.max(0, Math.min(rest, w));
+    rest -= q;
+    return q;
+  });
+}
+
+export function billEMAE(o: EmaeInput): EmaeBill {
+  const blocks = o.blocks?.length ? o.blocks : EMAE_BLOCKS;
+  const useFee = o.useFee?.length ? o.useFee : EMAE_USE_FEE;
+  const md = o.monthDays || 30.5, vat = o.vat ?? 7.5, months = o.months ?? 1;
+  const lines: EmaeLine[] = [];
+  const add = (name: string, qty: number, price: number, disc: number, v: number) => {
+    if (qty > 0) lines.push({ name, qty, price, disc, vat: v, value: Math.round(qty * price * (1 - disc / 100) * 100) / 100 });
+  };
+  const kWh = o.periods.reduce((a, p) => a + p.kWh, 0), days = o.periods.reduce((a, p) => a + p.days, 0);
+  const monthly = (kWh * md) / Math.max(days, 1);
+  const tier = (t: [number, number][]) => t.findIndex(([lim]) => monthly <= lim);
+  const ti = Math.max(0, tier(useFee));
+  const tname = (i: number) => EMAE_NAMES[i] ?? `escalão ${i + 1}`;
+  add(`Taxa de uso serviço doméstico (${tname(ti)})`, months, useFee[ti]?.[1] ?? 0, 0, vat);
+  for (const p of o.periods) {
+    const q = emaeSplit(p.kWh, p.days, blocks, md);
+    q.forEach((x, i) => add(`Consumo ${tname(i)}${p.label ? ` — ${p.label}` : ""}`, x, blocks[i][1], p.disc ?? 0, vat));
+  }
+  if ((o.water ?? 0) > 0) add("Água para serviço doméstico", o.water!, o.waterPrice ?? 3.9, 0, vat);
+  const base = lines.reduce((a, l) => a + l.value, 0);
+  const vatValue = Math.round(base * vat) / 100;
+  const audio = monthly > (o.audioAbove ?? 250) ? (o.audio ?? 50) * months : 0;
+  if (audio) lines.push({ name: `Taxa audiovisual (> ${o.audioAbove ?? 250} kWh/mês, sem IVA)`, qty: months, price: o.audio ?? 50, disc: 0, vat: 0, value: audio });
+  const energy = lines.filter((l) => l.name.startsWith("Consumo")).reduce((a, l) => a + l.value, 0);
+  const total = Math.round((base + vatValue + audio) * 100) / 100;
+  return { lines, energy, kWh, monthly, vatValue, total, avg: total / Math.max(kWh, 1e-9) };
+}
+
+/** "dd-mm-aaaa" ou "aaaa-mm-dd" → dias desde a época */
+export function parseDay(s: string): number {
+  const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s.trim()) ?? null;
+  const n = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s.trim()) ?? null;
+  const d = m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : n ? Date.UTC(+n[1], +n[2] - 1, +n[3]) : NaN;
+  return d / 86400000;
+}
+
 const billCalc: Calc = {
   id: "res_bill",
   area: "elec",
@@ -472,11 +568,11 @@ const billCalc: Calc = {
     { key: "social", label: "Desconto tarifa social", unit: "%", def: 0, show: (v) => v.country === "br" },
     // São Tomé e Príncipe
     { key: "stMode", label: "Contador", def: "pos", options: [["pos", "Pós-pago (escalões)"], ["pre", "Pré-pago"]], show: (v) => v.country === "st" },
-    { key: "blocks", label: "Escalões domésticos: até kWh; preço STN/kWh", def: "100 1.67\n300 2.45\n- 3.84", text: "area", rows: 3, show: (v) => v.country === "st" && v.stMode !== "pre", help: "Valores da tabela da EMAE (confirme o tarifário em vigor)." },
+    { key: "blocks", label: "Escalões domésticos: até kWh; preço STN/kWh", def: "50 2.09\n150 2.18\n250 3.04\n- 4.59", text: "area", rows: 4, show: (v) => v.country === "st" && v.stMode !== "pre", help: "Escalões mensais da fatura EMAE de abril de 2026. Para o cálculo completo pela fatura (taxa de uso, acertos, audiovisual, água) use «Fatura da EMAE pelas leituras do contador»." },
     { key: "prog", label: "Aplicação dos escalões", def: "1", options: [["1", "Progressiva (cada parte ao seu preço)"], ["0", "Todo o consumo ao preço do escalão"]], show: (v) => v.country === "st" && v.stMode !== "pre" },
     { key: "prePrice", label: "Preço pré-pago", unit: "STN/kWh", def: 2.75, step: 0.01, show: (v) => v.country === "st" && v.stMode === "pre" },
     { key: "fixed", label: "Taxas fixas", unit: "STN", def: 0, show: (v) => v.country === "st" },
-    { key: "vat", label: "IVA", unit: "%", def: 0, show: (v) => v.country === "st" },
+    { key: "vat", label: "IVA", unit: "%", def: 7.5, step: 0.1, show: (v) => v.country === "st" },
   ],
   run(v): Result {
     const c = str(v, "country");
@@ -517,4 +613,65 @@ const billCalc: Calc = {
   },
 };
 
-export const RESIDENTIAL_CALCS: Calc[] = [socketsCalc, lightCalc, powerCalc, appliancesCalc, billCalc];
+
+const emaeCalc: Calc = {
+  id: "res_bill_emae",
+  area: "elec",
+  group: GROUP,
+  name: "Fatura da EMAE pelas leituras do contador (São Tomé e Príncipe)",
+  desc: "Reproduz a fatura da EMAE: consumo pelas leituras, escalões mensais ajustados aos dias, taxa de uso, acerto de leituras estimadas com desconto, IVA 7,5 %, taxa audiovisual e água.",
+  keywords: "emae sao tome principe fatura factura dobras stn leitura contador escaloes tarifa social taxa de uso audiovisual iva agua",
+  fields: [
+    { key: "mode", label: "Dados", def: "read", options: [["read", "Leituras do contador"], ["kwh", "Consumo e dias"]] },
+    { key: "r0", label: "Leitura anterior", unit: "kWh", def: 13926, show: (v) => v.mode !== "kwh" },
+    { key: "r1", label: "Nova leitura", unit: "kWh", def: 14541, show: (v) => v.mode !== "kwh" },
+    { key: "d0", label: "Data da leitura anterior", def: "28-02-2026", text: "line", show: (v) => v.mode !== "kwh" },
+    { key: "d1", label: "Data da nova leitura", def: "28-04-2026", text: "line", show: (v) => v.mode !== "kwh" },
+    { key: "kWh", label: "Consumo", unit: "kWh", def: 615, show: (v) => v.mode === "kwh" },
+    { key: "days", label: "Dias do período", def: 59, show: (v) => v.mode === "kwh" },
+    { key: "adjK", label: "Acerto: consumo de um período anterior", unit: "kWh", def: 21, help: "Ex.: leitura estimada corrigida (na fatura: 21 kWh de 26-02 a 28-02 com 30 % de desconto)." },
+    { key: "adjD", label: "Acerto: dias", def: 2, show: (v) => Number(v.adjK) > 0 },
+    { key: "adjP", label: "Acerto: desconto", unit: "%", def: 30, show: (v) => Number(v.adjK) > 0 },
+    { key: "months", label: "Meses faturados (taxas)", def: 1 },
+    { key: "blocks", label: "Escalões mensais: até kWh; STN/kWh", def: "50 2.09\n150 2.18\n250 3.04\n- 4.59", text: "area", rows: 4, help: "Da fatura de abril de 2026. Atualize se a EMAE mudar o tarifário." },
+    { key: "fee", label: "Taxa de uso por escalão: até kWh; STN/mês", def: "50 0\n150 0\n250 0\n- 16.29", text: "area", rows: 4, help: "A fatura só mostra a de «mais de 250 kWh» (16,29 STN). Preencha as outras com a sua fatura." },
+    { key: "audio", label: "Taxa audiovisual", unit: "STN/mês", def: 50 },
+    { key: "audioAbove", label: "Audiovisual acima de", unit: "kWh/mês", def: 250 },
+    { key: "vat", label: "IVA", unit: "%", def: 7.5, step: 0.1 },
+    { key: "water", label: "Água", unit: "m³", def: 20 },
+    { key: "wPrice", label: "Preço da água (≤ 20 m³)", unit: "STN/m³", def: 3.9, step: 0.01 },
+  ],
+  run(v): Result {
+    const read = str(v, "mode") !== "kwh";
+    const kWh = read ? num(v, "r1") - num(v, "r0") : num(v, "kWh");
+    const days = read ? parseDay(str(v, "d1")) - parseDay(str(v, "d0")) : num(v, "days");
+    const checks: [Level, string][] = [];
+    if (!(days > 0)) return { rows: [], checks: [["error", "Datas inválidas: use dd-mm-aaaa e a nova leitura depois da anterior."]] };
+    if (kWh < 0) checks.push(["error", "A nova leitura é menor do que a anterior (contador trocado ou leitura estimada?)."]);
+    const periods: EmaePeriod[] = [];
+    if (num(v, "adjK") > 0) periods.push({ kWh: num(v, "adjK"), days: num(v, "adjD") || 1, disc: num(v, "adjP"), label: "acerto" });
+    periods.push({ kWh: Math.max(0, kWh), days });
+    const b = billEMAE({ periods, blocks: parseBlocks(str(v, "blocks")), useFee: parseBlocks(str(v, "fee")), months: num(v, "months") || 1, audio: num(v, "audio"), audioAbove: num(v, "audioAbove"), vat: num(v, "vat"), water: num(v, "water"), waterPrice: num(v, "wPrice") });
+    const m = (x: number) => `${f(x, 2)} STN`;
+    const elecAvg = (b.total - num(v, "water") * num(v, "wPrice") * (1 + num(v, "vat") / 100)) / Math.max(b.kWh, 1e-9);
+    const rows: [string, string][] = b.lines.map((l) => [`${l.name}: ${f(l.qty, l.qty % 1 ? 2 : 0)} × ${f(l.price, 2)}${l.disc ? ` − ${f(l.disc, 0)} %` : ""}`, m(l.value)]);
+    rows.push([`IVA ${f(num(v, "vat"), 1)} %`, m(b.vatValue)], ["Consumo do período", `${f(Math.max(0, kWh), 0)} kWh em ${f(days, 0)} dias (${f(Math.max(0, kWh) / days, 1)} kWh/dia)${num(v, "adjK") > 0 ? ` + acerto ${f(num(v, "adjK"), 0)} kWh` : ""}`], ["Consumo mensal equivalente", `${f(b.monthly, 0)} kWh/mês`], ["Preço médio da eletricidade (com taxas e IVA)", `${f(elecAvg, 2)} STN/kWh`], ["Total em euros (1 € = 24,5 STN)", `${f(b.total / STN_EUR, 2)} €`]);
+    // poupança: quanto custaria se baixasse para 250 e para 150 kWh/mês
+    const sim = (mo: number) => billEMAE({ periods: [{ kWh: (mo * days) / 30.5, days }], blocks: parseBlocks(str(v, "blocks")), useFee: parseBlocks(str(v, "fee")), months: num(v, "months") || 1, audio: num(v, "audio"), audioAbove: num(v, "audioAbove"), vat: num(v, "vat") }).total;
+    if (b.monthly > 250) checks.push(["warn", `Acima de 250 kWh/mês paga ${f(EMAE_BLOCKS[3][1], 2)} STN/kWh, taxa de uso mais alta e taxa audiovisual. Com 250 kWh/mês a eletricidade deste período ficaria em ≈ ${m(sim(250))}.`]);
+    else checks.push(["ok", "Consumo até 250 kWh/mês: sem taxa audiovisual."]);
+    const xs = Array.from({ length: 31 }, (_, i) => i * 20);
+    return {
+      main: ["Total da fatura", m(b.total)],
+      rows,
+      checks,
+      figure: plot([{ pts: xs.map((k) => [k, sim(k) / Math.max(1, (k * days) / 30.5)]), label: "Preço médio STN/kWh (eletricidade)" }], { xlab: "Consumo mensal (kWh)", ylab: "STN/kWh", vlines: [[50, "50"], [150, "150"], [250, "250"]], marks: [[b.monthly, sim(b.monthly) / Math.max(1, (b.monthly * days) / 30.5), f(sim(b.monthly) / Math.max(1, (b.monthly * days) / 30.5), 2)]] }),
+      notes: [
+        "Cálculo da EMAE: os escalões são mensais (50 / 150 / 250 kWh) e ajustam-se aos dias do período (largura × dias ÷ 30,5). Cada parte do consumo paga o preço do seu escalão.",
+        "Total = (taxa de uso + Σ kWh × preço × (1 − desconto) + água) × (1 + IVA) + taxa audiovisual (não sujeita a IVA). Nos períodos muito curtos (acertos) a EMAE pode arredondar ±1 kWh de outra forma.",
+      ],
+    };
+  },
+};
+
+export const RESIDENTIAL_CALCS: Calc[] = [socketsCalc, lightCalc, powerCalc, appliancesCalc, billCalc, emaeCalc];

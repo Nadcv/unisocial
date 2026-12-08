@@ -65,3 +65,17 @@ test("todas as calculadoras residenciais correm com os valores por omissão", ()
     }
   }
 });
+
+import { billEMAE, emaeSplit, parseDay } from "../src/calc/residential.ts";
+
+test("EMAE: reproduz a fatura de abril de 2026 (615 kWh em 59 dias + acerto de 21 kWh)", () => {
+  assert.equal(parseDay("28-04-2026") - parseDay("28-02-2026"), 59);
+  assert.deepEqual(emaeSplit(615, 59), [97, 193, 193, 132]);
+  const main = billEMAE({ periods: [{ kWh: 615, days: 59 }], water: 0, audio: 0, vat: 0, useFee: [[Infinity, 0]] });
+  assert.equal(Math.round(main.energy * 100) / 100, 1816.07);
+  const b = billEMAE({ periods: [{ kWh: 21, days: 2, disc: 30, label: "acerto" }, { kWh: 615, days: 59 }], water: 20, waterPrice: 3.9 });
+  // a fatura: 2147,79 STN (a EMAE dividiu o acerto em 4/7/7/3 kWh; aqui 3/7/7/4 → diferença < 2 STN)
+  assert.ok(Math.abs(b.total - 2147.79) < 2, String(b.total));
+  assert.ok(b.lines.some((l) => l.name.startsWith("Taxa audiovisual") && l.value === 50));
+  assert.ok(b.lines.some((l) => l.name.startsWith("Taxa de uso") && l.value === 16.29));
+});

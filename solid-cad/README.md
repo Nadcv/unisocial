@@ -39,6 +39,11 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
     - Brasil: TE+TUSD, custo de disponibilidade, bandeiras tarifárias, ICMS/PIS/COFINS «por dentro», COSIP e tarifa social.
     - São Tomé e Príncipe: escalões da EMAE ou pré-pago, taxas, IVA, e o total em euros.
     - Os valores das tarifas são de referência e editáveis.
+  - **Fatura da EMAE pelas leituras do contador** (São Tomé e Príncipe):
+    - Calcula a partir das leituras e das datas, como a fatura da EMAE.
+    - Escalões mensais (tarifa social até 50 kWh, 51–150, 151–250, mais de 250), ajustados aos dias do período.
+    - Inclui taxa de uso, acerto de leituras estimadas com desconto, IVA de 7,5 %, taxa audiovisual (sem IVA) e água.
+    - Mostra o preço médio por kWh, o total em euros e quanto pagaria com 250 kWh/mês.
 - **Quadro em 3D, cablagem, simulação, térmico e orçamento** (separador Esquema → Quadro / Simular):
   - **Ver em 3D** (porta fechada ou aberta) monta o armário, a placa, as calhas DIN e ranhuradas, os aparelhos e as réguas de bornes à escala, e os botões na porta. O resultado é uma montagem normal: rodar, cortar, exportar STEP/IFC, abrir no modo consulta.
   - **Cablagem**: cada ligação do esquema é passada pelas calhas e dá a lista de corte (n.º, de/para, secção, cor, comprimento, calhas), as ponteiras, a ocupação de cada calha (aviso acima de 70 %) e as **etiquetas** dos fios para imprimir. «Mostrar os fios» desenha o percurso no quadro.
