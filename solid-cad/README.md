@@ -55,6 +55,29 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
     - Brasil: compara a tarifa convencional com a tarifa branca.
   - **Verificação da instalação:** ensaios de isolamento, continuidade do PE, diferenciais (tempo e corrente de disparo) e resistência de terra (Ra·IΔn ≤ 50 V), com relatório conforme / não conforme para imprimir.
   - **Orçamento da instalação da casa:** pontos, tubo, fio de 1,5/2,5/6 mm², caixas, quadro, horas, margem e IVA, em €, R$ ou STN.
+- **Planta com tubagens** (separador Planta → «Tubagens»):
+  - Coloque o quadro, os pontos de luz, os interruptores, as tomadas e os aparelhos na planta.
+  - O programa agrupa-os em circuitos: iluminação, tomadas gerais, tomadas de cozinha/WC e um circuito por aparelho.
+  - Traça as tubagens desde o quadro, pelo teto, com descida a cada caixa.
+  - Conta os metros de tubo (Ø20/25/32) e de cabo por secção.
+  - Cria o esquema unifilar com os comprimentos reais e o orçamento do material e da mão de obra.
+  - Para forçar um circuito escreva «C3» no valor do símbolo; para a potência de um aparelho escreva «2000 W».
+- **Assistência técnica e energia de reserva** (Cálculos):
+  - **Diagnóstico de avarias em frio:** com as pressões e as temperaturas, dá a evaporação, a condensação, o sobreaquecimento e o subarrefecimento. Indica a causa provável (falta de gás, restrição, excesso de carga, condensador sujo, válvula de expansão, evaporador, compressor) e o que verificar a seguir.
+  - **Gerador e UPS:** kVA com o arranque de motores e compressores, comutador rede/gerador, litros por hora, custo do kWh face à rede (EMAE) e UPS para as cargas críticas.
+  - **Solar híbrido com baterias:** autonomia nas horas de corte, lítio × chumbo-ácido (custo em 10 anos com substituições), poupança na fatura e no gasóleo, e retorno do investimento.
+- **Manutenção e F-gas** (janela Unidades):
+  - **Relatório de intervenção:** leituras com diagnóstico automático, controlo de fugas, fluido acrescentado ou recuperado, trabalho, peças, horas, fotografias e assinatura do cliente no ecrã.
+  - Imprime ou guarda em PDF, envia o resumo pelo WhatsApp e fica guardado na ficha da unidade pelo n.º de série.
+  - **Plano de manutenção** de todas as unidades: próxima preventiva e próximo controlo de fugas, com as visitas em atraso, e folha de tarefas.
+  - **Registo F-gas:** carga em toneladas de CO₂ equivalente e periodicidade do controlo de fugas (Regulamento (UE) 2024/573).
+- **Clientes, orçamentos, notas de serviço e stock** (botão «Clientes»):
+  - Clientes com histórico, valores faturados e em dívida.
+  - Orçamento → «Aceite → trabalho» → nota de serviço. Imprimir / PDF e enviar pelo WhatsApp.
+  - As notas de serviço são pró-forma. A fatura legal emite-se num programa de faturação certificado.
+  - Stock de peças, gás e cabo, com alerta de mínimo, movimentos, inventário e lista de encomenda.
+  - Ao concluir um trabalho, as peças descontam do stock e aparece o custo real (material + horas) e o lucro.
+  - Uma intervenção pode criar a nota de serviço automaticamente.
 - **Quadro em 3D, cablagem, simulação, térmico e orçamento** (separador Esquema → Quadro / Simular):
   - **Ver em 3D** (porta fechada ou aberta) monta o armário, a placa, as calhas DIN e ranhuradas, os aparelhos e as réguas de bornes à escala, e os botões na porta. O resultado é uma montagem normal: rodar, cortar, exportar STEP/IFC, abrir no modo consulta.
   - **Cablagem**: cada ligação do esquema é passada pelas calhas e dá a lista de corte (n.º, de/para, secção, cor, comprimento, calhas), as ponteiras, a ocupação de cada calha (aviso acima de 70 %) e as **etiquetas** dos fios para imprimir. «Mostrar os fios» desenha o percurso no quadro.

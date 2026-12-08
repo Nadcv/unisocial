@@ -119,6 +119,8 @@ export const GENERIC_TEMPLATE: ParamTemplate = {
 
 // ------------------------------------------------------------ registo de unidades
 
+import type { UnitService } from "./service.ts";
+
 export interface UnitRecord {
   id: string;
   serial: string;
@@ -135,6 +137,8 @@ export interface UnitRecord {
   params: Record<string, string>;
   notes: string;
   updated: string;
+  /** manutenção, F-gas e intervenções */
+  service?: UnitService;
 }
 
 export function newUnit(): UnitRecord {

@@ -18,6 +18,7 @@ import { exampleProject } from "./core/example.ts";
 import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
 import { openUnits } from "./units/UnitsPanel.ts";
+import { openBiz } from "./biz/BizPanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { openAsAssembly, shortName } from "./library/splitModel.ts";
@@ -131,6 +132,7 @@ class App implements AppCtx {
         icon("refrig", 18),
         h("span", {}, "Unidades"),
       ),
+      h("button", { class: "qbtn lib-btn", title: "Clientes, orçamentos → trabalhos → notas de serviço (pró-forma), stock de material com alertas e custo real", onclick: () => openBiz() }, icon("component", 18), h("span", {}, "Clientes")),
     );
     const tabs = h("div", { class: "doctabs" });
     for (const d of s.project.docs) {

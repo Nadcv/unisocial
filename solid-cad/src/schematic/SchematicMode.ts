@@ -20,7 +20,8 @@ import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type
 import { labelsHtml, panelWiring, wiringOverlay } from "./panelWiring.ts";
 import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, deviceLib, fitEnclosure, layoutPanel, libKey, panelSvg, saveDeviceLib, type PanelDev } from "./panel.ts";
 import { MOUNTS, panelQuote, panelThermal } from "./panelCalc.ts";
-import { DEDICATED_DEF, houseCircuits, houseProject } from "./house.ts";
+import { DEDICATED_DEF, houseCircuits, houseProject, unifilarFromCircuits } from "./house.ts";
+import { ROUTE_PRICES, applyRoutes, planRoutes, routeBudget, routeCircuits } from "./routes.ts";
 import { ROOMS_DEF } from "../calc/residential.ts";
 import { eur } from "../docs/quote.ts";
 import { KIND_SYM, TERM_COLORS, TERM_KINDS, kindOfSym, termColor } from "./terminals.ts";
@@ -955,6 +956,7 @@ export class SchematicMode implements Mode {
           ],
           [
             b("bendTable", "Quantidades", () => this.quantitiesDialog(), false, "Símbolos por compartimento, áreas e paredes"),
+            b("autoRoute", "Tubagens", () => this.routesDialog(), false, "Agrupa os pontos em circuitos, traça as tubagens desde o quadro, conta metros de tubo e cabo; cria o unifilar e o orçamento"),
             b("measure", "Verificar", () => this.checkDialog(), false, "Detetores, botoneiras, extintores, iluminação de emergência e tamanho das placas"),
             b("eye", this.showCheck ? "Ocultar verificação" : "Mostrar verificação", () => {
               this.showCheck = !this.showCheck;
@@ -1839,6 +1841,75 @@ export class SchematicMode implements Mode {
   private showPanelWires = false;
 
   /** Projeto elétrico da habitação: divisões → circuitos → esquema unifilar e quadro numa folha nova. */
+  /** Circuitos e tubagens traçados na planta → unifilar e orçamento */
+  private routesDialog() {
+    const o: { H: number; maxL: number; maxS: number; supply: "1~230" | "3~400" } = { H: 2.6, maxL: 8, maxS: 8, supply: "1~230" };
+    const pr = structuredClone(ROUTE_PRICES);
+    const n1 = (v: number, k = 1) => v.toFixed(k).replace(".", ",");
+    const out = h("div", { class: "report-preview", style: "max-height:62vh;overflow:auto" });
+    const calc = () => planRoutes(this.doc, o);
+    const html = () => {
+      const r = calc();
+      if (!r.circuits.length) return r.warnings.map((w) => `<p>⚠ ${escHtml(w)}</p>`).join("");
+      const b = routeBudget(r, pr);
+      return (
+        htmlTable(
+          ["Circ.", "Circuito", "Pontos", "Potência (W)", "Cabo", "Tubo", "Tubo (m)", "Cabo (m)", "Maior percurso (m)"],
+          r.circuits.map((c) => [`C${c.n}`, c.desc, c.syms.length, c.load.P, `${c.conductors}G${String(c.section).replace(".", ",")}`, `Ø${c.tube}`, n1(c.conduitM), n1(c.cableM), n1(c.Lmax)]),
+          { num: [2, 3, 6, 7, 8] },
+        ) +
+        `<p>${r.counts.lights} pontos de luz · ${r.counts.switches} comandos · ${r.counts.sockets} tomadas · ${r.counts.dedicated} aparelhos dedicados. Tubagens pelo teto (pé-direito ${n1(o.H, 2)} m) com descida a cada caixa e +10 % para curvas. Para forçar um circuito escreva «C3» no valor do símbolo; potência de um aparelho: «2000 W».</p>` +
+        (r.warnings.length ? r.warnings.map((w) => `<p>⚠ ${escHtml(w)}</p>`).join("") : "") +
+        `<h3>Orçamento</h3>` +
+        htmlTable(["Material", "Qtd.", "Un.", "Preço", "Total"], b.lines.filter((l) => l[1] > 0).map(([d, q, un, p]) => [d, q, un, eur(p), eur(q * p)]), {
+          num: [1, 3, 4],
+          foot: [["Material", eur(b.material)], [`Mão de obra (${n1(b.hours)} h × ${eur(pr.rate)})`, eur(b.labour)], [`Total sem IVA (margem ${pr.margin} %)`, eur(b.net)], [`IVA ${pr.vat} %`, eur(b.vat)], ["Total", eur(b.total)]],
+        })
+      );
+    };
+    const show = () => (out.innerHTML = html());
+    const opts = h(
+      "div",
+      { style: "display:flex;gap:10px;flex-wrap:wrap" },
+      numField("Pé-direito", o.H, (v) => ((o.H = Math.max(2, v)), show()), { unit: "m" }),
+      numField("Pontos de luz / circuito", o.maxL, (v) => ((o.maxL = Math.max(1, v)), show())),
+      numField("Tomadas / circuito", o.maxS, (v) => ((o.maxS = Math.max(1, v)), show())),
+      selectField("Alimentação", o.supply, [["1~230", "Monofásica"], ["3~400", "Trifásica"]], (v) => ((o.supply = v as typeof o.supply), show())),
+      numField("Mão de obra", pr.rate, (v) => ((pr.rate = v), show()), { unit: "€/h" }),
+      numField("Margem", pr.margin, (v) => ((pr.margin = v), show()), { unit: "%" }),
+      numField("IVA", pr.vat, (v) => ((pr.vat = v), show()), { unit: "%" }),
+    );
+    show();
+    modal("Circuitos e tubagens da planta", h("div", { style: "max-width:980px" }, opts, out), [
+      { label: "Imprimir / PDF", action: () => (printHtml(`${this.doc.name} — tubagens e orçamento`, `<h1>${escHtml(this.doc.name)} — circuitos, tubagens e orçamento</h1>${html()}`), false) },
+      {
+        label: "Traçar na planta",
+        action: () => {
+          const r = calc();
+          if (!r.circuits.length) return void toast(r.warnings[0] ?? "Nada para traçar.", "error"), false;
+          this.update((d) => applyRoutes(d, r));
+          toast(`Tubagens de ${r.circuits.length} circuitos traçadas (estilo «Tubagem embutida», etiqueta Cn). Voltar a traçar substitui-as.`, "ok");
+          return false;
+        },
+      },
+      {
+        label: "Criar unifilar e quadro",
+        primary: true,
+        action: () => {
+          const r = calc();
+          if (!r.circuits.length) return void toast(r.warnings[0] ?? "Sem circuitos.", "error"), false;
+          const doc = unifilarFromCircuits(routeCircuits(r), { name: `${this.doc.name} — unifilar`, supply: o.supply });
+          this.ctx.store.update((p) => {
+            p.docs.push(doc);
+            p.activeId = doc.id;
+          });
+          toast("Unifilar criado com os circuitos e comprimentos reais da planta.", "ok");
+        },
+      },
+      { label: "Fechar" },
+    ]);
+  }
+
   private houseDialog() {
     let rooms = ROOMS_DEF, ded = DEDICATED_DEF, supply: "1~230" | "3~400" = "1~230", maxS = 8, perRcd = 5, L = 20, name = "Instalação elétrica — habitação";
     const prev = h("div", {});

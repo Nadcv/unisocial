@@ -71,7 +71,11 @@ export function houseCircuits(roomsTxt: string, o: HouseOpts = {}): HouseCircuit
 
 /** Esquema unifilar do quadro da habitação com cargas, quadro ajustado e quadro de cálculo pronto. */
 export function houseProject(roomsTxt: string, o: HouseOpts = {}): SchematicDoc {
-  const circuits = houseCircuits(roomsTxt, o);
+  return unifilarFromCircuits(houseCircuits(roomsTxt, o), o);
+}
+
+/** Esquema unifilar a partir de uma lista de circuitos (projeto da casa ou circuitos traçados na planta). */
+export function unifilarFromCircuits(circuits: HouseCircuit[], o: HouseOpts = {}): SchematicDoc {
   const d = newSchematic(o.name ?? "Instalação elétrica — habitação", "elec");
   const tri = o.supply === "3~400";
   d.board = { ks: 0.45, zup: 0.2, supplyL: 20, supply: tri ? "3~400" : "1~230" };

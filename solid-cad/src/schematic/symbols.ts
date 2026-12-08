@@ -726,6 +726,7 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "e_pe", disc: "elec", name: "Terra (PE)", color: "#2f9e44", width: 0.5, dash: "3 1" },
   { id: "e_control", disc: "elec", name: "Comando 230 V", color: "#c62828", width: 0.35 },
   { id: "e_dc", disc: "elec", name: "Comando 24 V DC", color: "#7b1fa2", width: 0.35 },
+  { id: "e_conduit", disc: "elec", name: "Tubagem embutida (planta)", color: "#8a5a00", width: 0.4, dash: "2.5 1" },
   { id: "e_buried", disc: "elec", name: "Canalização enterrada", color: "#111", width: 0.5, dash: "4 1.5" },
   { id: "e_bus", disc: "elec", name: "Comunicação (RS485 / Modbus)", color: "#e07000", width: 0.35, dash: "2 1" },
   { id: "e_l1", disc: "elec", name: "Fase L1 (castanho)", color: "#7b4a1e", width: 0.5 },

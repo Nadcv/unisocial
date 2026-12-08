@@ -11,6 +11,8 @@ import {
   GENERIC_TEMPLATE, cables, compressorAmps, fanAmps, newUnit, paramValue, searchUnits, terminals, unitSchematic, unitProject, withSpec,
   type FanCtrl, type ParamDef, type ParamTemplate, type UnitRecord,
 } from "./unit.ts";
+import { DEFAULT_TASKS, IV_TYPES, dueDates, fgasRegisterHtml, interventionHtml, maintenancePlan, newIntervention, planHtml, serviceOf } from "./service.ts";
+import { interventionDialog } from "./InterventionDialog.ts";
 
 const KEY = "solidcad.units";
 const TKEY = "solidcad.unitTemplates";
@@ -165,10 +167,24 @@ export function openUnits(env: UnitsEnv) {
         h("button", { class: "btn small primary", onclick: () => select(newUnit()) }, "Nova"),
         h("button", { class: "btn small", title: "Cópia de segurança de todas as fichas", onclick: () => download(`unidades-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ units, templates }, null, 1), "application/json") }, "Exportar"),
         h("button", { class: "btn small", onclick: importAll }, "Importar"),
+        h("button", { class: "btn small", title: "Próximas visitas de todas as unidades: preventivas e controlos de fugas", onclick: planDialog }, "Plano"),
       ),
       items,
       h("div", { class: "muted", style: "font-size:11px;padding:4px" }, `${units.length} ficha(s) neste computador`),
     );
+  }
+
+  function planDialog() {
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = maintenancePlan(units, today);
+    const box = h("div", { class: "report-preview", style: "max-height:65vh;overflow:auto" });
+    box.innerHTML = rows.length ? planHtml(rows, today) : "<p>Ainda não há fichas.</p>";
+    const late = rows.filter((r) => r.next < today).length;
+    modal(`Plano de manutenção — ${late ? `${late} visita(s) em atraso` : "sem atrasos"}`, box, [
+      { label: "Imprimir / PDF", action: () => (printHtml("Plano de manutenção", planHtml(rows, today)), false) },
+      { label: "Fechar", primary: true },
+    ]);
+    (box.closest(".modal") as HTMLElement | null)?.classList.add("modal-wide");
   }
 
   async function importAll() {
@@ -312,7 +328,65 @@ export function openUnits(env: UnitsEnv) {
         "Eliminar",
       ),
     );
-    form.append(bar, ident, specG, params, group("Notas", notes));
+    form.append(bar, ident, specG, serviceGroup(u), params, group("Notas", notes));
+  }
+
+  function serviceGroup(u: UnitRecord) {
+    const sv = serviceOf(u);
+    const setSv = (fn: (x: typeof sv) => void, re = true) => change(() => {
+      fn(sv);
+      u.service = sv;
+    }, re);
+    const due = dueDates(u);
+    const tasks = h("textarea", { rows: 4, style: "width:100%;box-sizing:border-box", onkeydown: (e: KeyboardEvent) => e.stopPropagation(), oninput: (e: Event) => setSv((x) => (x.tasks = (e.target as HTMLTextAreaElement).value), false) }, sv.tasks || DEFAULT_TASKS);
+    const fgTxt = due.fg.known
+      ? `${n1(sv.charge)} kg × GWP ${due.fg.gwp} = ${n1(due.fg.co2t)} t CO₂ eq → ${due.fg.months ? `controlo de fugas de ${due.fg.months} em ${due.fg.months} meses (próximo ${ptDate(due.nextLeak ?? "")}${due.overdueLeak ? " — EM ATRASO" : ""})` : "controlo de fugas não obrigatório"}${due.fg.detectorRequired ? " · deteção de fugas obrigatória" : ""}`
+      : "Fluido sem GWP conhecido na tabela.";
+    const list = h("table", { class: "datatable" }, h("tr", {}, h("th", {}, "Data"), h("th", {}, "Tipo"), h("th", {}, "Diagnóstico / trabalho"), h("th", {}, "Fluido (kg)"), h("th", {}, "")));
+    const ivs = [...sv.interventions].sort((a, b) => b.date.localeCompare(a.date));
+    const saveIv = (iv: ReturnType<typeof newIntervention>) => {
+      const i = sv.interventions.findIndex((x) => x.id === iv.id);
+      if (i >= 0) sv.interventions[i] = iv;
+      else sv.interventions.push(iv);
+      u.service = sv;
+      dirty = true;
+      if (saveCur(true)) toast("Intervenção guardada na ficha.", "ok");
+      else toast("Intervenção registada; indique o n.º de série e guarde a ficha.", "info");
+      renderForm();
+    };
+    for (const iv of ivs)
+      list.append(
+        h("tr", {},
+          h("td", {}, ptDate(iv.date)),
+          h("td", {}, IV_TYPES.find((t) => t[0] === iv.type)?.[1] ?? iv.type),
+          h("td", { style: "font-size:12px" }, (iv.diag || iv.work || "—").slice(0, 90), iv.photos.length ? ` · ${iv.photos.length} foto(s)` : "", iv.signature ? " · assinado" : ""),
+          h("td", {}, iv.gasAdded || iv.gasRecovered ? `+${n1(iv.gasAdded)} / −${n1(iv.gasRecovered)}` : ""),
+          h("td", { style: "white-space:nowrap" },
+            h("button", { class: "btn small", onclick: () => interventionDialog(u, iv, saveIv) }, "Abrir"),
+            h("button", { class: "btn small", onclick: () => printHtml(`Intervenção ${u.serial} ${iv.date}`, interventionHtml(u, iv)) }, "PDF"),
+            h("button", { class: "btn small", title: "Eliminar", onclick: () => confirm("Eliminar esta intervenção?") && (setSv((x) => (x.interventions = x.interventions.filter((y) => y.id !== iv.id)))) }, "×"),
+          ),
+        ),
+      );
+    if (!ivs.length) list.append(h("tr", {}, h("td", { colspan: "5", class: "muted" }, "Sem intervenções registadas.")));
+    return group(
+      "Manutenção, F-gas e intervenções",
+      h("div", { class: "unit-grid" },
+        numField("Carga de fluido", sv.charge, (v) => setSv((x) => (x.charge = Math.max(0, v))), { unit: "kg", min: 0 }),
+        numField("Manutenção preventiva a cada", sv.maintMonths, (v) => setSv((x) => (x.maintMonths = Math.max(1, Math.round(v)))), { unit: "meses", min: 1 }),
+        checkField("Sistema hermeticamente selado", sv.hermetic, (v) => setSv((x) => (x.hermetic = v))),
+        checkField("Sistema de deteção de fugas instalado", sv.leakDetection, (v) => setSv((x) => (x.leakDetection = v))),
+      ),
+      h("div", { class: "muted", style: "font-size:12px;margin:4px 0" }, `F-gas: ${fgTxt}. Próxima preventiva: ${ptDate(due.nextPrev)}${due.overduePrev ? " — EM ATRASO" : ""}.`),
+      h("label", { class: "field" }, "Tarefas de cada visita preventiva"),
+      tasks,
+      h("div", { style: "display:flex;gap:6px;margin:6px 0" },
+        h("button", { class: "btn primary small", onclick: () => interventionDialog(u, newIntervention(u, "preventiva"), saveIv) }, "+ Intervenção"),
+        h("button", { class: "btn small", onclick: () => printHtml(`Registo F-gas ${u.serial}`, fgasRegisterHtml(u)) }, "Registo F-gas"),
+        h("button", { class: "btn small", onclick: () => printHtml(`Tarefas ${u.serial}`, `<h1>Folha de manutenção preventiva</h1><p>${esc(u.customer)} · ${esc(u.site)} · ${esc(u.model)} n.º ${esc(u.serial)} · ${esc(u.spec.refrigerant)}</p><table><tr><th>Tarefa</th><th style="width:20mm">Feito</th><th>Observações</th></tr>${(sv.tasks || DEFAULT_TASKS).split(/\r?\n/).filter(Boolean).map((t) => `<tr><td>${esc(t)}</td><td></td><td></td></tr>`).join("")}</table>`) }, "Folha de tarefas"),
+      ),
+      list,
+    );
   }
 
   function paramRow(u: UnitRecord, p: ParamDef) {
