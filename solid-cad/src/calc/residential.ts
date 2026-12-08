@@ -44,7 +44,7 @@ export function tugRoom(kind: RoomKind, area: number, perim: number): { n: numbe
 /** Potência mínima de iluminação (VA) pela área (NBR 5410, 9.5.2.1.2). */
 export const lightVA = (area: number) => (area <= 6 ? 100 : 100 + 60 * Math.floor((area - 6) / 4));
 
-const parseRooms = (txt: string) =>
+export const parseRooms = (txt: string) =>
   txt
     .split(/\r?\n/)
     .map((l) => l.split(/[;\t]/).map((c) => c.trim()))
@@ -56,7 +56,7 @@ const parseRooms = (txt: string) =>
       return { name: c[0], kind, area, perim };
     });
 
-const ROOMS_DEF = "Sala; sala; 22; 19\nQuarto 1; quarto; 13; 14,5\nQuarto 2; quarto; 11; 13,4\nCozinha; cozinha; 10; 12,8\nLavandaria; servico; 4; 8\nCasa de banho; wc; 5; 9\nHall; corredor; 6; 11\nVaranda; varanda; 5; 9";
+export const ROOMS_DEF = "Sala; sala; 22; 19\nQuarto 1; quarto; 13; 14,5\nQuarto 2; quarto; 11; 13,4\nCozinha; cozinha; 10; 12,8\nLavandaria; servico; 4; 8\nCasa de banho; wc; 5; 9\nHall; corredor; 6; 11\nVaranda; varanda; 5; 9";
 
 const socketsCalc: Calc = {
   id: "res_sockets",

@@ -44,6 +44,17 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
     - Escalões mensais (tarifa social até 50 kWh, 51–150, 151–250, mais de 250), ajustados aos dias do período.
     - Inclui taxa de uso, acerto de leituras estimadas com desconto, IVA de 7,5 %, taxa audiovisual (sem IVA) e água.
     - Mostra o preço médio por kWh, o total em euros e quanto pagaria com 250 kWh/mês.
+- **Habitação, do projeto à fatura:**
+  - **Projeto da casa** (separador Esquema → «Projeto da casa»):
+    - Das divisões (área e perímetro) e dos aparelhos com circuito próprio, cria os circuitos de iluminação, de tomadas (gerais e de cozinha/WC) e dedicados.
+    - Agrupa-os por diferenciais de 30 mA e desenha o esquema unifilar com interruptor geral, descarregador de sobretensões, calibres e cabos calculados, e uma legenda dos circuitos.
+    - Cria também o quadro com o armário ajustado; daí seguem o 3D, o cálculo térmico, o orçamento e a memória descritiva.
+  - **Fotovoltaico para autoconsumo:** painéis, kWp, inversor, área, produção mês a mês (Portugal, São Tomé e Príncipe, Brasil, Angola, Cabo Verde, Moçambique), autoconsumo, bateria, excedente, poupança, retorno e CO₂ evitado.
+  - **Comparar tarifários e potência:**
+    - Portugal: com os 12 meses de consumo compara simples, bi-horária e tri-horária e diz se pode baixar a potência contratada.
+    - Brasil: compara a tarifa convencional com a tarifa branca.
+  - **Verificação da instalação:** ensaios de isolamento, continuidade do PE, diferenciais (tempo e corrente de disparo) e resistência de terra (Ra·IΔn ≤ 50 V), com relatório conforme / não conforme para imprimir.
+  - **Orçamento da instalação da casa:** pontos, tubo, fio de 1,5/2,5/6 mm², caixas, quadro, horas, margem e IVA, em €, R$ ou STN.
 - **Quadro em 3D, cablagem, simulação, térmico e orçamento** (separador Esquema → Quadro / Simular):
   - **Ver em 3D** (porta fechada ou aberta) monta o armário, a placa, as calhas DIN e ranhuradas, os aparelhos e as réguas de bornes à escala, e os botões na porta. O resultado é uma montagem normal: rodar, cortar, exportar STEP/IFC, abrir no modo consulta.
   - **Cablagem**: cada ligação do esquema é passada pelas calhas e dá a lista de corte (n.º, de/para, secção, cor, comprimento, calhas), as ponteiras, a ocupação de cada calha (aviso acima de 70 %) e as **etiquetas** dos fios para imprimir. «Mostrar os fios» desenha o percurso no quadro.

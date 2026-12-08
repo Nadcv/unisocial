@@ -20,6 +20,8 @@ import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type
 import { labelsHtml, panelWiring, wiringOverlay } from "./panelWiring.ts";
 import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, deviceLib, fitEnclosure, layoutPanel, libKey, panelSvg, saveDeviceLib, type PanelDev } from "./panel.ts";
 import { MOUNTS, panelQuote, panelThermal } from "./panelCalc.ts";
+import { DEDICATED_DEF, houseCircuits, houseProject } from "./house.ts";
+import { ROOMS_DEF } from "../calc/residential.ts";
 import { eur } from "../docs/quote.ts";
 import { KIND_SYM, TERM_COLORS, TERM_KINDS, kindOfSym, termColor } from "./terminals.ts";
 import { CONN_NAMES, DEFAULT_STRIP, FERRULE_COLORS, RAILS, TERM_SIZES, buildStrips, stripSvg, stripsMaterial } from "./terminals.ts";
@@ -914,6 +916,7 @@ export class SchematicMode implements Mode {
           [
             b("tube", "Lista de cabos", () => this.cableDialog(), false, "Cabos atribuídos às ligações: origem, destino, comprimento, Iz, queda de tensão e metros a encomendar"),
             b("dimension", "Numerar fios", () => this.numberWiresDialog(), false, "Numera os fios por rede (1, 2, 3…): a mesma rede fica com o mesmo número"),
+            b("schematic", "Projeto da casa", () => this.houseDialog(), false, "Habitação: das divisões ao esquema unifilar (iluminação, tomadas, aparelhos, diferenciais), quadro, 3D, térmico e orçamento"),
             b("cnc", "Quadro", () => this.panelDialog(), false, "Vista do quadro: armário, calhas DIN e ranhuradas, aparelhos do esquema à escala, réguas de bornes e porta"),
             b("component", "Régua de bornes", () => this.stripDialog(), false, "Calha DIN, bornes push-in/parafuso, terra e neutro, batentes, tampas, pontes, marcadores e ponteiras: desenho e material"),
             b("library", "Cabos e fios", () => this.cableCatalogDialog(), false, "Catálogo de todos os fios e cabos: energia, comando, dados, fibra, incêndio, MT e linhas aéreas"),
@@ -1834,6 +1837,52 @@ export class SchematicMode implements Mode {
   }
 
   private showPanelWires = false;
+
+  /** Projeto elétrico da habitação: divisões → circuitos → esquema unifilar e quadro numa folha nova. */
+  private houseDialog() {
+    let rooms = ROOMS_DEF, ded = DEDICATED_DEF, supply: "1~230" | "3~400" = "1~230", maxS = 8, perRcd = 5, L = 20, name = "Instalação elétrica — habitação";
+    const prev = h("div", {});
+    const ta = (val: string, rows: number, on: (v: string) => void) =>
+      h("textarea", { rows, style: "width:100%;box-sizing:border-box;font-family:monospace", onkeydown: (e: KeyboardEvent) => e.stopPropagation(), oninput: (e: Event) => (on((e.target as HTMLTextAreaElement).value), show()) }, val);
+    const show = () => {
+      const cs = houseCircuits(rooms, { dedicated: ded, supply, maxS, L });
+      const P = cs.reduce((a, c) => a + c.load.P, 0);
+      prev.innerHTML = htmlTable(["Circuito", "Tipo", "Pontos", "Potência (W)"], cs.map((c) => [c.desc, c.load.kind, c.points, c.load.P])) + `<p>${cs.length} circuitos · ${Math.ceil(cs.length / perRcd)} diferenciais · ${(P / 1000).toFixed(1).replace(".", ",")} kW instalados</p>`;
+    };
+    const body = h(
+      "div",
+      { style: "max-width:900px;display:grid;grid-template-columns:1fr 1fr;gap:12px" },
+      h("div", {},
+        textField("Nome", name, (v) => (name = v)),
+        h("label", { class: "field" }, "Divisões: nome; tipo; área (m²); perímetro (m)"),
+        ta(rooms, 9, (v) => (rooms = v)),
+        h("p", { style: "color:var(--muted);font-size:12px" }, "Tipos: sala, quarto, cozinha, servico, wc, varanda, corredor, outro."),
+        h("label", { class: "field" }, "Aparelhos com circuito próprio: nome; W"),
+        ta(ded, 6, (v) => (ded = v)),
+        selectField("Alimentação", supply, [["1~230", "Monofásica 230 V"], ["3~400", "Trifásica 400 V"]], (v) => ((supply = v as typeof supply), show())),
+        numField("Tomadas por circuito", maxS, (v) => ((maxS = Math.max(1, v)), show())),
+        numField("Circuitos por diferencial", perRcd, (v) => ((perRcd = Math.max(1, v)), show())),
+        numField("Comprimento médio dos circuitos", L, (v) => ((L = Math.max(2, v)), show()), { unit: "m" }),
+      ),
+      h("div", { style: "max-height:70vh;overflow:auto" }, prev),
+    );
+    show();
+    modal("Projeto elétrico da habitação", body, [
+      { label: "Cancelar" },
+      {
+        label: "Criar esquema e quadro",
+        primary: true,
+        action: () => {
+          const doc = houseProject(rooms, { name, dedicated: ded, supply, maxS, perRcd, L });
+          this.ctx.store.update((p) => {
+            p.docs.push(doc);
+            p.activeId = doc.id;
+          });
+          toast("Esquema unifilar e quadro criados. Veja «Quadro» (3D, térmico, orçamento) e o cálculo do quadro.", "ok");
+        },
+      },
+    ]);
+  }
 
   /** Medidas, perdas, preço e referência de um aparelho; guardar no projeto ou na biblioteca deste computador. */
   private deviceEditDialog(d: PanelDev, after: () => void) {
