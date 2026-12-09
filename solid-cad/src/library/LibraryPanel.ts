@@ -6,7 +6,7 @@ import { h, icon, pickFile, toast } from "../ui/dom.ts";
 import { fmt } from "../core/math.ts";
 import { TUBE_SIZES } from "../piping/catalog.ts";
 import type { Kernel } from "../kernel/client.ts";
-import { CATEGORIES, LANGS, WEB_SOURCES, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
+import { CATEGORIES, LANGS, SHOP_SOURCES, WEB_SOURCES, buyQuery, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
 import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
 import { splitAny } from "./splitModel.ts";
@@ -27,6 +27,8 @@ const UI = {
   noPorts: t3("Sem ligações de tubo ou cabo.", "No pipe or cable connections.", "Sin conexiones de tubo o cable."),
   elec: t3("elétrica", "electrical", "eléctrica"),
   none: t3("Nada encontrado.", "Nothing found.", "No se encontró nada."),
+  buy: t3("Onde comprar", "Where to buy", "Dónde comprar"),
+  buyHow: t3("Abre no browser a pesquisa da peça com as medidas escolhidas: lojas com preço, armazenistas do ramo, fornecedores perto de si no mapa e fichas técnicas. Pode corrigir o texto antes.", "Opens a browser search for the part with the chosen sizes: shops with prices, trade wholesalers, suppliers near you on the map and datasheets. You can edit the text first.", "Abre en el navegador la búsqueda de la pieza con las medidas elegidas: tiendas con precio, almacenistas, proveedores cercanos y fichas técnicas."),
   findOnline: t3("Procurar modelo do fabricante", "Find manufacturer model", "Buscar modelo del fabricante"),
   drop: t3("Arraste para aqui ficheiros STEP (.step/.stp) ou ZIP descarregados de qualquer site", "Drop STEP (.step/.stp) or ZIP files downloaded from any website here", "Arrastre aquí archivos STEP (.step/.stp) o ZIP descargados de cualquier sitio"),
   chooseFile: t3("Escolher ficheiro…", "Choose file…", "Elegir archivo…"),
@@ -324,6 +326,21 @@ export function openLibrary(opts: LibraryOptions) {
       return h("div", { class: "field" }, h("label", {}, label), input);
     });
     const ports = libPorts(d, params);
+    const buyBox = (def: LibDef) => {
+      const bq = h("input", { type: "search", class: "lib-search", value: buyQuery(def, params, lang), onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+      return h(
+        "div",
+        { class: "group" },
+        h("div", { class: "group-title" }, L("buy")),
+        h(
+          "div",
+          { class: "group-body" },
+          h("p", { class: "muted", style: "font-size:12px;margin:0 0 6px" }, L("buyHow")),
+          bq,
+          h("div", { class: "lib-web", style: "margin-top:6px" }, SHOP_SOURCES.map((s) => h("button", { class: "btn", onclick: () => window.open(s.url(bq.value.trim() || def.web[lang], def, lang), "_blank", "noopener") }, icon("globe", 14), s.name[lang]))),
+        ),
+      );
+    };
     return h(
       "div",
       { class: "lib-detail" },
@@ -342,6 +359,7 @@ export function openLibrary(opts: LibraryOptions) {
             : h("div", { class: "muted" }, L("noPorts")),
         ),
       ),
+      buyBox(d),
       h(
         "div",
         { class: "btnrow" },
@@ -509,6 +527,12 @@ export function openLibrary(opts: LibraryOptions) {
       h("div", { class: "field" }, h("label", {}, L("query")), inp),
       h("p", { class: "msg info" }, L("how")),
       ...groups,
+      h(
+        "div",
+        { class: "group" },
+        h("div", { class: "group-title" }, L("buy")),
+        h("div", { class: "lib-web" }, SHOP_SOURCES.map((s) => h("button", { class: "btn", onclick: () => { const query = (inp.value || webQuery || "").trim(); if (!query) return toast(L("query")); window.open(s.url(query, selected, lang), "_blank", "noopener"); } }, icon("globe", 14), s.name[lang]))),
+      ),
       h("button", { class: "btn primary", onclick: () => ((tab = "mine"), render()) }, icon("import", 16), L("mine")),
     );
   }

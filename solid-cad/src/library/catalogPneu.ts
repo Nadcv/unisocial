@@ -25,6 +25,8 @@ export const PN_THREADS: Record<string, { d: number; hex: number; hh: number; L:
   "G1/4": { d: 13.16, hex: 17, hh: 6, L: 9 },
   "G3/8": { d: 16.66, hex: 21, hh: 7, L: 10 },
   "G1/2": { d: 20.96, hex: 26, hh: 8, L: 12 },
+  "G3/4": { d: 26.44, hex: 32, hh: 9, L: 14 },
+  G1: { d: 33.25, hex: 41, hh: 10, L: 16 },
 };
 export const pnThr = (k: unknown) => PN_THREADS[String(k)] ?? PN_THREADS["G1/8"];
 export const PN_TUBES = [4, 6, 8, 10, 12, 16];
@@ -46,6 +48,11 @@ const ISO_BORES: Record<string, { E: number; d: number; tg: number; lc: number; 
   "63": { E: 75, d: 20, tg: 56.5, lc: 34, thr: "G3/8", rt: 16 },
   "80": { E: 95, d: 25, tg: 72, lc: 40, thr: "G3/8", rt: 20 },
   "100": { E: 115, d: 25, tg: 89, lc: 42, thr: "G1/2", rt: 20 },
+  "125": { E: 140, d: 32, tg: 110, lc: 50, thr: "G1/2", rt: 27 },
+  "160": { E: 180, d: 40, tg: 140, lc: 56, thr: "G3/4", rt: 36 },
+  "200": { E: 220, d: 40, tg: 175, lc: 60, thr: "G3/4", rt: 36 },
+  "250": { E: 270, d: 50, tg: 220, lc: 70, thr: "G1", rt: 42 },
+  "320": { E: 345, d: 63, tg: 270, lc: 80, thr: "G1", rt: 48 },
 };
 export function pnIsoDims(p: Params) {
   const bore = String(p.bore ?? "50"), B = ISO_BORES[bore] ?? ISO_BORES["50"], b = Number(bore) || 50;

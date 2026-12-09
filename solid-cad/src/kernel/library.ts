@@ -12,6 +12,7 @@ import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
 import { BUILDERS2 } from "./library2.ts";
 import { BUILDERS_PNEU } from "./libraryPneu.ts";
+import { BUILDERS_MORE } from "./libraryMore.ts";
 
 type S = R.Shape3D;
 
@@ -1073,7 +1074,7 @@ const BUILDERS: Record<string, Builder> = {
 
 export function buildLibrary(lib: string, params: Params): S {
   const def = libDef(lib);
-  const fn = BUILDERS[lib] ?? BUILDERS2[lib] ?? BUILDERS_PNEU[lib];
+  const fn = BUILDERS[lib] ?? BUILDERS2[lib] ?? BUILDERS_PNEU[lib] ?? BUILDERS_MORE[lib];
   if (!def || !fn) throw new Error(`Componente desconhecido na biblioteca: ${lib}`);
   const p = { ...Object.fromEntries(def.params.map((k) => [k.key, k.def])), ...params };
   const list = fn(p, def.ports(p));

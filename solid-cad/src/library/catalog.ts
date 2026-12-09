@@ -7,6 +7,7 @@ import type { Port, Vec3 } from "../core/types.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { LIBRARY2 } from "./catalog2.ts";
 import { LIBRARY_PNEU } from "./catalogPneu.ts";
+import { LIBRARY_MORE } from "./catalogMore.ts";
 
 export type Lang = "pt" | "en" | "es";
 export type T3 = Record<Lang, string>;
@@ -2254,6 +2255,7 @@ export const LIBRARY: LibDef[] = [
   },
   ...LIBRARY2,
   ...LIBRARY_PNEU,
+  ...LIBRARY_MORE,
 ];
 
 export const libDef = (id: string) => LIBRARY.find((d) => d.id === id);
@@ -2385,4 +2387,61 @@ export const WEB_SOURCES: WebSource[] = [
   { id: "ganter", name: "Ganter (elementos normalizados)", kind: KIND_MECH, url: google("ganternorm.com") },
   { id: "swagelok", name: "Swagelok", kind: KIND_MECH, url: google("swagelok.com") },
   { id: "parker", name: "Parker Hannifin", kind: KIND_MECH, url: google("parker.com") },
+];
+
+// ------------------------------------------------------------ onde comprar (pesquisa de fornecedores e lojas)
+
+/** tipo de fornecedor por categoria, para a pesquisa de lojas e armazenistas */
+export const CAT_SUPPLIER: Partial<Record<CategoryId, T3>> = {
+  units: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  compressors: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  condensers: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  evaporators: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  vessels: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  line: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  valves: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  controls: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  fittings: t3("material de refrigeração", "refrigeration wholesaler", "material de refrigeración"),
+  fans: t3("ventilação industrial", "industrial ventilation supplier", "ventilación industrial"),
+  electrical: t3("material elétrico", "electrical wholesaler", "material eléctrico"),
+  telecom: t3("material de redes e telecomunicações", "network and telecom supplier", "material de redes"),
+  pneumatic: t3("pneumática industrial", "industrial pneumatics supplier", "neumática industrial"),
+  hydraulic: t3("material de canalização e aquecimento", "plumbing and heating supplier", "fontanería y calefacción"),
+  heating: t3("material de canalização e aquecimento", "plumbing and heating supplier", "fontanería y calefacción"),
+  plumbing: t3("material de canalização", "plumbing supplier", "material de fontanería"),
+  threaded: t3("material de canalização", "plumbing supplier", "material de fontanería"),
+  hvac: t3("material de AVAC", "HVAC supplier", "material de climatización"),
+  insulation: t3("isolamento de tubagens", "pipe insulation supplier", "aislamiento de tuberías"),
+  mechanical: t3("parafusaria e ferragens", "fasteners and hardware supplier", "tornillería y ferretería"),
+  structure: t3("perfis metálicos", "steel profiles supplier", "perfiles metálicos"),
+};
+const BUY: T3 = t3("comprar preço", "buy price", "comprar precio");
+const NEAR: T3 = t3("perto de mim", "near me", "cerca de mí");
+/** texto de pesquisa de compra: nome comercial genérico + medidas escolhidas (diâmetro, potência, rosca…) */
+export function buyQuery(d: LibDef, params: Params, lang: Lang): string {
+  const keep = /^(size|bore|kva|va|kw|dn|thr|tube|pipe|amps|in|rating|section|cores|frame|pole|ratio|window|conn|kind|type|od|flare|liq|suc|n|hp|w|blade|stud|kv)$/i;
+  const bits: string[] = [];
+  for (const pd of d.params) {
+    if (!keep.test(pd.key)) continue;
+    const v = params[pd.key];
+    if (v == null || v === "" || v === "custom" || v === "yes" || v === "no") continue;
+    if (pd.kind === "select") {
+      const o = pd.options?.find(([k]) => k === String(v));
+      const lab = o ? o[1][lang] : String(v);
+      const first = fold(lab.split(/[\s(]/)[0] ?? "");
+      if (lab.length <= 28 && !(first.length > 3 && fold(d.web[lang]).includes(first))) bits.push(lab);
+    } else if (pd.kind === "tube") bits.push(String(v));
+    else if (pd.kind === "number" && /kva|va|kw|amps|in|rating|section|od/i.test(pd.key)) bits.push(`${v}${pd.unit ? " " + pd.unit : ""}`);
+  }
+  return [d.web[lang], ...bits].join(" ").replace(/\s+/g, " ").trim();
+}
+export interface ShopSource { id: string; name: T3; url: (q: string, d: LibDef | null, lang: Lang) => string }
+const gl = (lang: Lang) => (lang === "pt" ? "&gl=pt" : lang === "es" ? "&gl=es" : "");
+export const SHOP_SOURCES: ShopSource[] = [
+  { id: "shopping", name: t3("Lojas online (preços)", "Online shops (prices)", "Tiendas online (precios)"), url: (q, _d, lang) => `https://www.google.com/search?tbm=shop&hl=${lang}${gl(lang)}&q=${encodeURIComponent(q)}` },
+  { id: "buy", name: t3("Onde vende (pesquisa)", "Where to buy (search)", "Dónde se vende (búsqueda)"), url: (q, _d, lang) => `https://www.google.com/search?hl=${lang}${gl(lang)}&q=${encodeURIComponent(`${q} ${BUY[lang]}`)}` },
+  { id: "supplier", name: t3("Armazenistas do ramo", "Trade wholesalers", "Almacenistas del sector"), url: (q, d, lang) => `https://www.google.com/search?hl=${lang}${gl(lang)}&q=${encodeURIComponent(`${d && CAT_SUPPLIER[d.cat] ? CAT_SUPPLIER[d.cat]![lang] : ""} ${q} ${t3("fornecedor", "supplier", "proveedor")[lang]}`.trim())}` },
+  { id: "near", name: t3("Fornecedores perto de mim (mapa)", "Suppliers near me (map)", "Proveedores cerca de mí (mapa)"), url: (q, d, lang) => `https://www.google.com/maps/search/${encodeURIComponent(`${d && CAT_SUPPLIER[d.cat] ? CAT_SUPPLIER[d.cat]![lang] : q} ${NEAR[lang]}`)}` },
+  { id: "datasheet", name: t3("Fichas técnicas (PDF)", "Datasheets (PDF)", "Fichas técnicas (PDF)"), url: (q, _d, lang) => `https://www.google.com/search?hl=${lang}&q=${encodeURIComponent(`${q} ${t3("ficha técnica", "datasheet", "ficha técnica")[lang]} filetype:pdf`)}` },
+  { id: "bing", name: t3("Lojas online (Bing)", "Online shops (Bing)", "Tiendas online (Bing)"), url: (q, _d, lang) => `https://www.bing.com/shop?setlang=${lang}&q=${encodeURIComponent(q)}` },
 ];
