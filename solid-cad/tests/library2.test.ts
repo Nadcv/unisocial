@@ -42,6 +42,7 @@ const VARIANTS: [string, Params[]][] = [
   ["ball_valve_odf", [{ size: '1/4"', access: "yes" }, { size: '2-1/8"' }, { size: "22x1", access: "yes" }]],
   ["eev", ["2", "3", "4", "5", "6", "7"].flatMap((model) => [{ model }, { model, body: "straight", orif: "65", code: "ref teste" }])],
   ["eev_driver", [{ ups: "yes" }]],
+  ["jbox_glands", [{}, { explode: "yes" }, { rows: 1, cols: 6, M: "M16", nconn: 4, ctype: "M12" }, { rows: 3, cols: 2, M: "M32", W: 250, H: 160, nconn: 1, ctype: "M23", caps: "no" }, { nconn: 0, ctype: "7/8" }, { nconn: 3, ctype: "7/8", explode: "yes" }]],
   ["solenoid_body", [{ conn: "odf", size: '1/4"' }, { conn: "odf", size: '1-1/8"', coil: "yes" }, { conn: "bsp", bsize: '3/8"' }, { conn: "bsp", bsize: '1-1/4"', coil: "yes" }]],
   ["press_reg", [{ size: '3/8"' }, { size: '1-3/8"', type: "evap" }]],
   ["txv_flare", [{ body: "angle", eq: "ext" }, { body: "straight", eq: "ext" }]],

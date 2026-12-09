@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -501,6 +501,62 @@ export const BUILDERS2: Record<string, Builder> = {
       let m = sh;
       if (g.ang) m = m.rotate(g.ang, [0, 0, 0], [0, 0, 1]) as S;
       out.push(tint(m.translate([0, top, 0]) as S, c));
+    }
+    return out;
+  },
+  jbox_glands: (p) => {
+    const g = jboxGeom(p), { W, L, H, Hb, d, e, dc } = g;
+    const rr = Math.min(10, W / 8, L / 8);
+    const GL = "#4a4f55", NICKEL = "#bfc4c9";
+    const rbox = (y0: number, y1: number, inset = 0): S => box([-W / 2 + inset, y0, -L / 2 + inset], [W / 2 - inset, y1, L / 2 - inset]).fillet(Math.max(0.5, rr - inset), (f) => f.inDirection("Y")) as S;
+    let body = rbox(0, Hb).cut(rbox(3, Hb + 1, 3)) as S;
+    for (const [x, y] of g.glands) body = body.cut(cyl(d / 2 + 0.3, [x, y, L / 2 - 5], [x, y, L / 2 + 1])) as S;
+    for (const z of g.conns) body = body.cut(cyl(dc / 2 + 0.3, [W / 2 - 5, Hb / 2, z], [W / 2 + 1, Hb / 2, z])) as S;
+    // tampa com os quatro parafusos dos cantos em rebaixos
+    let lid = rbox(Hb + 0.6, H);
+    const cx = W / 2 - rr * 0.95, cz = L / 2 - rr * 0.95;
+    const corners: [number, number][] = [[-cx, -cz], [cx, -cz], [-cx, cz], [cx, cz]];
+    for (const [x, z] of corners) lid = lid.cut(cyl(rr * 0.62, [x, H - 3, z], [x, H + 1, z])) as S;
+    const out: S[] = [body, lid];
+    for (const [x, z] of corners) {
+      const head = cyl(rr * 0.42, [x, H - 3, z], [x, H - 1.2, z]).cut(box([x - rr * 0.5, H - 2, z - 0.5], [x + rr * 0.5, H, z + 0.5])) as S;
+      out.push(tint(head, NICKEL));
+    }
+    // bucins: rosca, sextavado, colar, porca cega sextavada e cúpula com o vedante
+    const z0 = L / 2 + e;
+    for (const [x, y] of g.glands) {
+      if (!e) out.push(tint(cyl(d / 2, [x, y, L / 2 - 3], [x, y, L / 2]), GL));
+      else out.push(tint(cyl(d / 2, [x, y, z0 - d * 0.35], [x, y, z0]), GL)); // rosca à vista
+      const f = g.flat, zt = z0 + g.gLen, Rd = d * 0.75;
+      out.push(tint(hexAt(f, [x, y, z0], [0, 0, 1], d * 0.25), GL)); // sextavado do corpo
+      out.push(tint(cyl(f * 0.42, [x, y, z0 + d * 0.25], [x, y, z0 + d * 0.37]), GL)); // colar
+      out.push(tint(hexAt(f * 0.92, [x, y, z0 + d * 0.37], [0, 0, 1], d * 0.38), GL)); // porca cega
+      // cúpula arredondada com o vedante e o furo do cabo
+      const dome = (R.makeSphere(Rd).translate([x, y, zt - Rd]) as S).intersect(cyl(f * 0.46, [x, y, z0 + d * 0.75], [x, y, zt])) as S;
+      out.push(tint(dome.cut(cyl(d * 0.2, [x, y, zt - d * 0.25], [x, y, zt + 1])) as S, GL));
+      out.push(tint(pipe(d * 0.2, d * 0.12, [x, y, zt - d * 0.25], [x, y, zt - 0.8]), "#222222"));
+    }
+    // fichas circulares de painel: porca, flange, corpo roscado, face com contactos e tampa presa por correia
+    const x0 = W / 2 + e, y = Hb / 2;
+    for (const z of g.conns) {
+      if (!e) out.push(tint(cyl(dc / 2, [W / 2 - 3, y, z], [W / 2, y, z]), NICKEL));
+      else out.push(tint(cyl(dc / 2, [x0 - 8, y, z], [x0, y, z]), NICKEL));
+      out.push(tint(hexAt(dc * 1.35, [x0, y, z], [1, 0, 0], 3), NICKEL));
+      out.push(tint(box([x0 + 3, y - dc * 0.72, z - dc * 0.72], [x0 + 5, y + dc * 0.72, z + dc * 0.72]), "#2b2f33"));
+      out.push(tint(cyl(dc * 0.5, [x0 + 5, y, z], [x0 + g.cLen, y, z]).cut(cyl(dc * 0.38, [x0 + g.cLen - 3, y, z], [x0 + g.cLen + 1, y, z])) as S, NICKEL));
+      for (let k = 2; k < 0.9 * dc; k += 2.2) out.push(tint(pipe(dc * 0.52, dc * 0.49, [x0 + 5 + k, y, z], [x0 + 5 + k + 0.8, y, z]), NICKEL));
+      out.push(tint(cyl(dc * 0.38, [x0 + g.cLen - 3, y, z], [x0 + g.cLen - 2.4, y, z]), "#222222"));
+      for (let i = 0; i < g.pins; i++) {
+        const ring = g.pins > 6 && i >= g.pins - (g.pins > 9 ? 3 : 1);
+        const a = (2 * Math.PI * i) / (ring ? 3 : g.pins - (g.pins > 6 ? (g.pins > 9 ? 3 : 1) : 0));
+        const rp = ring ? (g.pins > 9 ? dc * 0.1 : 0) : dc * 0.24;
+        out.push(tint(cyl(Math.max(0.4, dc * 0.035), [x0 + g.cLen - 2.4, y + rp * Math.cos(a), z + rp * Math.sin(a)], [x0 + g.cLen - 0.6, y + rp * Math.cos(a), z + rp * Math.sin(a)]), "#c9a227"));
+      }
+      if (p.caps !== "no") {
+        const cy = y + dc * 1.35;
+        out.push(tint(box([x0 + 1.5, y + dc * 0.6, z - 1.2], [x0 + 2.5, cy, z + 1.2]), "#2b2f33"));
+        out.push(tint(cyl(dc * 0.62, [x0 + 1, cy, z], [x0 + 1 + dc * 0.35, cy, z]), "#2b2f33"));
+      }
     }
     return out;
   },

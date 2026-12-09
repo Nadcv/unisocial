@@ -393,6 +393,27 @@ export const ufhLength = (pts: Vec3[]) => pts.slice(1).reduce((a, q, i) => a + M
 
 const INS_OPTS: [string, T3][] = INSULATIONS.map((i) => [i.id, t3(i.name, i.name, i.name)]);
 
+
+// ------------------------------------------------------------ caixa de derivação com bucins e fichas circulares
+export const JB_CONN: Record<string, [d: number, pins: number]> = { M12: [12, 5], M16: [16, 7], M23: [23, 12], "7/8": [22.2, 5] };
+/** Geometria comum (portas e corpo): bucins numa grelha na face da frente (+Z), fichas na face direita (+X). */
+export function jboxGeom(p: Params) {
+  const W = num(p, "W"), L = num(p, "L"), H = num(p, "H");
+  const rows = Math.max(1, Math.round(num(p, "rows"))), cols = Math.max(1, Math.round(num(p, "cols")));
+  const d = Number(String(p.M).slice(1)) || 20;
+  const lidH = Math.max(10, H * 0.2), Hb = H - lidH;
+  const e = p.explode === "yes" ? Math.max(35, d * 2) : 0;
+  const sx = Math.min(d * 1.25 * 1.45, (W - 16) / cols), sy = Math.min(d * 1.25 * 1.3, (Hb - 6) / rows);
+  const glands: [number, number][] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) glands.push([(c - (cols - 1) / 2) * sx, Hb / 2 + (r - (rows - 1) / 2) * sy]);
+  const [dc, pins] = JB_CONN[String(p.ctype)] ?? JB_CONN.M16;
+  const nc = Math.max(0, Math.round(num(p, "nconn")));
+  const sz = nc ? Math.min(dc * 2.6, (L - 16) / nc) : 0;
+  const conns = Array.from({ length: nc }, (_, k) => (k - (nc - 1) / 2) * sz);
+  const flat = Math.min(d * 1.25, Math.min(sx, sy) / 1.18);
+  return { W, L, H, Hb, lidH, d, e, glands, dc, pins, conns, flat, gLen: d * 1.15, cLen: 5 + dc * 0.9 };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -936,6 +957,35 @@ export const LIBRARY2: LibDef[] = [
     ports: (p) => eevPorts(p),
     color: "#c8a23c",
     mass: (p) => 0.35 + Number(eevSize(String(p.model))[0]) * 0.12,
+  },
+  {
+    id: "jbox_glands",
+    cat: "electrical",
+    name: t3("Caixa de derivação com bucins e fichas circulares", "Junction box with cable glands and circular connectors", "Caja de derivación con prensaestopas y conectores"),
+    desc: t3("Caixa estanque com cantos arredondados e tampa aparafusada nos quatro cantos, grelha de bucins métricos com porca cega sextavada na frente e fichas circulares de painel (M12, M16, M23, 7/8\") com contactos e tampa de proteção presa por correia no lado. Vista explodida opcional, como nos desenhos de montagem.", "IP box with rounded corners and lid screwed at the four corners, grid of metric cable glands on the front and circular panel connectors (M12, M16, M23, 7/8\") with tethered dust caps on the side. Optional exploded view.", "Caja estanca con tapa atornillada, prensaestopas y conectores circulares de panel. Vista explosionada opcional."),
+    keywords: "caixa de derivacao estanque bucins prensa cabos fichas circulares conector m12 m16 m23 7/8 panel connector tampa parafusos ip65 ip67 junction box cable glands explodida",
+    web: t3("caixa de derivação estanque com bucins", "junction box with cable glands", "caja de derivación estanca"),
+    params: [
+      P.num("W", t3("Largura", "Width", "Ancho"), 160, "mm", 80, 400, 5),
+      P.num("L", t3("Profundidade", "Depth", "Fondo"), 120, "mm", 60, 300, 5),
+      P.num("H", t3("Altura (com a tampa)", "Height (with lid)", "Altura (con tapa)"), 100, "mm", 40, 200, 5),
+      P.int("rows", t3("Filas de bucins", "Gland rows", "Filas de prensaestopas"), 2, 1, 4),
+      P.int("cols", t3("Bucins por fila", "Glands per row", "Prensaestopas por fila"), 3, 1, 8),
+      P.select("M", t3("Rosca dos bucins", "Gland thread", "Rosca"), "M20", [["M16", t3("M16", "M16", "M16")], ["M20", t3("M20", "M20", "M20")], ["M25", t3("M25", "M25", "M25")], ["M32", t3("M32", "M32", "M32")]]),
+      P.int("nconn", t3("Fichas circulares no lado", "Circular connectors on the side", "Conectores en el lado"), 2, 0, 4),
+      P.select("ctype", t3("Tipo de ficha", "Connector type", "Tipo de conector"), "M16", [["M12", t3("M12 (5 pinos)", "M12 (5 pins)", "M12 (5 pines)")], ["M16", t3("M16 (7 pinos)", "M16 (7 pins)", "M16 (7 pines)")], ["M23", t3("M23 (12 pinos)", "M23 (12 pins)", "M23 (12 pines)")], ["7/8", t3("7/8\" (5 pinos, potência)", "7/8\" (5 pins, power)", "7/8\" (5 pines)")]]),
+      P.select("caps", t3("Tampas das fichas", "Connector caps", "Tapas"), "yes", [["yes", t3("Com tampa presa por correia", "Tethered cap", "Con tapa")], ["no", t3("Sem tampa", "No cap", "Sin tapa")]]),
+      P.select("explode", t3("Vista", "View", "Vista"), "no", [["no", t3("Montada", "Assembled", "Montada")], ["yes", t3("Explodida (bucins e fichas afastados)", "Exploded (glands and connectors apart)", "Explosionada")]]),
+    ],
+    ports: (p) => {
+      const g = jboxGeom(p);
+      return [
+        ...g.glands.map(([x, y], i) => eport(`g${i + 1}`, `Bucim ${i + 1}`, [x, y, g.L / 2 + g.e + g.gLen], [0, 0, 1], 15, Math.max(5, g.d * 0.45))),
+        ...g.conns.map((z, k) => eport(`c${k + 1}`, `Ficha ${k + 1}`, [g.W / 2 + g.e + g.cLen, g.Hb / 2, z], [1, 0, 0], 15, Math.max(5, g.dc * 0.5))),
+      ];
+    },
+    color: "#c3c6c9",
+    mass: (p) => 0.25 + 0.00002 * num(p, "W") * num(p, "L"),
   },
   {
     id: "eev_driver",
