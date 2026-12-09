@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SYMBOLS, symbolDef, wireStyle } from "../src/schematic/symbols.ts";
 import { CABLE_MARK_SIZES, CONN_SIZES, CORE_COLORS, WIRING_SYMBOLS } from "../src/schematic/symbolsWiring.ts";
-import { wiringExample } from "../src/schematic/examplesWiring.ts";
+import { ventilationExample, wiringExample } from "../src/schematic/examplesWiring.ts";
 import { schematicExamples } from "../src/schematic/examples.ts";
-import { key, pinsOf, schBom, uprightTexts } from "../src/schematic/model.ts";
+import { junctions, key, pinsOf, schBom, uprightTexts } from "../src/schematic/model.ts";
 import { wireCaption } from "../src/schematic/cables.ts";
 import { schematicSVG } from "../src/schematic/render.ts";
 import { LOC_DASH, locationBox } from "../src/schematic/geom2d.ts";
@@ -73,4 +73,18 @@ test("caixa de localização: retângulo traço-ponto com a localização escrit
   assert.ok(b[0].kind === "poly" && b[0].closed && b[0].dash === LOC_DASH);
   assert.ok(b[1].kind === "text" && b[1].text === "+CC" && b[1].at[0] > 10 && b[1].at[1] > 20);
   assert.equal(locationBox([0, 0], [5, 5], "  ", "L", id).length, 1);
+});
+
+test("interface de ventilação: ventiladores EC, derivações com bolinha e pontas ligadas", () => {
+  const d = ventilationExample();
+  const pins = new Set(d.symbols.flatMap((s) => pinsOf(s).map((p) => key(p.pos))));
+  const ends = new Map<string, number>();
+  for (const w of d.wires) for (const p of [w.pts[0], w.pts[w.pts.length - 1]]) ends.set(key(p), (ends.get(key(p)) ?? 0) + 1);
+  for (const [k, n] of ends) assert.ok(pins.has(k) || n >= 2, `ponta solta ${k}`);
+  assert.equal(junctions(d).length, 10, "2 derivações em cada um dos 5 barramentos");
+  const tags = schBom(d).flatMap((r) => r.tags);
+  for (const t of ["VENT1", "VENT2", "VENT3", "R1", "R2", "R3", "CN6", "CN7", "K2"]) assert.ok(tags.includes(t), t);
+  assert.equal(symbolDef("e_ec_fan")!.pins.map((p) => p.id).join(","), "L,N,PE,E1,GND,10V,A1");
+  assert.ok(find("ventilador ec 0-10v").some((s) => s.id === "e_ec_fan"));
+  assert.ok(find("potenciometro").some((s) => s.id === "e_pot"));
 });

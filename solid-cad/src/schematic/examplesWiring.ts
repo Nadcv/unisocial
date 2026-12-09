@@ -3,7 +3,7 @@
 // humidade, cada grupo com a sua ficha, marca de cabo, cores dos condutores e setas de referência
 // para os bornes do quadro noutra folha.
 
-import type { SchematicDoc, SchSymbol } from "../core/types.ts";
+import type { SchematicDoc, SchSymbol, Vec2 } from "../core/types.ts";
 import { connect, newSchematic, pinPos, place } from "./model.ts";
 import { locationBox } from "./geom2d.ts";
 
@@ -90,6 +90,69 @@ export function wiringExample(): SchematicDoc {
   pbPins.forEach((p, i) => {
     connect(d, pinPos(pb, p), pinPos(cn1, `a${i + 1}`), PW);
     connect(d, pinPos(cn1, `b${i + 1}`), pinPos(r4[i], "a"), cores7[i]);
+  });
+  return d;
+}
+
+/**
+ * Interface de ventilação: três ventiladores EC (L, N, PE + comando 0–10 V) alimentados por um contacto
+ * do relé K2, com ficha de potência e ficha de comando, barramentos com derivações e uma resistência
+ * de 5 kΩ entre 10V e A1 de cada ventilador (velocidade fixa).
+ */
+export function ventilationExample(): SchematicDoc {
+  const d = newSchematic("Interface de ventilação — 3 ventiladores EC", "elec");
+  d.sheet = "A3";
+  Object.assign(d.title, { drawingNo: "LIG-02", project: "Unidade climática (exemplo)", location: "+CC" });
+  d.layers = [{ name: "Localização", color: "#000000", visible: true }];
+  d.shapes = [
+    ...locationBox([15, 100], [342, 225], "+UNIDADE", "Localização", uid),
+    ...locationBox([350, 60], [405, 160], "+CC", "Localização", uid),
+  ];
+  txt(d, 25, 35, "ALIMENTAÇÃO E COMANDO DOS VENTILADORES", 3);
+  txt(d, 25, 41, "Velocidade fixa: resistência de 5 kΩ entre 10V e A1 de cada ventilador. K2: relé da ventilação (bobina noutra folha).", 2.4);
+
+  // fichas: potência (CN6) e comando (CN7)
+  const cn6 = place(d, "e_conn4", 330, 120, { tag: "CN6", value: "potência" });
+  const cn7 = place(d, "e_conn2", 330, 145, { tag: "CN7", value: "comando" });
+  place(d, "e_cablemark3", 300, 120, { tag: "W14", value: "4x0,34" });
+  place(d, "e_cablemark2", 300, 145, { tag: "W15", value: "8x0,25" });
+
+  // do lado do quadro: contacto do relé K2 na fase, referências para a folha da alimentação
+  const k2 = place(d, "e_no", 365, 75, { tag: "K2", rot: 270 });
+  const rL = place(d, "e_ref_out", 395, 75, { value: "F3.L / 05-10" });
+  const rN = place(d, "e_ref_out", 395, 90, { value: "F3.N / 05-10" });
+  const rPE = place(d, "e_ref_out", 395, 100, { value: "PE / 05-10" });
+  connect(d, pinPos(cn6, "b1"), pinPos(k2, "13"), "c_bk", { hFirst: true, via: [[345, 120], [345, 75]], label: "0,75 mm²" });
+  connect(d, pinPos(k2, "14"), pinPos(rL, "a"), "e_power");
+  connect(d, pinPos(cn6, "b2"), pinPos(rN, "a"), "c_bu", { via: [[360, 125], [360, 90]], label: "0,75 mm²" });
+  connect(d, pinPos(cn6, "b3"), pinPos(rPE, "a"), "c_gnye", { via: [[365, 130], [365, 100]] });
+  const rE = place(d, "e_ref_out", 395, 145, { value: "UC1.Y1 / 09-7" });
+  const rG = place(d, "e_ref_out", 395, 150, { value: "0VDC.1 / 07-3" });
+  connect(d, pinPos(cn7, "b1"), pinPos(rE, "a"), "c_rd");
+  connect(d, pinPos(cn7, "b2"), pinPos(rG, "a"), "c_bk");
+
+  // ventiladores e barramentos com derivações (o barramento é cortado em cada derivação: bolinha)
+  const xs = [40, 135, 230];
+  const fans = xs.map((x, i) => place(d, "e_ec_fan", x, 200, { tag: `VENT${i + 1}`, label: `Ventilador ${i + 1}`, value: "170 W · 2370 rpm" }));
+  const bus = (from: Vec2, pinOf: string, dx: number, style: string) => {
+    let at = from;
+    for (let i = xs.length - 1; i >= 0; i--) {
+      const drop: Vec2 = [xs[i] + dx, from[1]];
+      connect(d, at, drop, style);
+      connect(d, drop, pinPos(fans[i], pinOf), style, { hFirst: false });
+      at = drop;
+    }
+  };
+  bus(pinPos(cn6, "a1"), "L", 0, "c_bn");
+  bus(pinPos(cn6, "a2"), "N", 5, "c_bu");
+  bus(pinPos(cn6, "a3"), "PE", 10, "c_gnye");
+  bus(pinPos(cn7, "a1"), "E1", 20, "c_ye");
+  bus(pinPos(cn7, "a2"), "GND", 25, "c_bu");
+  fans.forEach((f, i) => {
+    const r = place(d, "e_resistor", xs[i] + 40, 170, { tag: `R${i + 1}`, value: "5 kΩ", rot: 90 });
+    connect(d, pinPos(f, "10V"), pinPos(r, "2"), "c_rd", { hFirst: false });
+    const p1 = pinPos(r, "1");
+    connect(d, p1, pinPos(f, "A1"), "c_wh", { via: [[p1[0], 180], [xs[i] + 35, 180]] });
   });
   return d;
 }

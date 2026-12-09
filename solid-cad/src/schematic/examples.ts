@@ -3,7 +3,7 @@
 
 import type { SchematicDoc, Vec2 } from "../core/types.ts";
 import { connect, newSchematic, pinPos, place } from "./model.ts";
-import { wiringExample } from "./examplesWiring.ts";
+import { ventilationExample, wiringExample } from "./examplesWiring.ts";
 
 const txt = (d: SchematicDoc, x: number, y: number, text: string, size = 3.5) => d.texts.push({ id: `t_${Math.random().toString(36).slice(2, 9)}`, x, y, text, size });
 
@@ -231,5 +231,6 @@ export const schematicExamples = () => [
   { name: "Hidráulico", desc: "Central com distribuidor 4/2 e cilindro", make: hydraulicExample },
   { name: "Telecomunicações", desc: "Fibra, firewall, switch PoE, Wi-Fi e câmaras", make: telecomExample },
   { name: "Folha de ligações", desc: "Cablagem: fichas numeradas, cabos com cores dos fios, sondas, resistências, válvula eletrónica e referências para os bornes", make: wiringExample },
+  { name: "Interface de ventilação", desc: "Três ventiladores EC (L, N, PE + 0–10 V) com relé, fichas, barramentos e resistências de velocidade", make: ventilationExample },
   { name: "Subestação 60/15 kV", desc: "Unifilar AT/MT: linhas, barramentos, 2 transformadores de 20 MVA e saídas", make: substationExample },
 ];

@@ -121,6 +121,23 @@ export const WIRING_SYMBOLS: SymbolDef[] = [
     pins: [pin("A", -15, -10), pin("A'", -5, -10), pin("B", 5, -10), pin("B'", 15, -10)], box: [-16, -10, 16, 18], pinLabels: true,
   },
   {
+    id: "e_ec_fan", disc: "elec", group: G_DEV, name: "Ventilador EC (L, N, PE + comando 0–10 V)", prefix: "VENT",
+    keywords: `ventilador ec fan ventilator motor electronico comutado 0-10v 0–10 v e1 gnd 10v a1 speed velocidade evaporador condensador ${KW}`,
+    svg: `${R(-4, -5, 44, 20, ` rx="1"`)}${P("M0 -10V-5M5 -10V-5M10 -10V-5M20 -10V-5M25 -10V-5M30 -10V-5M35 -10V-5")}${C(5, 5, 5)}${T(5, 3.6, "M", 3, "bold")}${T(5, 7.2, "~", 2.6)}${P("M23 9.5h12M24 12l9 -8.5", ` stroke-width="0.3"`)}${F("M33 3.5l-2.4 0.6l1.6 1.6z")}${T(29, 12.8, "SPEED", 1.5)}`,
+    pins: [pin("L", 0, -10), pin("N", 5, -10), pin("PE", 10, -10), pin("E1", 20, -10), pin("GND", 25, -10), pin("10V", 30, -10), pin("A1", 35, -10)],
+    box: [-4, -10, 40, 15], pinLabels: true,
+  },
+  {
+    id: "e_resistor", disc: "elec", group: G_DEV, name: "Resistência (componente)", prefix: "R",
+    keywords: `resistencia resistor componente ohm kohm 5k 10k 120 ohm terminacao rs485 ${KW}`,
+    svg: resV(), pins: [pin("1", 0, -10), pin("2", 0, 10)], box: [-3, -10, 3, 10],
+  },
+  {
+    id: "e_pot", disc: "elec", group: G_DEV, name: "Potenciómetro (regulação 0–10 V)", prefix: "R",
+    keywords: `potenciometro potentiometer reostato regulacao velocidade 0-10v 10k 5k cursor ${KW}`,
+    svg: `${resV()}${P("M5 0H2.6")}${F("M1.8 0l1.6 -1l0 2z")}`, pins: [pin("1", 0, -10), pin("2", 0, 10), pin("W", 5, 0)], box: [-3, -10, 5, 10], pinLabels: true,
+  },
+  {
     id: "e_chassis", disc: "elec", group: G_DEV, name: "Massa / chassis (ligação à estrutura)", prefix: "PE",
     keywords: `massa chassis estrutura frame ground terra platina ${KW}`,
     svg: `${P("M0 -5V0M-4 0H4")}${P("M-4 0l-1.6 2.6M-1.3 0l-1.6 2.6M1.4 0l-1.6 2.6M4 0l-1.6 2.6")}`,
