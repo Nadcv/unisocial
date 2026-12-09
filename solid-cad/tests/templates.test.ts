@@ -8,7 +8,7 @@ import { crossRefs } from "../src/schematic/xref.ts";
 import type { AssemblyDoc } from "../src/core/types.ts";
 
 test("modelos de projeto: montagem com tubos válidos, esquemas e cálculo frigorífico", () => {
-  assert.equal(TEMPLATES.length, 4);
+  assert.equal(TEMPLATES.length, 5);
   for (const t of TEMPLATES) {
     const p = t.build();
     const ids = p.docs.map((d) => d.id);

@@ -576,6 +576,25 @@ export function txvKitDims(p: Params) {
   return { ports, oo, os, oe, outPts, sPts, ePts, Ro, Rs, Re, joint: best, dOut: unit(outPts[outPts.length - 2], outPts[outPts.length - 1]), dS0: unit(sPts[1], sPts[0]), dS1: unit(sPts[sPts.length - 2], sPts[sPts.length - 1]) };
 }
 
+// ------------------------------------------------------------ peças realistas da unidade condensadora (compressor scroll, recipiente, filtro, visor)
+export const SHELL_COLORS: [string, T3][] = [["#1f5fb4", t3("Azul", "Blue", "Azul")], ["#3d4650", t3("Cinzento escuro", "Dark grey", "Gris oscuro")], ["#1d1f22", t3("Preto", "Black", "Negro")], ["#2f6d3a", t3("Verde", "Green", "Verde")], ["#b8bcc2", t3("Cinzento claro", "Light grey", "Gris claro")]];
+export function scrollDims(p: Params) {
+  const D = Math.max(120, Number(p.D) || 245), H = Math.max(200, Number(p.H) || 450), R = D / 2;
+  const os = odOf(p.suc as string), od = odOf(p.dis as string);
+  return { D, H, R, os, od, yb: 22, ySuc: 0.36 * H, yTerm: 0.6 * H, yTop: H };
+}
+export function recvDims(p: Params) {
+  const D = Math.max(80, Number(p.D) || 160), Lh = Math.max(150, Number(p.L) || 420), R = D / 2, y0 = 45, y1 = y0 + Lh, hd = 0.26 * D;
+  const oi = odOf(p.size as string), oo = odOf((p.osize as string) || (p.size as string));
+  const yv = y1 + 34; // eixo do corpo da válvula rotalock
+  return { D, Lh, R, y0, y1, hd, oi, oo, yv, yIn: y0 + Lh * 0.78, xo: 62 };
+}
+export function drierDims(p: Params) {
+  const o = odOf(p.size as string), D = Math.max(40, Number(p.D) || 76), Lc = Math.max(60, Number(p.L) || 140), flare = p.conn !== "odf";
+  const half = Lc / 2 + (flare ? 34 : 30);
+  return { o, D, Lc, flare, half };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1110,6 +1129,62 @@ export const LIBRARY2: LibDef[] = [
     colorOf: (p) => insulation(String(p.type)).color,
   },
   // ---------------------------------------------------------- refrigeração: válvula de expansão termostática detalhada
+  {
+    id: "scroll_real",
+    cat: "compressors",
+    name: t3("Compressor scroll (realista)", "Scroll compressor (realistic)", "Compresor scroll (realista)"),
+    desc: t3("Carcaça hermética vertical com cúpula e cordões de soldadura, base com 4 pés e apoios de borracha, resistência de cárter em cinta, caixa de terminais com tampa preta, aspiração de cobre de lado e descarga no topo. Cor da pintura à escolha.", "Vertical hermetic shell with dome and weld beads, base with 4 feet and rubber grommets, crankcase heater band, terminal box with black cover, copper suction on the side and discharge on top. Paint colour selectable.", "Carcasa hermética vertical con cúpula, base con 4 pies y gomas, resistencia de cárter, caja de bornes, aspiración lateral y descarga arriba."),
+    keywords: "compressor scroll hermetico realista azul base pes borracha caixa terminais resistencia carter aspiracao descarga compresor scroll realistic",
+    web: t3("compressor scroll", "scroll compressor", "compresor scroll"),
+    params: [P.num("D", L.D, 245, "mm", 120, 600, 5), P.num("H", L.H, 450, "mm", 200, 1000, 5), P.size("suc", t3("Aspiração", "Suction", "Aspiración"), '7/8"'), P.size("dis", t3("Descarga", "Discharge", "Descarga"), '5/8"'), P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS)],
+    ports: (p) => {
+      const C = scrollDims(p);
+      return [port("suction", "Aspiração", [C.R + 40, C.ySuc, 0], [1, 0, 0], p.suc as string, 0), port("discharge", "Descarga", [0, C.H + 38, 0], [0, 1, 0], p.dis as string, 0), eport("power", "Caixa de terminais", [-C.R - 40, C.yTerm, 0], [-1, 0, 0])];
+    },
+    color: "#1f5fb4",
+    colorOf: (p) => String(p.color || "#1f5fb4"),
+    mass: (p) => { const C = scrollDims(p); return Math.round((10 + (C.D ** 2 * C.H) / 1.0e6) * 10) / 10; },
+  },
+  {
+    id: "receiver_rotalock",
+    cat: "vessels",
+    name: t3("Recipiente de líquido vertical com válvula rotalock", "Vertical liquid receiver with rotalock valve", "Recipiente de líquido vertical con válvula rotalock"),
+    desc: t3("Reservatório vertical pintado com tampos abaulados e cordão de soldadura, dois pés de chapa, entrada de cobre de lado e válvula rotalock no topo (porca sextavada, fuso com tampa, saída de cobre e tomada de carga 1/4\").", "Painted vertical vessel with dished ends and weld seam, two sheet feet, copper side inlet and rotalock valve on top (hex nut, capped spindle, copper outlet and 1/4\" access port).", "Depósito vertical con fondos abombados, entrada lateral y válvula rotalock arriba."),
+    keywords: "recipiente liquido deposito vertical rotalock valvula topo receiver tanque azul pes entrada lateral tomada carga recipiente de liquido",
+    web: t3("recipiente de líquido vertical rotalock", "vertical liquid receiver rotalock", "recipiente líquido rotalock"),
+    params: [P.num("D", L.D, 160, "mm", 80, 500, 5), P.num("L", t3("Altura do corpo", "Body height", "Altura del cuerpo"), 420, "mm", 150, 1500, 5), P.size("size", t3("Entrada", "Inlet", "Entrada"), '1/2"'), P.size("osize", t3("Saída (válvula)", "Outlet (valve)", "Salida (válvula)"), '1/2"'), P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS)],
+    ports: (p) => {
+      const V = recvDims(p);
+      return [port("in", "Entrada", [-(V.R + 40), V.yIn, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída (válvula rotalock)", [V.xo + 30, V.yv, 0], [1, 0, 0], (p.osize as string) || (p.size as string), 0), port("acc", "Tomada de carga 1/4\"", [-24, V.yv + 30, 0], [0, 1, 0], '1/4"', 0)];
+    },
+    color: "#1f5fb4",
+    colorOf: (p) => String(p.color || "#1f5fb4"),
+    mass: (p) => { const V = recvDims(p); return Math.round((1.5 + (V.D * V.Lh) / 12000) * 10) / 10; },
+  },
+  {
+    id: "drier_flare",
+    cat: "line",
+    name: t3("Filtro desidratador (realista, flare ou soldar)", "Filter drier (realistic, flare or solder)", "Filtro deshidratador (realista)"),
+    desc: t3("Corpo de aço pintado de preto com tampos abaulados, gargalos com sextavado e ligações flare macho (ou pontas de cobre para soldar); abraçadeira de chapa opcional.", "Black painted steel body with domed ends, hex necks and male flare connections (or copper solder ends); optional sheet bracket.", "Cuerpo de acero negro con fondos abombados, conexiones flare o para soldar."),
+    keywords: "filtro desidratador secador drier flare soldar preto realista abracadeira suporte filtro deshidratador",
+    web: t3("filtro desidratador flare", "filter drier flare", "filtro deshidratador flare"),
+    params: [P.size("size", L.size, '1/2"'), P.num("D", t3("Diâmetro do corpo", "Body diameter", "Diámetro del cuerpo"), 76, "mm", 40, 160, 1), P.num("L", t3("Comprimento do corpo", "Body length", "Largo del cuerpo"), 140, "mm", 60, 400, 5), P.select("conn", t3("Ligações", "Connections", "Conexiones"), "flare", [["flare", t3("Flare macho (com porcas)", "Male flare (with nuts)", "Flare macho")], ["odf", t3("Soldar (pontas de cobre)", "Solder (copper ends)", "Soldar")]]), P.select("clip", t3("Abraçadeira", "Bracket", "Abrazadera"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]])],
+    ports: (p) => { const F = drierDims(p); return [port("in", "Entrada", [-F.half, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [F.half, 0, 0], [1, 0, 0], p.size as string, 0)]; },
+    color: "#1d1f22",
+    mass: (p) => { const F = drierDims(p); return Math.round((0.25 + (F.D * F.Lc) / 25000) * 100) / 100; },
+  },
+  {
+    id: "sight_glass_flare",
+    cat: "line",
+    name: t3("Visor de líquido (realista, flare)", "Sight glass (realistic, flare)", "Visor de líquido (realista)"),
+    desc: t3("Corpo de latão com sextavados, visor de vidro com anel de indicador de humidade e ligações flare (porca de um lado, macho do outro) ou pontas para soldar.", "Brass body with hexes, glass window with moisture indicator ring and flare connections (nut one side, male the other) or solder ends.", "Cuerpo de latón, visor con indicador de humedad, conexiones flare o para soldar."),
+    keywords: "visor liquido sight glass indicador humidade latao flare realista visor de liquido",
+    web: t3("visor de líquido flare", "sight glass flare", "visor líquido flare"),
+    params: [P.size("size", L.size, '1/2"'), P.select("conn", t3("Ligações", "Connections", "Conexiones"), "flare", [["flare", t3("Flare", "Flare", "Flare")], ["odf", t3("Soldar", "Solder", "Soldar")]])],
+    ports: (p) => { const o = odOf(p.size as string), h = 34 + o * 1.2; return [port("in", "Entrada", [-h, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [h, 0, 0], [1, 0, 0], p.size as string, 0)]; },
+    color: "#c8a23c",
+    mass: () => 0.25,
+  },
   {
     id: "txv_kit",
     cat: "valves",

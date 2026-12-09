@@ -4,6 +4,7 @@
 
 import type { Project, RefrigDesign } from "./types.ts";
 import { refrigerationExample } from "./exampleRefrigeration.ts";
+import { unitPipingProject } from "./exampleUnitPiping.ts";
 import { centralExample, electricalExample, refrigerationExample as refrigerationSchematic } from "../schematic/examples.ts";
 
 export interface ProjectTemplate {
@@ -68,6 +69,21 @@ export const TEMPLATES: ProjectTemplate[] = [
         drawingNo: "GC-001",
         refrig: { cycle: { fluid: "R449A", q0: 5, te: -8, tc: 40, sh: 8, sc: 3 } },
       }),
+  },
+  {
+    id: "unit_piping",
+    name: "Unidade condensadora — tubagem real",
+    desc: "Compressor scroll, recipiente com válvula rotalock, filtro flare, visor e válvula de esfera, com os tubos de cobre dobrados e as pontas cortadas, tudo editável.",
+    build: () => {
+      const pr = unitPipingProject();
+      const asm = pr.docs.find((d) => d.id === pr.activeId);
+      if (asm && asm.kind === "assembly") asm.refrig = { cycle: { fluid: "R449A", q0: 6, te: -8, tc: 40, sh: 8, sc: 3 }, info: { date: today() } };
+      const sch = refrigerationSchematic(), el = electricalExample();
+      sch.name = `${pr.name} — esquema frigorífico`;
+      el.name = `${pr.name} — esquema elétrico`;
+      pr.docs.push(sch, el);
+      return pr;
+    },
   },
   {
     id: "rack",

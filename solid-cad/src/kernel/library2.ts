@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, txvKitDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,96 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  scroll_real: (p) => {
+    const C = scrollDims(p), { R, H, os, od, yb, ySuc, yTerm } = C, out: S[] = [];
+    const RUB = "#2a2a2a", STEELc = "#9aa0a6", BLK = "#1a1b1d";
+    // base: chapa com 4 orelhas, apoios de borracha e parafusos
+    const b = R * 1.12;
+    let base = box([-b, yb - 8, -b], [b, yb, b]).intersect(cyl(b * 1.22, [0, yb - 9, 0], [0, yb + 1, 0])) as S;
+    base = base.cut(box([-b * 0.55, yb - 9, -b - 1], [b * 0.55, yb + 1, -b * 0.72])).cut(box([-b * 0.55, yb - 9, b * 0.72], [b * 0.55, yb + 1, b + 1])) as S;
+    base = base.cut(box([-b - 1, yb - 9, -b * 0.55], [-b * 0.72, yb + 1, b * 0.55])).cut(box([b * 0.72, yb - 9, -b * 0.55], [b + 1, yb + 1, b * 0.55])) as S;
+    out.push(base);
+    const fx = b * 0.8;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      out.push(tint(cyl(13, [sx * fx, 0, sz * fx], [sx * fx, yb - 8, sz * fx]), RUB), tint(cyl(9, [sx * fx, yb, sz * fx], [sx * fx, yb + 4, sz * fx]), RUB));
+      out.push(tint(hexAt(6.5, [sx * fx, yb + 4, sz * fx], [0, 1, 0], 6), STEELc));
+    }
+    // carcaça: fundo, corpo, cordão de soldadura, corpo de cima e cúpula
+    const yw = H * 0.6, yd = H - R * 0.42;
+    out.push(revolveY([[0, yb], [R * 0.92, yb], [R, yb + 8], [R, yd], { mid: [R * 0.75, yd + R * 0.3], arc: [0, H] }]));
+    out.push(pipe(R + 2.2, R - 1, [0, yw - 3, 0], [0, yw + 3, 0]), pipe(R + 1.6, R - 1, [0, yd - 9, 0], [0, yd - 4, 0]), pipe(R + 2.5, R - 1, [0, yb + 2, 0], [0, yb + 12, 0]));
+    // resistência de cárter em cinta com fecho
+    out.push(tint(pipe(R + 1.4, R - 0.5, [0, H * 0.13, 0], [0, H * 0.13 + 12, 0]), STEELc), tint(box([R * 0.55, H * 0.13 - 3, R * 0.75], [R * 0.85, H * 0.13 + 15, R * 0.95]), STEELc));
+    // aspiração: bossa e ponta de cobre
+    out.push(cyl(os / 2 + 6, [R - 6, ySuc, 0], [R + 8, ySuc, 0]), tint(pipe(os / 2, os / 2 - 1, [R + 2, ySuc, 0], [R + 40, ySuc, 0]), COPPER));
+    // descarga: bossa no topo e ponta de cobre
+    out.push(cyl(od / 2 + 6, [0, H - 6, 0], [0, H + 8, 0]), tint(pipe(od / 2, od / 2 - 0.9, [0, H + 2, 0], [0, H + 38, 0]), COPPER));
+    // caixa de terminais: base pintada e tampa preta
+    out.push(box([-R - 10, yTerm - 48, -40], [-R + 22, yTerm + 48, 40]));
+    out.push(tint(box([-R - 40, yTerm - 44, -36], [-R - 8, yTerm + 44, 36]).intersect(cyl(62, [-R - 41, yTerm, 0], [-R - 7, yTerm, 0]).rotate(90, [-R - 24, yTerm, 0], [0, 0, 1])) as S, BLK));
+    // olhal de elevação
+    out.push(box([-4, H - 5, -14], [4, H + 10, 14]).cut(cyl(5, [-5, H + 2, 0], [5, H + 2, 0])) as S);
+    return out;
+  },
+  receiver_rotalock: (p) => {
+    const V = recvDims(p), { R, y0, y1, hd, oi, oo, yv, yIn, xo } = V, out: S[] = [];
+    const BR = "#c8a23c", CU = "#b9773f", STEELc = "#9aa0a6";
+    out.push(vesselY(R, y0, y1, hd), pipe(R + 1.6, R - 1, [0, (y0 + y1) / 2 - 3, 0], [0, (y0 + y1) / 2 + 3, 0]));
+    // dois pés de chapa dobrados, soldados ao tampo de baixo
+    for (const sx of [-1, 1]) {
+      out.push(box([sx * R * 0.45 - 12, 0, -R * 0.6], [sx * R * 0.45 + 12, 4, R * 0.6]));
+      out.push(box([sx * R * 0.45 - 2, 0, -R * 0.35], [sx * R * 0.45 + 2, y0 + hd * 0.5, R * 0.35]));
+    }
+    // entrada lateral: bossa e ponta de cobre
+    out.push(cyl(oi / 2 + 5, [-R + 4, yIn, 0], [-R - 8, yIn, 0]), tint(pipe(oi / 2, oi / 2 - 0.9, [-R - 4, yIn, 0], [-R - 40, yIn, 0]), COPPER));
+    // válvula rotalock: bucim roscado, porca sextavada, corpo, fuso com tampa, saída e tomada
+    out.push(tint(cyl(13, [0, y1 - 4, 0], [0, y1 + 8, 0]), STEELc));
+    out.push(tint(hexAt(17, [0, y1 + 6, 0], [0, 1, 0], 14), CU));
+    out.push(tint(box([-16, yv - 13, -13], [16, yv + 13, 13]).intersect(cyl(19, [0, yv - 14, 0], [0, yv + 14, 0])) as S, CU));
+    out.push(tint(cyl(8, [-16, yv, 0], [-40, yv, 0]), CU), tint(hexAt(9, [-40, yv, 0], [-1, 0, 0], 14), BR));
+    out.push(tint(cyl(oo / 2 + 4, [16, yv, 0], [xo, yv, 0]), CU), tint(pipe(oo / 2, oo / 2 - 0.9, [xo - 6, yv, 0], [xo + 30, yv, 0]), COPPER));
+    out.push(tint(cyl(5.5, [-24, yv + 10, 0], [-24, yv + 22, 0]), BR), tint(pipe(5.55, 2.2, [-24, yv + 22, 0], [-24, yv + 30, 0]), BR));
+    return out;
+  },
+  drier_flare: (p) => {
+    const F = drierDims(p), { o, D, Lc, flare, half } = F, r = D / 2, out: S[] = [];
+    const BLK = "#1d1f22", BR = "#c8a23c", dome = Math.min(r * 0.6, Lc * 0.2);
+    out.push(tint(revolveX([[-Lc / 2 - dome, 0], { mid: [-Lc / 2 - dome * 0.72, r * 0.62], arc: [-Lc / 2, r] }, [Lc / 2, r], { mid: [Lc / 2 + dome * 0.72, r * 0.62], arc: [Lc / 2 + dome, 0] }]), BLK));
+    out.push(tint(pipe(r + 0.8, r - 1, [-Lc * 0.12, 0, 0], [-Lc * 0.12 + 3, 0, 0]), BLK));
+    for (const sg of [-1, 1]) {
+      const x0 = sg * (Lc / 2 + dome * 0.6), x1 = sg * (Lc / 2 + dome + 4);
+      out.push(tint(cyl(o / 2 + 5, [x0, 0, 0], [x1, 0, 0]), BLK));
+      if (flare) {
+        const xh = x1, xn = sg * (half - 10);
+        out.push(tint(hexAt(o / 2 + 7, [xh, 0, 0], [sg, 0, 0], 8), BLK));
+        // ponta flare macho com filetes e porca de latão
+        out.push(tint(cyl(o / 2 + 3, [xh + sg * 8, 0, 0], [sg * half, 0, 0]), BR));
+        out.push(tint(hexAt(o / 2 + 8, [xn, 0, 0], [sg, 0, 0], 12, o / 2 + 3.2), BR));
+      } else out.push(tint(pipe(o / 2, o / 2 - 0.9, [x1 - sg * 6, 0, 0], [sg * half, 0, 0]), COPPER));
+    }
+    if (p.clip !== "no") {
+      const w = 30;
+      out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
+      out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
+    }
+    return out;
+  },
+  sight_glass_flare: (p) => {
+    const o = odOf(p.size as string), h = 34 + o * 1.2, BR = "#c8a23c", out: S[] = [];
+    const rb = o / 2 + 9;
+    out.push(tint(box([-h * 0.42, -rb, -rb], [h * 0.42, rb, rb]).intersect(cyl(rb * 1.35, [-h, 0, 0], [h, 0, 0])) as S, BR));
+    out.push(tint(cyl(rb + 1, [0, 0, 0], [0, rb + 4, 0]), BR), tint(hexAt(rb + 2, [0, rb - 2, 0], [0, 1, 0], 6), BR));
+    out.push(tint(cyl(rb - 3, [0, rb + 4, 0], [0, rb + 4.6, 0]), "#e9eef2"), tint(pipe(rb - 3.5, rb - 6, [0, rb + 4.6, 0], [0, rb + 5, 0]), "#2fbf71"), tint(cyl(rb - 7, [0, rb + 4.6, 0], [0, rb + 4.9, 0]), "#cfe7f5"));
+    for (const sg of [-1, 1]) {
+      if (p.conn === "odf") out.push(tint(pipe(o / 2, o / 2 - 0.9, [sg * h * 0.35, 0, 0], [sg * h, 0, 0]), COPPER));
+      else {
+        out.push(tint(hexAt(o / 2 + 7, [sg * h * 0.42, 0, 0], [sg, 0, 0], 8), BR));
+        out.push(tint(cyl(o / 2 + 3, [sg * (h * 0.42 + 8), 0, 0], [sg * h, 0, 0]), BR));
+        if (sg < 0) out.push(tint(hexAt(o / 2 + 8, [-(h - 12), 0, 0], [-1, 0, 0], 12, o / 2 + 3.2), BR));
+      }
+    }
+    return out;
+  },
   txv_kit: (p) => {
     const K = txvKitDims(p), out = txvFlare({ ...p, body: "angle", eq: "ext" }, K.ports);
     const wall = (d: number) => Math.max(0.7, d * 0.055);
