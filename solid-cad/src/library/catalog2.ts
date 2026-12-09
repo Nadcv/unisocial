@@ -497,6 +497,85 @@ export function solRoundDims(p: Params) {
   return { o, oi, Rl, Rt, H1, H, ya, rt, xa0, La, yi, Ls, coil: p.coil === "yes" };
 }
 
+// ------------------------------------------------------------ conjunto válvula de expansão + tubos dobrados (saída, aspiração e equalização)
+/** lê "dx,dy,dz; dx,dy,dz; …" (mm) */
+export function parseVecs(txt: string): Vec3[] {
+  return String(txt ?? "").split(";").map((t) => t.split(/[\s,]+/).filter(Boolean).map(Number)).filter((v) => v.length === 3 && v.every(Number.isFinite) && Math.hypot(v[0], v[1], v[2]) > 0.5) as Vec3[];
+}
+const addV = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+/** raio de dobra que cabe em todos os cantos da polilinha (encolhe até rmin; abaixo disso fica rmin) */
+export function fitRadius(pts: Vec3[], R: number, rmin: number): number {
+  const seg = (i: number) => { const a = pts[i], b = pts[i + 1]; return [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as Vec3; };
+  const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+  const tg: number[] = [];
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const u = seg(i - 1), v = seg(i), c = Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (len(u) * len(v) || 1)));
+    tg.push(Math.tan(Math.acos(c) / 2));
+  }
+  let r = R;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const need = (i > 0 ? tg[i - 1] : 0) + (i < tg.length ? tg[i] : 0);
+    if (need > 1e-6) r = Math.min(r, (len(seg(i)) - 0.5) / need);
+  }
+  return Math.max(rmin, r);
+}
+/** como fitRadius, mas se nem o raio mínimo couber alonga os troços curtos (exceto o último, se "keepLast") */
+export function fitPath(pts: Vec3[], R: number, rmin: number, keepLast = false): { pts: Vec3[]; R: number } {
+  const r = fitRadius(pts, R, rmin);
+  if (pts.length < 3) return { pts, R: r };
+  const out: Vec3[] = [pts[0]];
+  const dirs = pts.slice(1).map((q, i) => { const d: Vec3 = [q[0] - pts[i][0], q[1] - pts[i][1], q[2] - pts[i][2]]; return { d, l: Math.hypot(...d) || 1 }; });
+  const tg = dirs.slice(1).map((b, i) => { const a = dirs[i]; const c = Math.max(-1, Math.min(1, (a.d[0] * b.d[0] + a.d[1] * b.d[1] + a.d[2] * b.d[2]) / (a.l * b.l))); return Math.tan(Math.acos(c) / 2); });
+  dirs.forEach((s, i) => {
+    const need = r * ((i > 0 ? tg[i - 1] : 0) + (i < tg.length ? tg[i] : 0)) + 1;
+    const L = keepLast && i === dirs.length - 1 ? s.l : Math.max(s.l, need);
+    const prev = out[out.length - 1];
+    out.push([prev[0] + (s.d[0] * L) / s.l, prev[1] + (s.d[1] * L) / s.l, prev[2] + (s.d[2] * L) / s.l]);
+  });
+  return { pts: out, R: r };
+}
+export function txvKitDims(p: Params) {
+  const ports = txvPorts({ ...p, body: "angle", eq: "ext" });
+  const oo = odOf(p.osize as string), os = odOf(p.ssize as string), oe = odOf('1/4"');
+  const pOut = ports[1].pos, pEq = ports[2].pos;
+  // tubo de saída: começa na saída da válvula
+  const outPts: Vec3[] = [pOut];
+  for (const v of parseVecs(String(p.opath))) outPts.push(addV(outPts[outPts.length - 1], v));
+  if (outPts.length < 2) outPts.push(addV(pOut, [0, -60, 0]));
+  const fo = fitPath(outPts, 2.5 * oo, oo * 0.8);
+  // tubo de aspiração: ponto de partida e percurso
+  const s0 = parseVecs(String(p.sstart))[0] ?? [-60, -66, -160];
+  const sPts: Vec3[] = [s0];
+  for (const v of parseVecs(String(p.spath))) sPts.push(addV(sPts[sPts.length - 1], v));
+  if (sPts.length < 2) sPts.push(addV(s0, [250, 0, 0]));
+  const fs = fitPath(sPts, 2.5 * os, os * 0.8);
+  sPts.splice(0, sPts.length, ...fs.pts);
+  // equalização: percurso dado e, no fim, vai a direito ao ponto mais próximo do tubo de aspiração
+  const ePts: Vec3[] = [pEq];
+  for (const v of parseVecs(String(p.epath))) ePts.push(addV(ePts[ePts.length - 1], v));
+  const last = ePts[ePts.length - 1];
+  let best: Vec3 = sPts[0], bd = Infinity;
+  for (let i = 0; i + 1 < sPts.length; i++) {
+    const a = sPts[i], b = sPts[i + 1], ab: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1;
+    const t = Math.max(0.15, Math.min(0.85, ((last[0] - a[0]) * ab[0] + (last[1] - a[1]) * ab[1] + (last[2] - a[2]) * ab[2]) / L2));
+    const q: Vec3 = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t], d = Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]);
+    if (d < bd) { bd = d; best = q; }
+  }
+  const dv: Vec3 = [best[0] - last[0], best[1] - last[1], best[2] - last[2]], dl = Math.hypot(...dv) || 1;
+  const stop = Math.max(0, dl - os * 0.46); // acaba na parede do tubo de aspiração (sem entrar no oco)
+  if (stop > 1) ePts.push([last[0] + (dv[0] * stop) / dl, last[1] + (dv[1] * stop) / dl, last[2] + (dv[2] * stop) / dl]);
+  outPts.splice(0, outPts.length, ...fo.pts);
+  const fe = fitPath(ePts, 12, oe * 0.9, true);
+  let eP = fe.pts, Re = fe.R;
+  // se a última dobra da equalização não cabe, larga esse canto e vai a direito
+  if (fitRadius(eP, Re, 0) < Re - 1e-6 && eP.length > 2) { eP = [...eP.slice(0, -2), eP[eP.length - 1]]; Re = fitRadius(eP, 12, oe * 0.9); }
+  ePts.splice(0, ePts.length, ...eP);
+  const Ro = fo.R, Rs = fs.R;
+  const unit = (a: Vec3, b: Vec3): Vec3 => { const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+  return { ports, oo, os, oe, outPts, sPts, ePts, Ro, Rs, Re, joint: best, dOut: unit(outPts[outPts.length - 2], outPts[outPts.length - 1]), dS0: unit(sPts[1], sPts[0]), dS1: unit(sPts[sPts.length - 2], sPts[sPts.length - 1]) };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1031,6 +1110,30 @@ export const LIBRARY2: LibDef[] = [
     colorOf: (p) => insulation(String(p.type)).color,
   },
   // ---------------------------------------------------------- refrigeração: válvula de expansão termostática detalhada
+  {
+    id: "txv_kit",
+    cat: "valves",
+    name: t3("Conjunto válvula de expansão com tubos dobrados", "Expansion valve assembly with bent tubes", "Conjunto válvula de expansión con tubos curvados"),
+    desc: t3("Válvula de expansão termostática flare (em ângulo, equalização externa, capilar e bolbo) já com o tubo de saída dobrado, o tubo de aspiração dobrado e o tubo de equalização 1/4\" brasado na aspiração. Cada tubo segue o seu percurso escrito em troços «dx,dy,dz; …» (mm); a equalização acaba sozinha no tubo de aspiração e os raios de dobra acertam-se ao que cabe.", "Flare thermostatic expansion valve (angle, external equaliser, capillary and bulb) with the bent outlet tube, bent suction tube and 1/4\" equaliser tube brazed into the suction line. Each tube follows its path written as \"dx,dy,dz; …\" (mm); the equaliser ends on the suction tube by itself and bend radii adapt.", "Válvula de expansión termostática flare con el tubo de salida, el de aspiración y el de igualación soldado en la aspiración, cada uno con su recorrido."),
+    keywords: "conjunto kit valvula expansao termostatica txv tubos dobrados aspiracao equalizacao igualacao brasado bolbo capilar saida evaporador expansion valve assembly bent tubes suction equaliser",
+    web: t3("conjunto válvula de expansão tubos", "expansion valve assembly", "conjunto válvula de expansión"),
+    params: [
+      P.select("ref", t3("Fluido", "Refrigerant", "Refrigerante"), "R407C", ["R407C", "R404A", "R452A", "R134a", "R513A", "R22", "R410A", "R449A", "R448A", "R454C", "R455A", "R407F", "R290", "R507A"].map((k): [string, T3] => [k, t3(k, k, k)])),
+      P.select("orif", t3("Orifício", "Orifice", "Orificio"), "02", TXV_ORIF.map(([k, kw]): [string, T3] => [k, t3(`${k} (≈ ${kw} kW)`, `${k} (≈ ${kw} kW)`, `${k} (≈ ${kw} kW)`)])),
+      P.size("osize", t3("Tubo de saída", "Outlet tube", "Tubo de salida"), '5/8"'),
+      P.text("opath", t3("Percurso da saída (dx,dy,dz; …)", "Outlet path (dx,dy,dz; …)", "Recorrido de salida (dx,dy,dz; …)"), "0,-35,0; 170,0,0; 0,-50,-70; 0,-120,-30; 25,-130,0"),
+      P.size("ssize", t3("Tubo de aspiração", "Suction tube", "Tubo de aspiración"), '7/8"'),
+      P.text("sstart", t3("Início da aspiração (x,y,z)", "Suction start (x,y,z)", "Inicio de la aspiración (x,y,z)"), "-60,-66,-160"),
+      P.text("spath", t3("Percurso da aspiração (dx,dy,dz; …)", "Suction path (dx,dy,dz; …)", "Recorrido de la aspiración (dx,dy,dz; …)"), "240,0,110; 110,-60,-90"),
+      P.text("epath", t3("Percurso da equalização (dx,dy,dz; …)", "Equaliser path (dx,dy,dz; …)", "Recorrido de igualación (dx,dy,dz; …)"), "18,0,0; 0,0,-70"),
+    ],
+    ports: (p) => {
+      const K = txvKitDims(p), oe = K.outPts[K.outPts.length - 1], s = K.sPts;
+      return [K.ports[0], port("out", "Ponta do tubo de saída", oe, K.dOut, p.osize as string, 0), port("s1", "Aspiração (ponta 1)", s[0], K.dS0, p.ssize as string, 0), port("s2", "Aspiração (ponta 2)", s[s.length - 1], K.dS1, p.ssize as string, 0)];
+    },
+    color: "#c8a23c",
+    mass: () => 0.9,
+  },
   {
     id: "txv_flare",
     cat: "valves",

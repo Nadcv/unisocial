@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, txvKitDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,19 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  txv_kit: (p) => {
+    const K = txvKitDims(p), out = txvFlare({ ...p, body: "angle", eq: "ext" }, K.ports);
+    const wall = (d: number) => Math.max(0.7, d * 0.055);
+    const BRAZE = "#c9a86a";
+    out.push(tint(tubeSolid(K.outPts, K.Ro, K.oo / 2, K.oo / 2 - wall(K.oo)), COPPER));
+    out.push(tint(tubeSolid(K.sPts, K.Rs, K.os / 2, K.os / 2 - wall(K.os)), COPPER));
+    out.push(tint(tubeSolid(K.ePts, K.Re, K.oe / 2, K.oe / 2 - 0.6), COPPER));
+    // cordões de brasagem: saída da válvula e entrada da equalização na aspiração
+    const o0 = K.outPts[0], d0 = [K.outPts[1][0] - o0[0], K.outPts[1][1] - o0[1], K.outPts[1][2] - o0[2]], l0 = Math.hypot(d0[0], d0[1], d0[2]) || 1;
+    out.push(tint(pipe(K.oo / 2 + 1.2, K.oo / 2 - 0.05, o0, [o0[0] + (d0[0] * 2) / l0, o0[1] + (d0[1] * 2) / l0, o0[2] + (d0[2] * 2) / l0]), BRAZE));
+    out.push(tint(R.makeSphere(K.oe / 2 + 1.6).translate(K.ePts[K.ePts.length - 1]) as S, BRAZE));
+    return out;
+  },
   solenoid_round: (p) => {
     const V = solRoundDims(p), BRASS = "#c8a23c", INOX = "#c9ced3", out: S[] = [];
     const { o, oi, Rl, Rt, H1, H, ya, rt, xa0, La, yi, Ls } = V;
