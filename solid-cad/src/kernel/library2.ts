@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { bendEnds, bendR, bsp, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { bendEnds, bendR, bsp, bvBody, bvHalf, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -451,6 +451,27 @@ export const BUILDERS2: Record<string, Builder> = {
   cr_part: (p) => createSolids(String(p.model), String(p.part), n(p, "L")),
   // ---------------------------------------------------------- isolamento
   txv_flare: (p, ports) => txvFlare(p, ports),
+  ball_valve_odf: (p) => {
+    const o = odOf(String(p.size)), rb = bvBody(o), hb = o * 1.1 + 22, half = bvHalf(o), w = Math.max(0.8, o * 0.06);
+    const out: S[] = [];
+    // corpo forjado: zona da esfera abaulada e ressaltos das extremidades
+    out.push(revolveX([[-hb, 0], [-hb, o / 2 + 4], [-hb * 0.7, o / 2 + 5], [-hb * 0.45, rb], [hb * 0.45, rb], [hb * 0.7, o / 2 + 5], [hb, o / 2 + 4], [hb, 0]]));
+    out.push(pipe(o / 2 + 5.5, o / 2, [-hb * 0.75, 0, 0], [-hb * 0.6, 0, 0]), pipe(o / 2 + 5.5, o / 2, [hb * 0.6, 0, 0], [hb * 0.75, 0, 0]));
+    // pontas de cobre prolongadas (soldar ODF) com o diâmetro interior do tubo
+    for (const sgn of [-1, 1]) out.push(tint(pipe(o / 2 + w, o / 2, [sgn * (hb - 6), 0, 0], [sgn * half, 0, 0]), COPPER));
+    // veio, porca do bucim e tampa de proteção vedante (latão) com sextavado
+    const ns = Math.max(7, o * 0.35);
+    out.push(cyl(ns, [0, rb - 3, 0], [0, rb + 8, 0]), hexAt(ns + 3, [0, rb + 8, 0], [0, 1, 0], 7, 0));
+    out.push(cyl(ns + 4, [0, rb + 15, 0], [0, rb + 32, 0]), hexAt(ns + 3, [0, rb + 32, 0], [0, 1, 0], 6, 0));
+    // limitador de 90° (fim de curso) no corpo
+    out.push(box([-3, rb - 4, -ns - 6], [3, rb + 3, -ns - 1]));
+    if (p.access === "yes") {
+      const z0 = rb - 2;
+      out.push(cyl(6, [0, 0, z0], [0, 0, z0 + 8]), hexAt(7, [0, 0, z0 + 8], [0, 0, 1], 5, 0), pipe(3.9, 1.5, [0, 0, z0 + 13], [0, 0, z0 + 22]));
+      out.push(tint(cyl(5.5, [0, 0, z0 + 17], [0, 0, z0 + 22]), "#1d1f22")); // tampão plástico
+    }
+    return out;
+  },
   thr_fitting: (p, ports) => threaded(String(p.type), String(p.size), String(p.size2), ports),
   comp_fitting: (p, ports) => compression(String(p.type), String(p.size), String(p.thread), ports),
   insul_tee: (p) => {
