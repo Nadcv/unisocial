@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { bendEnds, bendR, bsp, bvBody, bvHalf, eevBlock, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -452,24 +452,38 @@ export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- isolamento
   txv_flare: (p, ports) => txvFlare(p, ports),
   eev: (p, ports) => {
-    const k = String(p.model), B = eevBlock(k), H = B * 1.6 + 30, top = B * 0.4;
+    const g = eevGeom(p), { B, top, H, rs, len } = g;
     const out: S[] = [];
-    // corpo de latão boleado
-    out.push(box([-B / 2, -B * 0.6, -B / 2], [B / 2, top, B / 2]).intersect(cyl(B * 0.62, [0, -B * 0.6 - 1, 0], [0, top + 1, 0])) as S);
-    // ligações de cobre ODF a sair do corpo (com ressalto)
-    for (const id of ["in", "out"]) {
-      const q = ports.find((x) => x.id === id)!, base = along(q.pos, q.dir, -40);
-      out.push(cyl(q.od / 2 + 3, along(base, q.dir, -4), along(base, q.dir, 8)));
-      out.push(tint(pipe(q.od / 2, q.od / 2 - Math.max(0.8, q.od * 0.06), along(base, q.dir, -6), q.pos), COPPER));
+    const STATOR = p.stator === "black" ? "#1d1f22" : p.stator === "grey" ? "#6b7178" : "#c8262c";
+    // corpo de latão: bloco boleado (em ângulo) ou alongado (em linha) com visor de inspeção
+    if (g.straight) {
+      out.push(box([-len, -B * 0.5, -B * 0.5], [len, top, B * 0.5]).intersect(cyl(B * 0.6, [-len - 1, 0, 0], [len + 1, 0, 0])) as S);
+      out.push(cyl(B * 0.3, [0, 0, B * 0.4], [0, 0, B * 0.55]), tint(cyl(B * 0.2, [0, 0, B * 0.55], [0, 0, B * 0.58]), "#d9e6ee"));
+    } else {
+      out.push(box([-B / 2, -B * 0.6, -B / 2], [B / 2, top, B / 2]).intersect(cyl(B * 0.62, [0, -B * 0.6 - 1, 0], [0, top + 1, 0])) as S);
     }
-    // tubo do rotor em inox e estator (preto) com ficha e cabo
-    const rr = B * 0.28, rs = B * 0.45 + 12;
-    out.push(tint(cyl(rr, [0, top, 0], [0, top + H + 6, 0]), "#c9ced3"), tint(revolveY([[0, top + H + 6], [rr, top + H + 6], [rr * 0.6, top + H + 10], [0, top + H + 11]]), "#c9ced3"));
-    out.push(tint(cyl(rs, [0, top + 8, 0], [0, top + H - 4, 0]).cut(cyl(rr + 0.5, [0, top + 7, 0], [0, top + H - 3, 0])) as S, "#1d1f22"));
-    out.push(tint(box([rs - 4, top + H * 0.5 - 12, -10], [rs + 14, top + H * 0.5 + 12, 10]), "#1d1f22"));
-    out.push(tint(cyl(4, [rs + 14, top + H * 0.5, 0], [rs + 30, top + H * 0.5, 0]), "#2b2e33"));
-    // anel de fixação do estator
-    out.push(tint(pipe(rr + 3, rr + 0.5, [0, top + H - 4, 0], [0, top + H, 0]), "#9aa0a6"));
+    // ligações de cobre ODF compridas, com casquilho de latão
+    for (const id of ["in", "out"]) {
+      const q = ports.find((x) => x.id === id)!, base = along(q.pos, q.dir, -55);
+      out.push(cyl(q.od / 2 + 3.5, along(base, q.dir, -4), along(base, q.dir, 10)));
+      out.push(tint(pipe(q.od / 2 + 1.2, q.od / 2, along(base, q.dir, -6), q.pos), COPPER));
+      out.push(tint(pipe(q.od / 2 + 2, q.od / 2, along(q.pos, q.dir, -14), q.pos), COPPER)); // boca alargada
+    }
+    // motor (construído na vertical a partir do corpo e depois inclinado)
+    const rr = B * 0.24;
+    const motor: [S, string][] = [
+      [cyl(rr, [0, -2, 0], [0, H + 4, 0]), "#c9ced3"], // tubo do rotor em inox
+      [revolveY([[rr + 0.5, 8], [rs, 8], [rs, H - 10], [rs - 7, H - 2], [rr + 0.5, H - 2]]), STATOR], // estator
+      [box([-rs * 0.25, H - 6, -10], [rs * 0.75, H + 14, 10]), STATOR], // ficha
+      [box([rs * 0.05, H + 14, -6], [rs * 0.65, H + 18, 6]), STATOR],
+      [cyl(4, [rs * 0.35, H + 18, 0], [rs * 0.35, H + 30, 0]), "#2b2e33"], // cabo
+      [pipe(rr + 3, rr + 0.5, [0, 2, 0], [0, 8, 0]), "#9aa0a6"], // porca de fixação
+    ];
+    for (const [sh, c] of motor) {
+      let m = sh;
+      if (g.ang) m = m.rotate(g.ang, [0, 0, 0], [0, 0, 1]) as S;
+      out.push(tint(m.translate([0, top, 0]) as S, c));
+    }
     return out;
   },
   eev_driver: (p) => {
