@@ -86,6 +86,8 @@ class App implements AppCtx {
     this.vp = new Viewport3D(this.center);
     this.hintEl = h("div", { class: "hint" });
     this.center.append(this.hintEl);
+    // no telemóvel, tocar no 3D fecha a árvore de operações
+    this.center.addEventListener("pointerdown", () => this.root.classList.remove("show-left"));
     this.statusText = h("span", { class: "grow" }, "A carregar o kernel…");
     this.statusSketch = h("span", { class: "pill", style: "display:none" });
     this.busyDot = h("span", { class: "busy", title: "Kernel ocupado" });
@@ -107,6 +109,15 @@ class App implements AppCtx {
     const q = (ic: string, title: string, fn: () => void, disabled = false) =>
       h("button", { class: "qbtn", title, onclick: fn, disabled }, icon(ic, 18));
     tb.append(
+      h(
+        "button",
+        {
+          class: "qbtn panel-toggle",
+          title: "Mostrar/esconder a árvore de operações",
+          onclick: () => this.root.classList.toggle("show-left"),
+        },
+        "☰",
+      ),
       h("div", { class: "brand" }, icon("part", 20), "SolidCAD", h("small", {}, s.project.name)),
       q("newDoc", "Novo documento (Ctrl+N)", () => this.newDocDialog()),
       q("open", "Abrir projeto (Ctrl+O)", () => this.openProject()),

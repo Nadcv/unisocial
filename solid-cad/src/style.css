@@ -1892,3 +1892,61 @@ textarea {
   padding: 3px 6px;
   text-align: left;
 }
+
+/* ---------- telemóvel / ecrãs estreitos */
+.panel-toggle {
+  display: none;
+  font-size: 18px;
+  line-height: 1;
+}
+@media (max-width: 800px) {
+  #app {
+    height: 100dvh;
+  }
+  .panel-toggle {
+    display: inline-flex;
+  }
+  .titlebar {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .titlebar > * {
+    flex-shrink: 0;
+  }
+  .brand small {
+    display: none;
+  }
+  .ribbon-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ribbon-tab {
+    flex-shrink: 0;
+  }
+  .main {
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+  .leftpanel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(86vw, 320px);
+    z-index: 30;
+    transform: translateX(-102%);
+    transition: transform 0.18s ease;
+    box-shadow: 4px 0 18px rgba(0, 0, 0, 0.18);
+  }
+  #app.show-left .leftpanel {
+    transform: none;
+  }
+  .statusbar {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .qbtn,
+  .ribbon-tab {
+    min-height: 34px;
+  }
+}

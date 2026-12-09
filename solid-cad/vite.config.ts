@@ -13,6 +13,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
  */
 const MAX_BYTES = 300 * 1024 * 1024;
 
+/** pedido feito no próprio PC (as funções do servidor não ficam disponíveis a outros aparelhos da rede) */
+function fromThisPc(req: IncomingMessage): boolean {
+  const a = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+  return a === "127.0.0.1" || a === "::1" || a === "localhost";
+}
+
 function blockedHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
@@ -59,6 +65,10 @@ async function fetchModel(req: IncomingMessage, res: ServerResponse) {
 function modelProxy(): Plugin {
   const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (!req.url?.startsWith("/api/fetch-model")) return next();
+    if (!fromThisPc(req)) {
+      res.statusCode = 403;
+      return res.end("Só no PC onde o SolidCAD está aberto.");
+    }
     void fetchModel(req, res);
   };
   return {
@@ -92,6 +102,10 @@ function updater(): Plugin {
   const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const url = req.url ?? "";
     if (!url.startsWith("/api/versao") && !url.startsWith("/api/atualizar")) return next();
+    if (!fromThisPc(req)) {
+      res.statusCode = 403;
+      return res.end("Só no PC onde o SolidCAD está aberto.");
+    }
     const host = String(req.headers.host ?? "").replace(/:\d+$/, "");
     if (host !== "localhost" && host !== "127.0.0.1") return send(res, 403, { error: "só no computador local" });
     if (url.startsWith("/api/versao")) {

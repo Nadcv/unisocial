@@ -16,6 +16,7 @@ import { spawnSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -310,14 +311,43 @@ function openWindow() {
   spawn(cmd, { shell: true, detached: true, stdio: "ignore" }).unref();
 }
 
+const PHONE = args.includes("--telemovel");
+/** endereços do PC na rede local (Wi-Fi / cabo), para abrir no telemóvel */
+function lanUrls() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces()))
+    for (const a of list ?? [])
+      if (a.family === "IPv4" && !a.internal && !/^169\.254\./.test(a.address) && !/vmware|virtualbox|vethernet|hyper-v|docker|wsl/i.test(name)) out.push(`http://${a.address}:${PORT}/`);
+  return out;
+}
+function phoneHelp() {
+  const urls = lanUrls();
+  say("\n=== Ver no telemóvel ou tablet ===");
+  if (!urls.length) {
+    say("Não encontrei este PC numa rede local. Ligue o PC e o telemóvel à mesma rede Wi-Fi e volte a abrir.");
+    return;
+  }
+  say("1. Ligue o telemóvel à MESMA rede Wi-Fi deste PC.");
+  say("2. No navegador do telemóvel (Chrome, Safari…) escreva:");
+  for (const u of urls) say(`      ${u}`);
+  say("3. Se o Windows perguntar pela Firewall, carregue em Permitir (redes privadas).");
+  say("Funciona enquanto esta janela estiver aberta. Para instalar no telemóvel: menu do navegador → Adicionar ao ecrã principal.\n");
+}
+
 if (await alive()) {
+  if (PHONE) {
+    say("O SolidCAD já está aberto só para este PC. Feche a janela preta do SolidCAD e volte a abrir este ficheiro para o ver também no telemóvel.");
+    await new Promise((r) => setTimeout(r, 8000));
+    process.exit(0);
+  }
   // já está aberto noutra janela: só abre mais uma janela do programa
   openWindow();
   process.exit(0);
 }
 say(`\nA abrir o SolidCAD ${localVersion()}. Deixe esta janela aberta (pode minimizá-la); feche-a para desligar o programa.`);
 say('Não clique dentro desta janela; se o título começar por "Selecionar", carregue em Esc para o programa continuar.');
-const vite = spawn(`npx vite --port ${PORT} --strictPort`, { cwd: APP, stdio: ["inherit", "ignore", "inherit"], shell: true });
+const vite = spawn(`npx vite --port ${PORT} --strictPort${PHONE ? " --host 0.0.0.0" : ""}`, { cwd: APP, stdio: ["inherit", "ignore", "inherit"], shell: true });
 vite.on("exit", (code) => process.exit(code ?? 0));
 for (let i = 0; i < 120 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 500));
 openWindow();
+if (PHONE) phoneHelp();

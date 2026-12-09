@@ -174,6 +174,18 @@ no menu Iniciar, janela própria, **sem Node.js e sem janela preta**, não preci
    endereço (usa o Edge ou o Chrome do PC em modo aplicação; sem eles abre no navegador normal).
 4. A janela preta é o motor do programa: pode minimizá-la. Para desligar, feche-a.
 
+### Ver no telemóvel (mesma rede Wi‑Fi)
+
+1. No PC, dê dois cliques em **SolidCAD no telemovel (Windows).bat** (se o SolidCAD já estiver aberto, feche
+   primeiro a janela preta).
+2. A janela preta mostra um endereço como `http://192.168.1.20:5173/`. Escreva-o no navegador do telemóvel
+   (o telemóvel tem de estar na **mesma rede Wi‑Fi** do PC).
+3. Na primeira vez o Windows pode perguntar pela Firewall: carregue em **Permitir** (redes privadas).
+4. No telemóvel o 3D ocupa o ecrã; o botão **☰** mostra/esconde a árvore de operações e as barras de cima
+   deslizam para o lado. Dá para pôr no ecrã principal (menu do navegador → *Adicionar ao ecrã principal*).
+5. Funciona enquanto a janela preta estiver aberta. As atualizações e as descargas da internet só se fazem
+   no próprio PC. Para ver fora de casa sem o PC: **Exportar… → Consulta** (um único ficheiro .html).
+
 ### Atualização automática (GitHub)
 
 * As versões novas ficam no **repositório privado** Nadcv/solid-cad, no ramo **main**.
