@@ -6,6 +6,7 @@
 import type { SchDiscipline } from "../core/types.ts";
 import { EXTRA_SYMBOLS } from "./symbolsExtra.ts";
 import { HV_SYMBOLS } from "./symbolsHV.ts";
+import { HEAT_SYMBOLS } from "./symbolsHeat.ts";
 
 export interface SymPin {
   id: string;
@@ -705,6 +706,7 @@ export const SYMBOLS: SymbolDef[] = [
   })),
   ...EXTRA_SYMBOLS,
   ...HV_SYMBOLS,
+  ...HEAT_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);
@@ -760,6 +762,24 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "m_pilot", disc: "mech", name: "Pilotagem", color: "#111", width: 0.35, dash: "3 1.5" },
   { id: "m_drain", disc: "mech", name: "Dreno / retorno", color: "#111", width: 0.35, dash: "1 1" },
   { id: "m_shaft", disc: "mech", name: "Ligação mecânica (veio)", color: "#444", width: 0.8 },
+  { id: "h_flow", disc: "mech", name: "Aquecimento — ida", color: "#d32f2f", width: 0.6 },
+  { id: "h_return", disc: "mech", name: "Aquecimento — retorno", color: "#1f5fbf", width: 0.6, dash: "4 1.5" },
+  { id: "h_ufh", disc: "mech", name: "Piso radiante", color: "#e07000", width: 0.4 },
+  { id: "h_solar", disc: "mech", name: "Circuito solar (glicol)", color: "#ef6c00", width: 0.55, dash: "5 1 1 1" },
+  { id: "w_cold", disc: "mech", name: "Água fria (AF)", color: "#1565c0", width: 0.55 },
+  { id: "w_hot", disc: "mech", name: "Água quente sanitária (AQS)", color: "#c62828", width: 0.55, dash: "3 1" },
+  { id: "w_recirc", disc: "mech", name: "Retorno de AQS (recirculação)", color: "#ad1457", width: 0.45, dash: "1 1" },
+  { id: "w_drain", disc: "mech", name: "Esgoto / águas residuais", color: "#6d4c41", width: 0.8 },
+  { id: "w_rain", disc: "mech", name: "Águas pluviais", color: "#00897b", width: 0.7, dash: "5 1.5" },
+  { id: "w_gas", disc: "mech", name: "Gás", color: "#d4a017", width: 0.6, dash: "6 1.5 1.5 1.5" },
+  { id: "p_copper", disc: "mech", name: "Tubo de cobre", color: "#b8732e", width: 0.55 },
+  { id: "p_multi", disc: "mech", name: "Tubo multicamada (PEX-AL-PEX)", color: "#5f6b73", width: 0.5, dash: "8 1 1 1" },
+  { id: "p_pex", disc: "mech", name: "Tubo PEX / PE-RT / PB", color: "#8e24aa", width: 0.45 },
+  { id: "p_ppr", disc: "mech", name: "Tubo PPR", color: "#2e7d32", width: 0.55 },
+  { id: "p_pvc", disc: "mech", name: "Tubo PVC", color: "#616161", width: 0.75 },
+  { id: "p_pead", disc: "mech", name: "Tubo PEAD", color: "#212121", width: 0.65, dash: "10 1.5" },
+  { id: "p_steel", disc: "mech", name: "Tubo de aço (galvanizado / preto)", color: "#37474f", width: 0.65 },
+  { id: "p_inox", disc: "mech", name: "Tubo de inox", color: "#78909c", width: 0.55, dash: "6 1" },
   { id: "t_utp", disc: "tele", name: "Cabo UTP / Ethernet", color: "#1f5fbf", width: 0.45 },
   { id: "t_fiber", disc: "tele", name: "Fibra ótica", color: "#e07000", width: 0.45, dash: "4 1.5" },
   { id: "t_coax", disc: "tele", name: "Coaxial", color: "#111", width: 0.6 },

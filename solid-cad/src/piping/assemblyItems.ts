@@ -3,7 +3,7 @@
 
 import type { AnyDoc, AssemblyDoc, PartDoc, Tube, TubeFeature, Vec3 } from "../core/types.ts";
 import type { PlacedPart } from "../kernel/protocol.ts";
-import { CABLE_COLOR, COPPER_COLOR, COPPER_DENSITY, LINE_COLOR, TUBE_LINES, cableSize, tubeSize } from "./catalog.ts";
+import { CABLE_COLOR, COPPER_COLOR, COPPER_DENSITY, LINE_COLOR, TUBE_LINES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, tubeSize } from "./catalog.ts";
 import { tubeGeometry, tubeMass, tubePolyline, type TubeGeometry } from "./route.ts";
 import { CATEGORIES, libDef, type CategoryId } from "../library/catalog.ts";
 import { libFeatureOf, partMassKg } from "../library/parts.ts";
@@ -18,8 +18,14 @@ export const isCable = (t: Pick<Tube, "kind">) => t.kind === "cable";
 
 export function tubeColor(t: Tube): string {
   if (t.line && LINE_COLOR[t.line] && (isCable(t) || t.line === "condensate")) return LINE_COLOR[t.line];
-  return isCable(t) ? CABLE_COLOR : COPPER_COLOR;
+  if (isCable(t)) return CABLE_COLOR;
+  // com isolamento vê-se a manga por fora
+  if (t.insulation && t.insulation > 0) return insulationOf(t.insulationType).color;
+  return pipeMaterial(materialOfKey(t.size))?.color ?? COPPER_COLOR;
 }
+
+/** Nome do material do tubo */
+export const tubeMaterialName = (t: Tube) => pipeMaterial(materialOfKey(t.size))?.name ?? "Cobre";
 
 export const tubePartId = (asmId: string, tubeId: string) => `tube:${asmId}:${tubeId}`;
 
@@ -40,7 +46,7 @@ export function tubeInfo(asm: AssemblyDoc, get: DocGetter, t: Tube): TubeInfo {
     kind: "part",
     name: t.name,
     features: [feature],
-    material: { name: isCable(t) ? "Cabo" : "Cobre", density: COPPER_DENSITY, color: tubeColor(t) },
+    material: { name: isCable(t) ? "Cabo" : tubeMaterialName(t), density: pipeMaterial(materialOfKey(t.size))?.density ?? COPPER_DENSITY, color: tubeColor(t) },
   };
   return { tube: t, path, geom, part };
 }
@@ -129,7 +135,7 @@ export function bomRows(asm: AssemblyDoc, get: DocGetter, volumes: (partId: stri
     rows.push(row);
   }
   // tubo de cobre, isolamento e cabos (por medida)
-  const pipe = new Map<string, number>(), ins = new Map<string, number>(), cab = new Map<string, number>();
+  const pipe = new Map<string, number>(), ins = new Map<string, number>(), cab = new Map<string, number>(), fit = new Map<string, number>();
   let bends = 0;
   for (const t of asm.tubes ?? []) {
     const g = tubeInfo(asm, get, t).geom;
@@ -139,17 +145,35 @@ export function bomRows(asm: AssemblyDoc, get: DocGetter, volumes: (partId: stri
     else {
       pipe.set(t.size, (pipe.get(t.size) ?? 0) + m);
       bends += g.bends.length;
-      if (t.insulation) ins.set(`${t.size}|${t.insulation}`, (ins.get(`${t.size}|${t.insulation}`) ?? 0) + m);
+      if (t.insulation) {
+        const k = `${t.size}|${t.insulation}|${insulationOf(t.insulationType).id}`;
+        ins.set(k, (ins.get(k) ?? 0) + m);
+      }
+      const pm = pipeMaterial(materialOfKey(t.size));
+      if (pm && !pm.bendable) fit.set(`${pm.id}|${t.size}`, (fit.get(`${pm.id}|${t.size}`) ?? 0) + g.bends.length);
     }
   }
   for (const [k, m] of pipe) {
     const s = tubeSize(k);
-    rows.push({ n: 0, name: `Tubo de cobre ${k}`, detail: s ? `Ø${s.od} × ${s.wall} mm, cobre desoxidado (EN 12735-1 / ASTM B280)` : "", discipline: "refrigeration", qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: s ? tubeMass(s.od, s.wall, m * 1000) : null });
+    const pm = pipeMaterial(materialOfKey(k));
+    if (!pm) {
+      rows.push({ n: 0, name: `Tubo de cobre ${k}`, detail: s ? `Ø${s.od} × ${s.wall} mm, cobre desoxidado (EN 12735-1 / ASTM B280)` : "", discipline: "refrigeration", qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: s ? tubeMass(s.od, s.wall, m * 1000) : null });
+      continue;
+    }
+    rows.push({ n: 0, name: `Tubo ${pm.name} ${s?.label ?? k}`, detail: `${pm.norm} · ${pm.use}`, discipline: pm.discipline, qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: s ? (tubeMass(s.od, s.wall, m * 1000) * pm.density) / COPPER_DENSITY : null });
   }
-  if (bends) rows.push({ n: 0, name: "Curvas (dobradas na curvadora)", detail: "Contagem das dobras dos tubos", discipline: "refrigeration", qty: bends, unit: "dobras", massKg: null });
+  for (const [k, q] of fit) {
+    if (!q) continue;
+    const [mid, size] = k.split("|");
+    const pm = pipeMaterial(mid)!;
+    rows.push({ n: 0, name: `${pm.fitting} ${tubeSize(size)?.label ?? size}`, detail: "Mudanças de direção do traçado (o tubo não dobra)", discipline: pm.discipline, qty: q, unit: "un", massKg: null });
+  }
+  const dobras = bends - [...fit.values()].reduce((a, b) => a + b, 0);
+  if (dobras > 0) rows.push({ n: 0, name: "Curvas (dobradas na curvadora)", detail: "Contagem das dobras dos tubos (cobre e tubos flexíveis)", discipline: "refrigeration", qty: dobras, unit: "dobras", massKg: null });
   for (const [k, m] of ins) {
-    const [size, th] = k.split("|");
-    rows.push({ n: 0, name: `Isolamento elastomérico ${th} mm para ${size}`, detail: "Coquilha flexível", discipline: "refrigeration", qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: null });
+    const [size, th, it] = k.split("|");
+    const i = insulationOf(it);
+    rows.push({ n: 0, name: `Isolamento ${i.name} ${th} mm para ${tubeSize(size)?.label ?? size}`, detail: `λ ${String(i.lambda).replace(".", ",")} W/(m·K), ${i.tmin} a +${i.tmax} °C · ${i.use}`, discipline: pipeMaterial(materialOfKey(size))?.discipline ?? "refrigeration", qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: null });
   }
   for (const [k, m] of cab) {
     const c = cableSize(k);

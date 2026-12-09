@@ -5,6 +5,7 @@
 import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
 import { tubeSize } from "../piping/catalog.ts";
+import { LIBRARY2 } from "./catalog2.ts";
 
 export type Lang = "pt" | "en" | "es";
 export type T3 = Record<Lang, string>;
@@ -35,7 +36,7 @@ export interface LibPort extends Port {
   stub: number;
 }
 
-export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom";
+export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom" | "heating" | "insulation" | "create";
 
 export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "units", name: t3("Grupos condensadores", "Condensing units", "Unidades condensadoras") },
@@ -51,6 +52,9 @@ export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "hydraulic", name: t3("Hidráulica (água / glicol)", "Hydronics (water / glycol)", "Hidráulica (agua / glicol)") },
   { id: "hvac", name: t3("AVAC e condutas", "HVAC and ductwork", "Climatización y conductos") },
   { id: "plumbing", name: t3("Canalização e sanitários", "Plumbing and sanitary", "Fontanería y sanitarios") },
+  { id: "heating", name: t3("Aquecimento central", "Central heating", "Calefacción") },
+  { id: "insulation", name: t3("Isolamento de tubagens", "Pipe insulation", "Aislamiento de tuberías") },
+  { id: "create", name: t3("Criar (modelos)", "Create (models)", "Crear (modelos)") },
   { id: "telecom", name: t3("Telecomunicações e redes", "Telecom and networks", "Telecomunicaciones y redes") },
   { id: "structure", name: t3("Estrutura", "Structure", "Estructura") },
   { id: "mechanical", name: t3("Mecânica (fixação e perfis)", "Mechanical (fasteners and profiles)", "Mecánica (fijación y perfiles)") },
@@ -2185,6 +2189,7 @@ export const LIBRARY: LibDef[] = [
     color: "#2f6fd2",
     mass: () => 0.9,
   },
+  ...LIBRARY2,
 ];
 
 export const libDef = (id: string) => LIBRARY.find((d) => d.id === id);

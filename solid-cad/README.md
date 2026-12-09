@@ -78,6 +78,24 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
   - Stock de peças, gás e cabo, com alerta de mínimo, movimentos, inventário e lista de encomenda.
   - Ao concluir um trabalho, as peças descontam do stock e aparece o custo real (material + horas) e o lucro.
   - Uma intervenção pode criar a nota de serviço automaticamente.
+- **Mais curvas e uniões de cobre** (Biblioteca → Uniões para brasar):
+  - Curva com ângulo à escolha (5° a 135°), de brasar com raio curto (1 × Ø) ou longo (1,5 × Ø), ou dobrada no próprio tubo com o raio da curvadora.
+  - Curva 45°, curva 90° de raio longo, cotovelo macho-fêmea, curva de retorno 180°, desvio em S (30°/45°/60°/90°), curva de passagem (cavalete) e lira de dilatação.
+  - Tê reduzido, cruzeta, luva, tampão e união flare (porca + bocal).
+- **Todos os tubos de canalização em 2D e 3D**:
+  - Tubo e acessórios (curva 90°/45°, tê, cruzeta, luva, tampão) em multicamada, PEX, PE-RT, PB, PPR, PVC pressão e esgoto, PEAD, aço galvanizado, aço preto, inox e aço carbono.
+  - No editor do tubo escolhe-se o material e a medida. A cor, a massa e a lista de material seguem o material. Os materiais que não dobram contam acessórios em vez de curvas.
+  - Tubo multicamada com as camadas visíveis (PEX, alumínio, PEX) e acessórios de prensar (curva, tê, luva, cotovelo de parede).
+  - Nos esquemas, tipos de linha por material (cobre, multicamada, PEX, PPR, PVC, PEAD, aço, inox) e por fluido (ida e retorno de aquecimento, piso radiante, solar, água fria, AQS, recirculação, esgoto, pluviais, gás).
+- **Mangas de isolamento de todos os tipos**: elastomérica (normal, com proteção UV, com forra de alumínio, alta temperatura), polietileno (normal, vermelha e azul para embutir), lã de rocha, lã de vidro, PIR, forra de alumínio e de PVC, aerogel e fita. Em cada tubo escolhe-se o tipo e a espessura, com λ e temperaturas. Na biblioteca há também a manga solta (com ou sem fenda) e a curva de isolamento pré-formada.
+- **Aquecimento central**:
+  - Peças: caldeira mural, bomba de calor ar-água, radiadores de painel (tipos 11/21/22/33, com potência a ΔT 50 K), radiador de elementos, toalheiro, válvula termostática e detentor, coletor e circuito de piso radiante (serpentina com o passo escolhido), depósito de inércia, acumulador de AQS com serpentina, coletor solar, termóstato e conduta concêntrica.
+  - **Montagem automática** (Criar → Aquecimento central): indicam-se as divisões (área, W/m², toalheiro na casa de banho). O programa escolhe cada radiador e a caldeira ou a bomba de calor com depósito de inércia.
+  - Cria a montagem 3D com o coletor e os circuitos em multicamada no pavimento, sem cruzamentos (ida com manga vermelha, retorno com manga azul). Junta o desenho, a lista de material e o esquema de princípio com símbolos próprios (caldeira, circulador, vaso de expansão, válvulas, coletor, piso radiante, AQS, solar…).
+- **Criar** (botão na barra de cima): espaço só para criar.
+  - Peça, montagem ou esquema do zero.
+  - Modelos paramétricos originais, todos proporcionais a uma medida: avião bimotor a jato, helicóptero, lancha com consola, mota, automóvel, casa com telhado de duas águas, grupo gerador diesel de central, turbina a gás com gerador, turbina hidráulica Francis e aerogerador.
+  - Cada modelo é uma montagem de peças coloridas, feitas com lofts, revoluções e operações booleanas, e traz um desenho com alçado, planta, perfil, isométrica e lista de peças.
 - **Quadro em 3D, cablagem, simulação, térmico e orçamento** (separador Esquema → Quadro / Simular):
   - **Ver em 3D** (porta fechada ou aberta) monta o armário, a placa, as calhas DIN e ranhuradas, os aparelhos e as réguas de bornes à escala, e os botões na porta. O resultado é uma montagem normal: rodar, cortar, exportar STEP/IFC, abrir no modo consulta.
   - **Cablagem**: cada ligação do esquema é passada pelas calhas e dá a lista de corte (n.º, de/para, secção, cor, comprimento, calhas), as ponteiras, a ocupação de cada calha (aviso acima de 70 %) e as **etiquetas** dos fios para imprimir. «Mostrar os fios» desenha o percurso no quadro.

@@ -1,0 +1,666 @@
+// Biblioteca (continuação): mais curvas e uniões de cobre (ângulo à escolha, raio longo, 180°, desvio,
+// curva de passagem, lira, tê reduzido, cruzeta, luva, tampão, flare), tubos e acessórios de todos os
+// materiais de canalização (multicamada com camadas visíveis, PPR, PEX, PVC, PEAD, aço, inox),
+// aquecimento (caldeira, bomba de calor, radiadores, toalheiro, válvulas, piso radiante, depósitos,
+// coletor solar) e mangas de isolamento. Geometria em kernel/library2.ts.
+// Não importa valores de catalog.ts (evita a dependência circular): só tipos.
+
+import type { Vec3 } from "../core/types.ts";
+import type { LibDef, LibPort, ParamDef, Params, T3 } from "./catalog.ts";
+import { CREATE_MODELS, createModel } from "../create/models.ts";
+import { INSULATIONS, PIPE_MATERIALS, insulation, pipeMaterial, tubeSize } from "../piping/catalog.ts";
+
+const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
+const num = (p: Params, k: string) => Number(p[k]);
+export const odOf = (key: string | number) => tubeSize(String(key))?.od ?? 12.7;
+const port = (id: string, name: string, pos: Vec3, dir: Vec3, size: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: odOf(size), stub });
+const wport = (id: string, name: string, pos: Vec3, dir: Vec3, od: number, stub: number): LibPort => ({ id, name, pos, dir, od, stub });
+const eport = (id: string, name: string, pos: Vec3, dir: Vec3, stub = 15, cableOd = 10): LibPort => ({ id, name, pos, dir, od: cableOd, stub, kind: "elec" });
+export const DN2: Record<string, number> = { "15": 21.3, "20": 26.9, "25": 33.7, "32": 42.4, "40": 48.3, "50": 60.3 };
+const dn = (k: string | number) => DN2[String(k)] ?? 21.3;
+
+const P = {
+  size: (key: string, label: T3, def: string): ParamDef => ({ key, label, kind: "tube", def }),
+  num: (key: string, label: T3, def: number, unit = "mm", min = 1, max = 100000, step = 10): ParamDef => ({ key, label, kind: "number", def, unit, min, max, step }),
+  int: (key: string, label: T3, def: number, min: number, max: number): ParamDef => ({ key, label, kind: "number", def, min, max, step: 1, unit: "" }),
+  select: (key: string, label: T3, def: string, options: [string, T3][]): ParamDef => ({ key, label, kind: "select", def, options }),
+};
+const L = {
+  size: t3("Medida do tubo", "Tube size", "Medida del tubo"),
+  Len: t3("Comprimento", "Length", "Longitud"),
+  H: t3("Altura", "Height", "Altura"),
+  W: t3("Largura", "Width", "Ancho"),
+  D: t3("Diâmetro exterior", "Outside diameter", "Diámetro exterior"),
+  mat: t3("Material", "Material", "Material"),
+};
+const COPPER = "#c27a3e";
+const BRASS = "#c8a23c";
+const WHITE = "#f2f2f0";
+
+// ------------------------------------------------------------ geometria comum das curvas de cobre (usada também no kernel)
+
+export type BendKind = "short" | "long" | "bent";
+const BEND_KIND: [string, T3][] = [
+  ["short", t3("Curva de brasar — raio curto (1 × Ø)", "Brazing elbow — short radius (1 × D)", "Codo para soldar — radio corto (1 × D)")],
+  ["long", t3("Curva de brasar — raio longo (1,5 × Ø)", "Brazing elbow — long radius (1.5 × D)", "Codo para soldar — radio largo (1,5 × D)")],
+  ["bent", t3("Dobra no próprio tubo (raio da curvadora)", "Bend in the tube itself (bender radius)", "Curvado en el propio tubo (radio de curvadora)")],
+];
+/** raio ao eixo e comprimento de encaixe de uma curva de cobre */
+export function bendR(size: string | number, kind: string): { R: number; sock: number; o: number; wall: number } {
+  const o = odOf(size), s = tubeSize(String(size));
+  const R = kind === "long" ? 1.5 * o : kind === "bent" ? s?.bendRadius ?? 3 * o : o;
+  return { R, sock: kind === "bent" ? 30 : o * 0.9 + 6, o, wall: s?.wall ?? 1 };
+}
+/** extremidades de uma curva de ângulo θ (desvio, graus): perna A segundo +X, perna B a θ */
+export function bendEnds(p: Params): { a: Vec3; b: Vec3; ub: Vec3; R: number } {
+  const th = Math.max(5, Math.min(135, num(p, "angle") || 90));
+  const { R, sock } = bendR(p.size as string, String(p.kind ?? "short"));
+  const Lr = R * Math.tan((th * Math.PI) / 360) + sock;
+  const r = (th * Math.PI) / 180;
+  const ub: Vec3 = [-Math.cos(r), Math.sin(r), 0];
+  return { a: [Lr, 0, 0], b: [ub[0] * Lr, ub[1] * Lr, 0], ub, R };
+}
+/** polilinha do eixo do desvio em S */
+export function offsetPath(p: Params): Vec3[] {
+  const { R } = bendR(p.size as string, "bent");
+  const ph = ((num(p, "angle") || 45) * Math.PI) / 180;
+  const t = R * Math.tan(ph / 2);
+  const H = Math.max(num(p, "H"), 2 * t * Math.sin(ph) + 2);
+  const S = t + 30, dx = H / Math.tan(ph);
+  return [[0, 0, 0], [S, 0, 0], [S + dx, H, 0], [2 * S + dx, H, 0]];
+}
+export function crossoverPath(p: Params): Vec3[] {
+  const { R, o } = bendR(p.size as string, "bent");
+  const t = R * Math.tan(Math.PI / 8);
+  const h = Math.max(num(p, "H") || o + 10, 1.5 * t + 2);
+  const F = Math.max(num(p, "F") || 2 * o + 10, 2 * t + 2);
+  const S = t + 30;
+  return [[0, 0, 0], [S, 0, 0], [S + h, h, 0], [S + h + F, h, 0], [S + 2 * h + F, 0, 0], [2 * S + 2 * h + F, 0, 0]];
+}
+export function loopPath(p: Params): Vec3[] {
+  const { R } = bendR(p.size as string, "bent");
+  const H = Math.max(num(p, "H"), 2 * R + 10), W = Math.max(num(p, "W"), 2 * R + 10);
+  const S = R + 40;
+  return [[0, 0, 0], [S, 0, 0], [S, H, 0], [S + W, H, 0], [S + W, 0, 0], [2 * S + W, 0, 0]];
+}
+
+// ------------------------------------------------------------ tubos e acessórios de outros materiais
+
+const MAT_OPTS: [string, T3][] = PIPE_MATERIALS.map((m) => [m.id, t3(m.name, m.name, m.name)]);
+/** espessura do material para um diâmetro (medida mais próxima) */
+export function matWall(mat: string, D: number): number {
+  const m = pipeMaterial(mat);
+  if (!m) return Math.max(1, D * 0.1);
+  const best = m.sizes.reduce((a, b) => (Math.abs(b[0] - D) < Math.abs(a[0] - D) ? b : a));
+  return Math.abs(best[0] - D) < 1 ? best[1] : Math.max(1, D * best[1] / best[0]);
+}
+export type FitType = "elbow90" | "elbow45" | "tee" | "coupling" | "cap" | "cross";
+const FIT_OPTS: [string, T3][] = [
+  ["elbow90", t3("Curva 90°", "90° elbow", "Codo 90°")],
+  ["elbow45", t3("Curva 45°", "45° elbow", "Codo 45°")],
+  ["tee", t3("Tê", "Tee", "Te")],
+  ["cross", t3("Cruzeta", "Cross", "Cruz")],
+  ["coupling", t3("Luva / união", "Coupling", "Manguito")],
+  ["cap", t3("Tampão", "Cap", "Tapón")],
+];
+/** comprimento de encaixe de um acessório de plástico/aço */
+export const fitSock = (D: number) => D * 0.8 + 10;
+export function fitPorts(type: string, D: number): LibPort[] {
+  const s = fitSock(D), e = s + D * 0.6;
+  const w = (id: string, name: string, pos: Vec3, dir: Vec3) => wport(id, name, pos, dir, D, 0);
+  switch (type) {
+    case "elbow45": {
+      const c = Math.SQRT1_2;
+      return [w("a", "Ligação A", [e, 0, 0], [1, 0, 0]), w("b", "Ligação B", [-c * e, c * e, 0], [-c, c, 0])];
+    }
+    case "tee":
+      return [w("a", "Passagem A", [-e, 0, 0], [-1, 0, 0]), w("b", "Passagem B", [e, 0, 0], [1, 0, 0]), w("c", "Derivação", [0, e, 0], [0, 1, 0])];
+    case "cross":
+      return [w("a", "A", [-e, 0, 0], [-1, 0, 0]), w("b", "B", [e, 0, 0], [1, 0, 0]), w("c", "C", [0, e, 0], [0, 1, 0]), w("d", "D", [0, -e, 0], [0, -1, 0])];
+    case "coupling":
+      return [w("a", "Ligação A", [-s - 2, 0, 0], [-1, 0, 0]), w("b", "Ligação B", [s + 2, 0, 0], [1, 0, 0])];
+    case "cap":
+      return [w("a", "Ligação", [s, 0, 0], [1, 0, 0])];
+    default:
+      return [w("a", "Ligação A", [e, 0, 0], [1, 0, 0]), w("b", "Ligação B", [0, e, 0], [0, 1, 0])];
+  }
+}
+
+/** Multicamada: camadas (raios) — PEX interior, adesivo + alumínio, PEX exterior */
+export function multilayerRadii(D: number) {
+  const w = matWall("multi", D);
+  const al = Math.max(0.2, Math.min(0.6, D * 0.015));
+  const ro = D / 2, ri = D / 2 - w;
+  const outerPe = Math.max(0.4, w * 0.25);
+  return { ro, ri, alOut: ro - outerPe, alIn: ro - outerPe - al };
+}
+const ML_D: [string, T3][] = ["16", "20", "26", "32", "40", "50", "63"].map((k) => [k, t3(`Ø${k}`, `Ø${k}`, `Ø${k}`)]);
+
+// ------------------------------------------------------------ aquecimento
+
+export const RAD_TYPES: [string, T3][] = [
+  ["11", t3("Tipo 11 (1 painel + 1 convetor)", "Type 11 (1 panel + 1 convector)", "Tipo 11")],
+  ["21", t3("Tipo 21 (2 painéis + 1 convetor)", "Type 21", "Tipo 21")],
+  ["22", t3("Tipo 22 (2 painéis + 2 convetores)", "Type 22", "Tipo 22")],
+  ["33", t3("Tipo 33 (3 painéis + 3 convetores)", "Type 33", "Tipo 33")],
+];
+/** profundidade do radiador de painel por tipo */
+export const radDepth = (t: string) => ({ "11": 63, "21": 78, "22": 100, "33": 155 })[t] ?? 100;
+/** potência aproximada (W) a ΔT 50 K (EN 442) */
+export function radPower(type: string, H: number, Lm: number): number {
+  const perM: Record<string, number> = { "11": 1.05, "21": 1.45, "22": 1.85, "33": 2.65 };
+  return Math.round((perM[type] ?? 1.85) * H * (Lm / 1000));
+}
+/** potência de um elemento de alumínio (W, ΔT 50 K) */
+export const elemPower = (H: number) => Math.round(H * 0.21);
+
+/** percurso da serpentina de piso radiante: meandro em colunas (n.º par), ida e retorno do mesmo lado (z = 0) */
+export function ufhPath(p: Params): Vec3[] {
+  const W = Math.max(400, num(p, "W")), Ln = Math.max(400, num(p, "L")), pitch = Math.max(50, num(p, "pitch"));
+  let cols = Math.floor(W / pitch) + 1;
+  if (cols % 2) cols -= 1;
+  cols = Math.max(2, cols);
+  const top = Ln - pitch / 2, bot = pitch;
+  const pts: Vec3[] = [[0, 0, 0]];
+  for (let i = 0; i < cols; i++) {
+    const x = i * pitch;
+    if (i % 2 === 0) pts.push([x, 0, i === 0 ? 0 : bot], [x, 0, top]);
+    else pts.push([x, 0, top], [x, 0, i === cols - 1 ? 0 : bot]);
+  }
+  return pts.filter((q, i) => i === 0 || q[0] !== pts[i - 1][0] || q[2] !== pts[i - 1][2]);
+}
+export const ufhLength = (pts: Vec3[]) => pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - pts[i][0], q[2] - pts[i][2]), 0);
+
+// ------------------------------------------------------------ definições
+
+const INS_OPTS: [string, T3][] = INSULATIONS.map((i) => [i.id, t3(i.name, i.name, i.name)]);
+
+export const LIBRARY2: LibDef[] = [
+  // ---------------------------------------------------------- cobre: curvas e dobras
+  {
+    id: "bend_angle",
+    cat: "fittings",
+    name: t3("Curva / dobra com ângulo à escolha", "Bend / elbow, any angle", "Curva / codo de ángulo libre"),
+    desc: t3("Curva de brasar (raio curto ou longo) ou dobra no próprio tubo, de 5° a 135°.", "Brazing elbow (short or long radius) or bend in the tube, 5° to 135°.", "Codo para soldar (radio corto o largo) o curvado del tubo, de 5° a 135°."),
+    keywords: "curva dobra angulo 15 22 30 45 60 120 135 raio longo curto bend elbow angle long radius codo curva angulo",
+    web: t3("curva cobre 45 graus", "copper elbow 45", "codo cobre 45"),
+    params: [P.size("size", L.size, '5/8"'), P.num("angle", t3("Ângulo", "Angle", "Ángulo"), 45, "°", 5, 135, 5), P.select("kind", t3("Tipo", "Type", "Tipo"), "short", BEND_KIND)],
+    ports: (p) => {
+      const e = bendEnds(p);
+      return [port("a", "Ligação A", e.a, [1, 0, 0], p.size as string, 0), port("b", "Ligação B", e.b, e.ub, p.size as string, 0)];
+    },
+    color: COPPER,
+    mass: (p) => odOf(p.size as string) / 400,
+  },
+  {
+    id: "elbow45",
+    cat: "fittings",
+    name: t3("Curva 45°", "45° elbow", "Codo 45°"),
+    desc: t3("Curva de 45° para brasar.", "45° brazing elbow.", "Codo de 45° para soldar."),
+    keywords: "curva 45 elbow 45 codo 45 uniao fitting",
+    web: t3("curva 45 cobre", "copper elbow 45", "codo 45 cobre"),
+    params: [P.size("size", L.size, '5/8"'), P.select("kind", t3("Raio", "Radius", "Radio"), "short", BEND_KIND.slice(0, 2))],
+    ports: (p) => {
+      const e = bendEnds({ ...p, angle: 45 });
+      return [port("a", "Ligação A", e.a, [1, 0, 0], p.size as string, 0), port("b", "Ligação B", e.b, e.ub, p.size as string, 0)];
+    },
+    color: COPPER,
+    mass: (p) => odOf(p.size as string) / 450,
+  },
+  {
+    id: "elbow90_long",
+    cat: "fittings",
+    name: t3("Curva 90° de raio longo", "90° long radius elbow", "Codo 90° radio largo"),
+    desc: t3("Curva de 90° com raio de 1,5 × Ø (menos perda de carga).", "90° elbow with 1.5 × D radius (lower pressure drop).", "Codo de 90° de radio 1,5 × D."),
+    keywords: "curva 90 raio longo long radius elbow codo radio largo",
+    web: t3("curva 90 raio longo cobre", "long radius copper elbow", "codo radio largo cobre"),
+    params: [P.size("size", L.size, '7/8"')],
+    ports: (p) => {
+      const e = bendEnds({ ...p, angle: 90, kind: "long" });
+      return [port("a", "Ligação A", e.a, [1, 0, 0], p.size as string, 0), port("b", "Ligação B", e.b, e.ub, p.size as string, 0)];
+    },
+    color: COPPER,
+    mass: (p) => odOf(p.size as string) / 250,
+  },
+  {
+    id: "street_elbow",
+    cat: "fittings",
+    name: t3("Cotovelo 90° macho-fêmea", "90° street elbow (M-F)", "Codo 90° macho-hembra"),
+    desc: t3("Uma ponta com casquilho e outra macho, para encaixar diretamente noutra união.", "One socket end and one spigot end, fits straight into another fitting.", "Un extremo hembra y otro macho."),
+    keywords: "cotovelo macho femea street elbow ftg codo macho hembra",
+    web: t3("cotovelo macho fêmea cobre", "copper street elbow", "codo macho hembra cobre"),
+    params: [P.size("size", L.size, '5/8"')],
+    ports: (p) => {
+      const o = odOf(p.size as string), Lr = 2 * o + 6;
+      return [port("a", "Casquilho (fêmea)", [Lr, 0, 0], [1, 0, 0], p.size as string, 0), port("b", "Macho", [0, Lr + o * 0.9, 0], [0, 1, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+    mass: (p) => odOf(p.size as string) / 300,
+  },
+  {
+    id: "u_bend",
+    cat: "fittings",
+    name: t3("Curva de retorno 180°", "180° return bend", "Curva de retorno 180°"),
+    desc: t3("Curva em U de 180° (raio curto de brasar ou dobrada no tubo).", "180° U-bend (short brazing radius or tube bend).", "Curva en U de 180°."),
+    keywords: "curva 180 u retorno return bend u bend curva retorno",
+    web: t3("curva 180 cobre", "copper return bend 180", "curva 180 cobre"),
+    params: [P.size("size", L.size, '1/2"'), P.select("kind", t3("Tipo", "Type", "Tipo"), "short", [BEND_KIND[0], BEND_KIND[2]])],
+    ports: (p) => {
+      const { R, sock } = bendR(p.size as string, String(p.kind));
+      return [port("a", "Ligação A", [sock, 0, 0], [1, 0, 0], p.size as string, 0), port("b", "Ligação B", [sock, 2 * R, 0], [1, 0, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+    mass: (p) => odOf(p.size as string) / 200,
+  },
+  {
+    id: "offset_bend",
+    cat: "fittings",
+    name: t3("Desvio (curva em S)", "Offset (S-bend)", "Desvío (curva en S)"),
+    desc: t3("Duas dobras iguais para desviar o tubo uma distância, mantendo a direção.", "Two equal bends to offset the line keeping the direction.", "Dos curvas iguales para desviar la línea."),
+    keywords: "desvio curva s offset s bend jog desvio",
+    web: t3("desvio cobre", "copper offset bend", "desvío cobre"),
+    params: [P.size("size", L.size, '5/8"'), P.num("H", t3("Desvio", "Offset", "Desvío"), 60, "mm", 5, 2000, 5), P.select("angle", t3("Ângulo das dobras", "Bend angle", "Ángulo"), "45", [["30", t3("30°", "30°", "30°")], ["45", t3("45°", "45°", "45°")], ["60", t3("60°", "60°", "60°")], ["90", t3("90°", "90°", "90°")]])],
+    ports: (p) => {
+      const pts = offsetPath(p);
+      return [port("a", "Ponta A", pts[0], [-1, 0, 0], p.size as string, 0), port("b", "Ponta B", pts[3], [1, 0, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "crossover",
+    cat: "fittings",
+    name: t3("Curva de passagem (cavalete)", "Crossover bend", "Curva de paso (puente)"),
+    desc: t3("Arco para passar por cima de outro tubo.", "Arch to pass over another pipe.", "Arco para pasar sobre otro tubo."),
+    keywords: "curva passagem cavalete crossover salto ponte puente",
+    web: t3("curva de passagem cobre", "copper crossover", "curva de paso cobre"),
+    params: [P.size("size", L.size, '1/2"'), P.num("H", t3("Altura do arco (0 = automática)", "Arch height (0 = auto)", "Altura (0 = auto)"), 0, "mm", 0, 500, 5), P.num("F", t3("Largura livre (0 = automática)", "Clear width (0 = auto)", "Ancho libre (0 = auto)"), 0, "mm", 0, 1000, 5)],
+    ports: (p) => {
+      const pts = crossoverPath(p);
+      return [port("a", "Ponta A", pts[0], [-1, 0, 0], p.size as string, 0), port("b", "Ponta B", pts[pts.length - 1], [1, 0, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "expansion_loop",
+    cat: "fittings",
+    name: t3("Lira de dilatação", "Expansion loop", "Lira de dilatación"),
+    desc: t3("Lira em U para absorver a dilatação de tubagens compridas.", "U-loop to absorb thermal expansion of long runs.", "Lira en U para dilatación."),
+    keywords: "lira dilatacao expansao expansion loop compensador",
+    web: t3("lira de dilatação", "pipe expansion loop", "lira de dilatación"),
+    params: [P.size("size", L.size, '7/8"'), P.num("H", L.H, 400, "mm", 50, 3000), P.num("W", L.W, 300, "mm", 50, 3000)],
+    ports: (p) => {
+      const pts = loopPath(p);
+      return [port("a", "Ponta A", pts[0], [-1, 0, 0], p.size as string, 0), port("b", "Ponta B", pts[5], [1, 0, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "tee_reduced",
+    cat: "fittings",
+    name: t3("Tê reduzido", "Reducing tee", "Te reducida"),
+    desc: t3("Tê com a derivação de medida menor.", "Tee with a smaller branch.", "Te con derivación menor."),
+    keywords: "te reduzido reducing tee te reducida derivacao",
+    web: t3("tê reduzido cobre", "copper reducing tee", "te reducida cobre"),
+    params: [P.size("size", t3("Passagem", "Run", "Paso"), '7/8"'), P.size("branch", t3("Derivação", "Branch", "Derivación"), '1/2"')],
+    ports: (p) => {
+      const o = odOf(p.size as string), Lr = o * 1.6 + 8, Lb = o / 2 + odOf(p.branch as string) * 0.9 + 12;
+      return [port("a", "Passagem A", [-Lr, 0, 0], [-1, 0, 0], p.size as string, 0), port("b", "Passagem B", [Lr, 0, 0], [1, 0, 0], p.size as string, 0), port("c", "Derivação", [0, Lb, 0], [0, 1, 0], p.branch as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "cross4",
+    cat: "fittings",
+    name: t3("Cruzeta", "Cross", "Cruz"),
+    desc: t3("Cruzeta igual para brasar (4 ligações).", "Equal brazing cross (4 ends).", "Cruz igual para soldar."),
+    keywords: "cruzeta cruz cross 4 vias",
+    web: t3("cruzeta cobre", "copper cross fitting", "cruz cobre"),
+    params: [P.size("size", L.size, '5/8"')],
+    ports: (p) => {
+      const Lr = odOf(p.size as string) * 1.6 + 8;
+      return [port("a", "A", [-Lr, 0, 0], [-1, 0, 0], p.size as string, 0), port("b", "B", [Lr, 0, 0], [1, 0, 0], p.size as string, 0), port("c", "C", [0, Lr, 0], [0, 1, 0], p.size as string, 0), port("d", "D", [0, -Lr, 0], [0, -1, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "coupling",
+    cat: "fittings",
+    name: t3("Luva (união de brasar)", "Coupling (brazing)", "Manguito (soldar)"),
+    desc: t3("Luva para unir dois tubos da mesma medida.", "Coupling joining two tubes of the same size.", "Manguito para unir dos tubos."),
+    keywords: "luva uniao manga coupling socket manguito empalme",
+    web: t3("luva cobre", "copper coupling", "manguito cobre"),
+    params: [P.size("size", L.size, '5/8"')],
+    ports: (p) => {
+      const s = odOf(p.size as string) * 0.9 + 6;
+      return [port("a", "Ligação A", [-s - 2, 0, 0], [-1, 0, 0], p.size as string, 0), port("b", "Ligação B", [s + 2, 0, 0], [1, 0, 0], p.size as string, 0)];
+    },
+    color: COPPER,
+  },
+  {
+    id: "cap",
+    cat: "fittings",
+    name: t3("Tampão", "Cap", "Tapón"),
+    desc: t3("Tampão de brasar para fechar uma ponta.", "Brazing end cap.", "Tapón para soldar."),
+    keywords: "tampao cap tapon fechar ponta",
+    web: t3("tampão cobre", "copper end cap", "tapón cobre"),
+    params: [P.size("size", L.size, '5/8"')],
+    ports: (p) => [port("a", "Ligação", [odOf(p.size as string) * 0.9 + 8, 0, 0], [1, 0, 0], p.size as string, 0)],
+    color: COPPER,
+  },
+  {
+    id: "flare_union",
+    cat: "fittings",
+    name: t3("União flare (porca + bocal)", "Flare union (nut + adaptor)", "Unión flare (tuerca + racor)"),
+    desc: t3("Bocal de brasar com rosca e porca flare (SAE 45°), para ligar a válvulas e unidades split.", "Brazing adaptor with SAE 45° flare nut, for valves and split units.", "Racor para soldar con tuerca flare SAE 45°."),
+    keywords: "flare porca abocardado sae 45 rosca nut union split racor tuerca",
+    web: t3("porca flare cobre", "flare nut copper", "tuerca flare cobre"),
+    params: [P.size("size", L.size, '3/8"')],
+    ports: (p) => {
+      const o = odOf(p.size as string);
+      return [port("a", "Brasar", [-(o + 20), 0, 0], [-1, 0, 0], p.size as string, 0), port("b", "Flare", [o + 22, 0, 0], [1, 0, 0], p.size as string, 0)];
+    },
+    color: BRASS,
+  },
+  // ---------------------------------------------------------- canalização: todos os tubos
+  {
+    id: "pipe_any",
+    cat: "plumbing",
+    name: t3("Tubo (qualquer material)", "Pipe (any material)", "Tubo (cualquier material)"),
+    desc: t3("Multicamada, PEX, PE-RT, PB, PPR, PVC, PEAD, aço galvanizado, aço preto, inox ou aço carbono.", "Multilayer, PEX, PE-RT, PB, PPR, PVC, HDPE, galvanised, black steel, stainless or carbon steel.", "Multicapa, PEX, PE-RT, PB, PPR, PVC, PEAD, acero galvanizado, negro, inox o carbono."),
+    keywords: "tubo pipe tubo ppr pex pert pb pvc pead hdpe galvanizado aco preto inox carbono prensar multicamada polietileno",
+    web: t3("tubo canalização", "plumbing pipe", "tubo fontanería"),
+    params: [P.select("mat", L.mat, "ppr", MAT_OPTS), P.num("D", L.D, 25, "mm", 10, 400, 1), P.num("L", L.Len, 1000, "mm", 20, 12000, 50)],
+    ports: (p) => [wport("a", "Ponta A", [0, 0, 0], [-1, 0, 0], num(p, "D"), 0), wport("b", "Ponta B", [num(p, "L"), 0, 0], [1, 0, 0], num(p, "D"), 0)],
+    color: "#2e8b57",
+    colorOf: (p) => pipeMaterial(String(p.mat))?.color ?? "#999",
+    mass: (p) => {
+      const D = num(p, "D"), w = matWall(String(p.mat), D);
+      return Math.PI * (D * D - (D - 2 * w) ** 2) / 4 * num(p, "L") * (pipeMaterial(String(p.mat))?.density ?? 1) * 1e-6;
+    },
+  },
+  {
+    id: "fitting_any",
+    cat: "plumbing",
+    name: t3("Acessório de tubo (qualquer material)", "Pipe fitting (any material)", "Accesorio de tubo (cualquier material)"),
+    desc: t3("Curva 90°/45°, tê, cruzeta, luva ou tampão em PPR, PVC, PEAD, multicamada, aço, inox…", "90°/45° elbow, tee, cross, coupling or cap in any material.", "Codo, te, cruz, manguito o tapón en cualquier material."),
+    keywords: "acessorio curva te luva tampao cruzeta ppr pvc pead aco inox galvanizado multicamada fitting elbow tee coupling cap accesorio",
+    web: t3("acessórios PPR", "PPR fittings", "accesorios PPR"),
+    params: [P.select("mat", L.mat, "ppr", MAT_OPTS), P.select("type", t3("Tipo", "Type", "Tipo"), "elbow90", FIT_OPTS), P.num("D", L.D, 25, "mm", 10, 400, 1)],
+    ports: (p) => fitPorts(String(p.type), num(p, "D")),
+    color: "#2e8b57",
+    colorOf: (p) => (p.mat === "multi" || p.mat === "inox" || p.mat === "csteel" ? (p.mat === "multi" ? BRASS : pipeMaterial(String(p.mat))!.color) : pipeMaterial(String(p.mat))?.color ?? "#999"),
+  },
+  {
+    id: "multilayer_pipe",
+    cat: "plumbing",
+    name: t3("Tubo multicamada (com as camadas)", "Multilayer pipe (showing layers)", "Tubo multicapa (con capas)"),
+    desc: t3("PEX interior, alumínio soldado e PEX exterior; pontas em degrau para ver as camadas.", "Inner PEX, welded aluminium and outer PEX; stepped ends show the layers.", "PEX interior, aluminio y PEX exterior; extremos escalonados."),
+    keywords: "multicamada pex al pex aluminio camadas multilayer pipe layers multicapa capas",
+    web: t3("tubo multicamada", "multilayer pipe", "tubo multicapa"),
+    params: [P.select("D", L.D, "20", ML_D), P.num("L", L.Len, 600, "mm", 100, 6000, 50), P.select("cut", t3("Pontas", "Ends", "Extremos"), "steps", [["steps", t3("Em degrau (ver camadas)", "Stepped (show layers)", "Escalonados")], ["plain", t3("Corte direito", "Square cut", "Corte recto")]])],
+    ports: (p) => [wport("a", "Ponta A", [0, 0, 0], [-1, 0, 0], num(p, "D"), 0), wport("b", "Ponta B", [num(p, "L"), 0, 0], [1, 0, 0], num(p, "D"), 0)],
+    color: WHITE,
+    mass: (p) => num(p, "D") * num(p, "L") * 7e-6,
+  },
+  {
+    id: "ml_press",
+    cat: "plumbing",
+    name: t3("Acessório multicamada de prensar", "Multilayer press fitting", "Accesorio multicapa a presión"),
+    desc: t3("Curva, tê, luva ou cotovelo de parede, com casquilhos de inox para prensar.", "Elbow, tee, coupling or wall plate elbow with stainless press sleeves.", "Codo, te, manguito o codo de pared con casquillos de inox."),
+    keywords: "multicamada prensar casquilho press fitting curva te luva cotovelo parede placa multicapa presion",
+    web: t3("acessórios multicamada prensar", "multilayer press fittings", "accesorios multicapa presión"),
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elbow90", [["elbow90", t3("Curva 90°", "90° elbow", "Codo 90°")], ["tee", t3("Tê", "Tee", "Te")], ["coupling", t3("Luva", "Coupling", "Manguito")], ["wall", t3("Cotovelo de parede (rosca ½\")", "Wall plate elbow (½\" thread)", "Codo de pared (½\")")]]), P.select("D", L.D, "16", ML_D.slice(0, 5)), P.select("body", t3("Corpo", "Body", "Cuerpo"), "brass", [["brass", t3("Latão", "Brass", "Latón")], ["ppsu", t3("PPSU (plástico técnico)", "PPSU", "PPSU")]])],
+    ports: (p) => {
+      const D = num(p, "D"), e = D + 28;
+      if (p.type === "tee") return [wport("a", "A", [-e, 0, 0], [-1, 0, 0], D, 0), wport("b", "B", [e, 0, 0], [1, 0, 0], D, 0), wport("c", "Derivação", [0, e, 0], [0, 1, 0], D, 0)];
+      if (p.type === "coupling") return [wport("a", "A", [-e, 0, 0], [-1, 0, 0], D, 0), wport("b", "B", [e, 0, 0], [1, 0, 0], D, 0)];
+      if (p.type === "wall") return [wport("a", "Tubo", [0, -e, 0], [0, -1, 0], D, 0), wport("b", "Rosca ½\"", [0, 0, 32], [0, 0, 1], 21.3, 0)];
+      return [wport("a", "A", [e, 0, 0], [1, 0, 0], D, 0), wport("b", "B", [0, e, 0], [0, 1, 0], D, 0)];
+    },
+    color: BRASS,
+    colorOf: (p) => (p.body === "ppsu" ? "#2b2b2b" : BRASS),
+  },
+  // ---------------------------------------------------------- aquecimento
+  {
+    id: "boiler_wall",
+    cat: "heating",
+    name: t3("Caldeira mural (gás, condensação)", "Wall-hung boiler (gas, condensing)", "Caldera mural (gas, condensación)"),
+    desc: t3("Caldeira mista: ida e retorno do aquecimento, água quente, água fria, gás e chaminé concêntrica 60/100.", "Combi boiler: heating flow/return, DHW, cold water, gas and 60/100 concentric flue.", "Caldera mixta con salidas y chimenea concéntrica."),
+    keywords: "caldeira mural gas condensacao mista aquecimento boiler combi caldera calefaccion",
+    web: t3("caldeira mural condensação", "condensing combi boiler", "caldera condensación"),
+    params: [P.num("W", L.W, 420, "mm", 300, 800), P.num("H", L.H, 700, "mm", 500, 1000), P.num("D", t3("Profundidade", "Depth", "Profundidad"), 320, "mm", 200, 600), P.num("kW", t3("Potência", "Output", "Potencia"), 24, "kW", 10, 60, 1)],
+    ports: (p) => {
+      const W = num(p, "W"), D = num(p, "D");
+      const xs = [-W * 0.35, -W * 0.17, 0, W * 0.17, W * 0.35];
+      return [
+        { ...wport("flow", "Ida aquecimento", [xs[0], -60, D / 2], [0, -1, 0], dn(20), 60) },
+        wport("dhw", "Água quente (AQS)", [xs[1], -60, D / 2], [0, -1, 0], dn(15), 60),
+        wport("gas", "Gás", [xs[2], -60, D / 2], [0, -1, 0], dn(20), 60),
+        wport("cold", "Água fria", [xs[3], -60, D / 2], [0, -1, 0], dn(15), 60),
+        wport("ret", "Retorno aquecimento", [xs[4], -60, D / 2], [0, -1, 0], dn(20), 60),
+        eport("power", "Alimentação 230 V", [W / 2, 60, D / 2], [1, 0, 0]),
+      ];
+    },
+    color: WHITE,
+    mass: (p) => 25 + num(p, "kW") * 0.5,
+  },
+  {
+    id: "heat_pump_aw",
+    cat: "heating",
+    name: t3("Bomba de calor ar-água (unidade exterior)", "Air-to-water heat pump (outdoor)", "Bomba de calor aire-agua"),
+    desc: t3("Monobloco exterior com ventilador; ida e retorno de água.", "Outdoor monobloc with fan; water flow and return.", "Monobloque exterior con ventilador."),
+    keywords: "bomba de calor ar agua monobloco aquecimento heat pump air water monobloc aerotermia",
+    web: t3("bomba de calor ar-água", "air to water heat pump", "aerotermia"),
+    params: [P.num("W", L.W, 1100, "mm", 700, 1800), P.num("H", L.H, 900, "mm", 600, 1600), P.num("kW", t3("Potência", "Output", "Potencia"), 8, "kW", 3, 30, 1)],
+    ports: (p) => {
+      const W = num(p, "W");
+      return [wport("flow", "Ida", [W / 2 + 60, 150, 100], [1, 0, 0], dn(25), 60), wport("ret", "Retorno", [W / 2 + 60, 250, 100], [1, 0, 0], dn(25), 60), eport("power", "Alimentação", [W / 2, 450, 100], [1, 0, 0])];
+    },
+    color: "#e4e6e8",
+    mass: (p) => 50 + num(p, "kW") * 6,
+  },
+  {
+    id: "radiator_panel",
+    cat: "heating",
+    name: t3("Radiador de painel (aço)", "Steel panel radiator", "Radiador de panel (acero)"),
+    desc: t3("Tipos 11, 21, 22 e 33; ligações em baixo (ida e retorno) e purgador. Potência a ΔT 50 K.", "Types 11/21/22/33; bottom connections and vent. Output at ΔT 50 K.", "Tipos 11/21/22/33; conexiones inferiores."),
+    keywords: "radiador painel aco tipo 22 aquecimento panel radiator radiador panel calefaccion",
+    web: t3("radiador painel tipo 22", "panel radiator type 22", "radiador panel tipo 22"),
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "22", RAD_TYPES), P.select("H", L.H, "600", ["300", "400", "500", "600", "750", "900"].map((k) => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)])), P.num("L", L.Len, 1000, "mm", 400, 3000, 100)],
+    ports: (p) => {
+      const Lm = num(p, "L"), D = radDepth(String(p.type));
+      return [wport("flow", "Ida", [-Lm / 2 + 50, -50, D / 2], [0, -1, 0], dn(15), 50), wport("ret", "Retorno", [Lm / 2 - 50, -50, D / 2], [0, -1, 0], dn(15), 50)];
+    },
+    color: WHITE,
+    mass: (p) => num(p, "L") / 1000 * num(p, "H") / 1000 * ({ "11": 14, "21": 22, "22": 27, "33": 40 } as Record<string, number>)[String(p.type)],
+  },
+  {
+    id: "radiator_column",
+    cat: "heating",
+    name: t3("Radiador de elementos (alumínio)", "Sectional radiator (aluminium)", "Radiador de elementos (aluminio)"),
+    desc: t3("Elementos de alumínio injetado com ligações de ½\".", "Die-cast aluminium sections, ½\" connections.", "Elementos de aluminio, conexiones ½\"."),
+    keywords: "radiador elementos aluminio coluna sectional radiator aluminium radiador elementos",
+    web: t3("radiador alumínio elementos", "aluminium sectional radiator", "radiador aluminio elementos"),
+    params: [P.int("n", t3("N.º de elementos", "Number of sections", "N.º de elementos"), 10, 2, 30), P.select("H", L.H, "600", ["350", "500", "600", "700", "800"].map((k) => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)]))],
+    ports: (p) => {
+      const n = Math.round(num(p, "n")), Lm = n * 80, H = num(p, "H");
+      return [wport("flow", "Ida", [-Lm / 2 - 40, H - 50, 40], [-1, 0, 0], dn(15), 40), wport("ret", "Retorno", [Lm / 2 + 40, 50, 40], [1, 0, 0], dn(15), 40)];
+    },
+    color: WHITE,
+    mass: (p) => num(p, "n") * 1.2,
+  },
+  {
+    id: "towel_rail",
+    cat: "heating",
+    name: t3("Toalheiro (radiador de casa de banho)", "Towel rail radiator", "Radiador toallero"),
+    desc: t3("Dois tubos verticais com barras horizontais.", "Two vertical tubes with horizontal bars.", "Dos tubos verticales con barras."),
+    keywords: "toalheiro radiador casa de banho towel rail bathroom radiator toallero",
+    web: t3("toalheiro radiador", "towel rail radiator", "toallero radiador"),
+    params: [P.num("W", L.W, 500, "mm", 300, 1000), P.num("H", L.H, 1200, "mm", 500, 2000), P.int("bars", t3("Barras", "Bars", "Barras"), 16, 4, 40)],
+    ports: (p) => {
+      const W = num(p, "W");
+      return [wport("flow", "Ida", [-W / 2, -50, 0], [0, -1, 0], dn(15), 50), wport("ret", "Retorno", [W / 2, -50, 0], [0, -1, 0], dn(15), 50)];
+    },
+    color: "#d9dcdf",
+    mass: (p) => num(p, "H") / 1000 * 10,
+  },
+  {
+    id: "trv",
+    cat: "heating",
+    name: t3("Válvula termostática de radiador", "Thermostatic radiator valve", "Válvula termostática"),
+    desc: t3("Válvula de esquadria com cabeça termostática (ida do radiador).", "Angle valve with thermostatic head (radiator flow).", "Válvula escuadra con cabezal termostático."),
+    keywords: "valvula termostatica radiador cabeca trv thermostatic radiator valve termostatica",
+    web: t3("válvula termostática radiador", "thermostatic radiator valve", "válvula termostática radiador"),
+    params: [P.select("kind", t3("Função", "Function", "Función"), "trv", [["trv", t3("Termostática (ida)", "Thermostatic (flow)", "Termostática (ida)")], ["lock", t3("Detentor (retorno)", "Lockshield (return)", "Detentor (retorno)")]])],
+    ports: () => [wport("in", "Tubo", [0, -45, 0], [0, -1, 0], dn(15), 20), wport("out", "Radiador", [0, 0, 45], [0, 0, 1], dn(15), 15)],
+    color: "#e8e8e8",
+    colorOf: (p) => (p.kind === "lock" ? "#c9ced3" : "#f2f2f0"),
+  },
+  {
+    id: "ufh_manifold",
+    cat: "heating",
+    name: t3("Coletor de piso radiante", "Underfloor heating manifold", "Colector de suelo radiante"),
+    desc: t3("Coletores de ida (com caudalímetros) e retorno (com cabeças eletrotérmicas), n circuitos.", "Flow (with flow meters) and return (with actuators) bars, n loops.", "Colectores de ida y retorno, n circuitos."),
+    keywords: "coletor piso radiante caudalimetro circuitos underfloor heating manifold colector suelo radiante",
+    web: t3("coletor piso radiante", "underfloor heating manifold", "colector suelo radiante"),
+    params: [P.int("n", t3("N.º de circuitos", "Number of loops", "N.º de circuitos"), 6, 2, 14), P.select("d", t3("Tubo dos circuitos", "Loop pipe", "Tubo"), "16", [["16", t3("Ø16", "Ø16", "Ø16")], ["17", t3("Ø17", "Ø17", "Ø17")], ["20", t3("Ø20", "Ø20", "Ø20")]])],
+    ports: (p) => {
+      const n = Math.round(num(p, "n")), Lm = n * 50 + 80, d = num(p, "d");
+      const out: LibPort[] = [wport("flow", "Ida (entrada)", [-Lm / 2 - 50, 200, 0], [-1, 0, 0], dn(25), 50), wport("ret", "Retorno (saída)", [-Lm / 2 - 50, 0, 0], [-1, 0, 0], dn(25), 50)];
+      for (let i = 0; i < n; i++) {
+        const x = -Lm / 2 + 70 + i * 50;
+        out.push(wport(`f${i + 1}`, `Ida circuito ${i + 1}`, [x, 140, -60], [0, 0, -1], d, 30), wport(`r${i + 1}`, `Retorno circuito ${i + 1}`, [x, -60, -60], [0, 0, -1], d, 30));
+      }
+      return out;
+    },
+    color: "#c9ced3",
+    mass: (p) => 2 + num(p, "n") * 0.6,
+  },
+  {
+    id: "ufh_loop",
+    cat: "heating",
+    name: t3("Circuito de piso radiante (serpentina)", "Underfloor heating loop", "Circuito de suelo radiante"),
+    desc: t3("Tubo em serpentina no pavimento, com o passo escolhido; ida e retorno do mesmo lado.", "Meander loop in the floor at the chosen pitch; flow and return on the same side.", "Serpentín en el suelo con el paso elegido."),
+    keywords: "piso radiante serpentina circuito passo pavimento aquecimento underfloor loop serpentin suelo radiante",
+    web: t3("piso radiante", "underfloor heating", "suelo radiante"),
+    params: [P.num("W", L.W, 2000, "mm", 400, 8000, 100), P.num("L", t3("Profundidade", "Depth", "Fondo"), 2000, "mm", 400, 8000, 100), P.select("pitch", t3("Passo", "Pitch", "Paso"), "150", ["100", "150", "200", "250"].map((k) => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)])), P.select("d", t3("Tubo", "Pipe", "Tubo"), "16", [["16", t3("Ø16", "Ø16", "Ø16")], ["17", t3("Ø17", "Ø17", "Ø17")], ["20", t3("Ø20", "Ø20", "Ø20")]])],
+    ports: (p) => {
+      const pts = ufhPath(p), d = num(p, "d");
+      return [wport("flow", "Ida", pts[0], [0, 0, -1], d, 0), wport("ret", "Retorno", pts[pts.length - 1], [0, 0, -1], d, 0)];
+    },
+    color: "#e6e6e6",
+    mass: (p) => ufhLength(ufhPath(p)) / 1000 * 0.11,
+  },
+  {
+    id: "buffer_tank",
+    cat: "heating",
+    name: t3("Depósito de inércia", "Buffer tank", "Depósito de inercia"),
+    desc: t3("Depósito de água de aquecimento com 4 ligações e isolamento.", "Heating water buffer with 4 connections and insulation.", "Depósito con 4 conexiones."),
+    keywords: "deposito inercia buffer tank acumulador aquecimento",
+    web: t3("depósito de inércia", "buffer tank", "depósito de inercia"),
+    params: [P.num("V", t3("Capacidade", "Volume", "Capacidad"), 200, "L", 30, 2000, 10)],
+    ports: (p) => {
+      const D = Math.cbrt((num(p, "V") * 1e6 * 4) / (Math.PI * 2.2)), H = D * 2.2;
+      const x = D / 2 + 60;
+      return [wport("in1", "Superior direita (quente)", [x, H * 0.85, 0], [1, 0, 0], dn(25), 60), wport("out1", "Superior esquerda (quente)", [-x, H * 0.85, 0], [-1, 0, 0], dn(25), 60), wport("in2", "Inferior esquerda (fria)", [-x, H * 0.15, 0], [-1, 0, 0], dn(25), 60), wport("out2", "Inferior direita (fria)", [x, H * 0.15, 0], [1, 0, 0], dn(25), 60)];
+    },
+    color: "#d0d4d8",
+    mass: (p) => 20 + num(p, "V") * 0.25,
+  },
+  {
+    id: "dhw_cylinder",
+    cat: "heating",
+    name: t3("Acumulador de AQS com serpentina", "DHW cylinder with coil", "Acumulador ACS con serpentín"),
+    desc: t3("Água quente sanitária aquecida pela caldeira, bomba de calor ou solar (serpentina).", "Domestic hot water heated by boiler, heat pump or solar coil.", "ACS calentada por serpentín."),
+    keywords: "acumulador aqs serpentina agua quente sanitaria indireto solar dhw cylinder coil interacumulador",
+    web: t3("acumulador AQS serpentina", "indirect hot water cylinder", "interacumulador"),
+    params: [P.num("V", t3("Capacidade", "Volume", "Capacidad"), 200, "L", 80, 1000, 10)],
+    ports: (p) => {
+      const D = Math.cbrt((num(p, "V") * 1e6 * 4) / (Math.PI * 2.4)) + 80, H = (D - 80) * 2.4 + 150;
+      const x = D / 2 + 50;
+      return [wport("hot", "Água quente", [0, H + 50, 0], [0, 1, 0], dn(20), 50), wport("cold", "Água fria", [x, 120, 0], [1, 0, 0], dn(20), 50), wport("cin", "Serpentina ida", [-x, H * 0.45, 0], [-1, 0, 0], dn(25), 50), wport("cout", "Serpentina retorno", [-x, H * 0.15, 0], [-1, 0, 0], dn(25), 50)];
+    },
+    color: "#e9ecef",
+    mass: (p) => 30 + num(p, "V") * 0.3,
+  },
+  {
+    id: "solar_collector",
+    cat: "heating",
+    name: t3("Coletor solar térmico (plano)", "Flat plate solar collector", "Captador solar plano"),
+    desc: t3("Coletor plano com vidro e moldura de alumínio; ligações de ida e retorno.", "Glazed flat plate collector with aluminium frame.", "Captador plano acristalado."),
+    keywords: "coletor solar termico plano painel agua quente solar collector colector solar termico",
+    web: t3("coletor solar térmico", "solar thermal collector", "captador solar térmico"),
+    params: [P.num("W", L.W, 1100, "mm", 800, 1400), P.num("H", L.H, 2000, "mm", 1500, 2500)],
+    ports: (p) => {
+      const W = num(p, "W"), H = num(p, "H");
+      return [wport("in", "Entrada (fria)", [-W / 2 - 40, 60, 40], [-1, 0, 0], 22, 40), wport("out", "Saída (quente)", [W / 2 + 40, H - 60, 40], [1, 0, 0], 22, 40)];
+    },
+    color: "#1f3550",
+    mass: () => 38,
+  },
+  {
+    id: "room_thermostat",
+    cat: "heating",
+    name: t3("Termóstato ambiente", "Room thermostat", "Termostato ambiente"),
+    desc: t3("Termóstato de parede (programável), comanda a caldeira ou a bomba de calor.", "Wall thermostat controlling the boiler or heat pump.", "Termostato de pared."),
+    keywords: "termostato ambiente programavel cronotermostato room thermostat",
+    web: t3("termóstato ambiente", "room thermostat", "termostato ambiente"),
+    params: [],
+    ports: () => [eport("cable", "Cabo", [0, -50, 10], [0, -1, 0], 10, 6)],
+    color: WHITE,
+    mass: () => 0.15,
+  },
+  {
+    id: "flue_concentric",
+    cat: "heating",
+    name: t3("Conduta de exaustão concêntrica", "Concentric flue", "Chimenea concéntrica"),
+    desc: t3("Conduta 60/100 ou 80/125 para caldeiras estanques (troço reto).", "60/100 or 80/125 flue for room-sealed boilers.", "Conducto 60/100 u 80/125."),
+    keywords: "chamine conduta exaustao concentrica 60/100 80/125 flue chimenea",
+    web: t3("conduta concêntrica 60/100", "concentric flue 60/100", "chimenea concéntrica"),
+    params: [P.select("D", L.D, "100", [["100", t3("60/100", "60/100", "60/100")], ["125", t3("80/125", "80/125", "80/125")]]), P.num("L", L.Len, 1000, "mm", 100, 3000, 50)],
+    ports: () => [],
+    color: WHITE,
+  },
+  // ---------------------------------------------------------- isolamento
+  {
+    id: "insul_sleeve",
+    cat: "insulation",
+    name: t3("Manga / coquilha de isolamento", "Insulation sleeve / section", "Coquilla aislante"),
+    desc: t3("Elastomérica, polietileno, lã de rocha, lã de vidro, PIR, com forra de alumínio ou PVC, aerogel…", "Elastomeric, PE, rock wool, glass wool, PIR, aluminium or PVC jacket, aerogel…", "Elastomérica, polietileno, lana de roca, PIR…"),
+    keywords: "isolamento manga coquilha elastomerica polietileno la de rocha vidro pir aerogel aluminio insulation sleeve armaflex coquilla aislamiento",
+    web: t3("manga isolamento tubo", "pipe insulation", "coquilla aislante"),
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.num("od", t3("Diâmetro do tubo", "Pipe OD", "Diámetro del tubo"), 22, "mm", 6, 400, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 100, 1), P.num("L", L.Len, 1000, "mm", 50, 2000, 50), P.select("slit", t3("Fenda", "Slit", "Ranura"), "no", [["no", t3("Fechada", "Closed", "Cerrada")], ["yes", t3("Aberta (com fenda)", "Slit", "Ranurada")]])],
+    ports: () => [],
+    color: "#1e1f21",
+    colorOf: (p) => insulation(String(p.type)).color,
+  },
+  {
+    id: "insul_elbow",
+    cat: "insulation",
+    name: t3("Curva de isolamento pré-formada", "Preformed insulation elbow", "Codo aislante preformado"),
+    desc: t3("Curva de 90° ou 45° em isolamento para cobrir curvas.", "90° or 45° insulation elbow for pipe bends.", "Codo de aislamiento."),
+    keywords: "curva isolamento pre formada elbow insulation codo aislante",
+    web: t3("curva isolamento", "insulation elbow", "codo aislante"),
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.num("od", t3("Diâmetro do tubo", "Pipe OD", "Diámetro del tubo"), 22, "mm", 6, 200, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 60, 1), P.select("angle", t3("Ângulo", "Angle", "Ángulo"), "90", [["90", t3("90°", "90°", "90°")], ["45", t3("45°", "45°", "45°")]])],
+    ports: () => [],
+    color: "#1e1f21",
+    colorOf: (p) => insulation(String(p.type)).color,
+  },
+  // ---------------------------------------------------------- área Criar
+  {
+    id: "cr_part",
+    cat: "create",
+    name: t3("Peça de modelo (área Criar)", "Model part (Create area)", "Pieza de modelo (Crear)"),
+    desc: t3("Uma peça de um dos modelos paramétricos da área Criar (avião, helicóptero, barco, mota, carro, casa, motores de centrais).", "One part of a Create-area parametric model.", "Una pieza de un modelo paramétrico."),
+    keywords: "criar modelo aviao helicoptero barco lancha mota carro casa gerador turbina aerogerador francis create model plane helicopter boat car house turbine",
+    web: t3("modelo 3D", "3D model", "modelo 3D"),
+    params: [
+      P.select("model", t3("Modelo", "Model", "Modelo"), "car", CREATE_MODELS.map((m) => [m.id, t3(m.name, m.name, m.name)])),
+      { key: "part", label: t3("Peça", "Part", "Pieza"), kind: "text", def: "body" },
+      P.num("L", t3("Dimensão principal", "Main dimension", "Dimensión principal"), 4300, "mm", 500, 200000, 100),
+    ],
+    ports: () => [],
+    color: "#2f6fd2",
+    colorOf: (p) => createModel(String(p.model))?.parts.find((x) => x.id === p.part)?.color ?? "#9aa1a8",
+  },
+];

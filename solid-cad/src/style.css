@@ -1866,3 +1866,29 @@ textarea {
 .calc-cols {
   grid-template-columns: 210px minmax(380px, 430px) minmax(320px, 1fr);
 }
+
+/* janela Criar */
+.create-panel {
+  max-height: 72vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.create-panel h4 {
+  margin: 14px 0 6px;
+}
+.create-panel .chooser small {
+  color: #667;
+  font-size: 11px;
+  text-align: center;
+}
+.create-panel table.grid {
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.create-panel table.grid td,
+.create-panel table.grid th {
+  border: 1px solid var(--line);
+  padding: 3px 6px;
+  text-align: left;
+}

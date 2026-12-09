@@ -1,0 +1,67 @@
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import opencascade from "replicad-opencascadejs";
+import * as R from "replicad";
+import { buildPart } from "../src/kernel/build.ts";
+import { defaultParams, libDef, libPorts, searchLibrary, type Params } from "../src/library/catalog.ts";
+import { radPower, ufhLength, ufhPath } from "../src/library/catalog2.ts";
+import type { PartDoc } from "../src/core/types.ts";
+
+const require = createRequire(import.meta.url);
+before(async () => {
+  const wasm = require.resolve("replicad-opencascadejs/wasm");
+  R.setOC(await (opencascade as any)({ locateFile: () => wasm }));
+});
+const part = (lib: string, params: Params): PartDoc => ({ id: "p", kind: "part", name: "p", features: [{ id: "l", name: "l", type: "library", lib, params }], material: { name: "x", density: 1, color: "#fff" } });
+
+async function check(lib: string, over: Params) {
+  const def = libDef(lib)!;
+  const params = { ...defaultParams(def), ...over };
+  const r = await buildPart(part(lib, params));
+  assert.deepEqual(r.errors, {}, `${lib} ${JSON.stringify(over)}`);
+  const [lo, hi] = r.shape!.boundingBox.bounds;
+  for (const p of libPorts(def, params)) for (let k = 0; k < 3; k++) assert.ok(p.pos[k] >= lo[k] - 1 && p.pos[k] <= hi[k] + 1, `${lib}.${p.id} ${JSON.stringify(over)}`);
+}
+
+const VARIANTS: [string, Params[]][] = [
+  ["bend_angle", [15, 22.5, 30, 60, 90, 120, 135].flatMap((angle) => ["short", "long", "bent"].map((kind) => ({ angle, kind, size: angle > 100 ? '7/8"' : '3/8"' })))],
+  ["u_bend", [{ kind: "bent" }, { size: '1-1/8"' }]],
+  ["offset_bend", ["30", "60", "90"].map((angle) => ({ angle, H: 20 }))],
+  ["crossover", [{ H: 5, F: 5 }, { size: '7/8"' }]],
+  ["expansion_loop", [{ H: 50, W: 50 }]],
+  ["fitting_any", ["elbow90", "elbow45", "tee", "cross", "coupling", "cap"].flatMap((type) => [{ type, mat: "pvc_e", D: 110 }, { type, mat: "galv", D: 33.7 }])],
+  ["pipe_any", ["multi", "pex", "pead", "inox", "csteel"].map((mat) => ({ mat, D: 32 }))],
+  ["multilayer_pipe", [{ D: "63", cut: "plain" }, { D: "16", L: 120 }]],
+  ["ml_press", ["tee", "coupling", "wall"].flatMap((type) => [{ type, D: "16" }, { type, D: "40" }])],
+  ["radiator_panel", ["11", "21", "33"].map((type) => ({ type, H: "300" }))],
+  ["ufh_loop", [{ W: 3500, L: 1200, pitch: "100" }, { W: 400, L: 400, pitch: "250" }]],
+  ["ufh_manifold", [{ n: 2 }, { n: 12 }]],
+  ["insul_sleeve", [{ slit: "yes", type: "wool", t: 50, od: 114 }]],
+  ["insul_elbow", [{ angle: "45" }]],
+];
+for (const [lib, list] of VARIANTS) test(`variantes: ${lib}`, async () => { for (const v of list) await check(lib, v); });
+
+test("curva de ângulo: ligações tangentes e coerentes", () => {
+  const def = libDef("bend_angle")!;
+  const [a, b] = libPorts(def, { ...defaultParams(def), angle: 90 });
+  assert.deepEqual(a.dir, [1, 0, 0]);
+  assert.ok(Math.abs(b.dir[0]) < 1e-12 && Math.abs(b.dir[1] - 1) < 1e-12);
+});
+
+test("piso radiante: meandro termina do lado do coletor e comprimento plausível", () => {
+  const pts = ufhPath({ W: 2000, L: 2000, pitch: 150 });
+  assert.equal(pts[pts.length - 1][2], 0);
+  const m = ufhLength(pts) / 1000;
+  assert.ok(m > 4 / 0.15 * 0.8 && m < 4 / 0.15 * 1.2, String(m)); // ≈ área / passo
+});
+
+test("radiador: potência cresce com o tipo", () => {
+  assert.ok(radPower("11", 600, 1000) < radPower("22", 600, 1000));
+  assert.ok(radPower("22", 600, 1000) > 1000 && radPower("22", 600, 1000) < 1300);
+});
+
+test("pesquisa das peças novas", () => {
+  for (const [q, id] of [["curva 45", "elbow45"], ["lira", "expansion_loop"], ["multicamada", "multilayer_pipe"], ["radiador", "radiator_panel"], ["caldeira", "boiler_wall"], ["coquilha", "insul_sleeve"], ["piso radiante", "ufh_loop"], ["ppr", "pipe_any"]] as const)
+    assert.ok(searchLibrary(q).some((d) => d.id === id), q);
+});

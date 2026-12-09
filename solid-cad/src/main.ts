@@ -19,6 +19,7 @@ import { TEMPLATES } from "./core/templates.ts";
 import { openCalcs } from "./calc/CalcPanel.ts";
 import { openUnits } from "./units/UnitsPanel.ts";
 import { openBiz } from "./biz/BizPanel.ts";
+import { openCreate } from "./create/CreatePanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { openAsAssembly, shortName } from "./library/splitModel.ts";
@@ -131,6 +132,25 @@ class App implements AppCtx {
         },
         icon("refrig", 18),
         h("span", {}, "Unidades"),
+      ),
+      h(
+        "button",
+        {
+          class: "qbtn lib-btn",
+          title: "Criar: peça ou montagem do zero, modelos paramétricos (avião, helicóptero, lancha, mota, carro, casa, grupo gerador, turbinas, aerogerador) e sistema de aquecimento central",
+          onclick: () =>
+            openCreate({
+              blank: (k) => this.addDoc(k),
+              addDocs: (docs, activeId) => {
+                this.store.update((p) => {
+                  p.docs.push(...docs);
+                  p.activeId = activeId;
+                });
+              },
+            }),
+        },
+        icon("component", 18),
+        h("span", {}, "Criar"),
       ),
       h("button", { class: "qbtn lib-btn", title: "Clientes, orçamentos → trabalhos → notas de serviço (pró-forma), stock de material com alertas e custo real", onclick: () => openBiz() }, icon("component", 18), h("span", {}, "Clientes")),
     );

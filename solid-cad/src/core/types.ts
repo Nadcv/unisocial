@@ -451,6 +451,8 @@ export interface Tube {
   lead?: number;
   /** espessura do isolamento, mm (0 = sem isolamento) */
   insulation?: number;
+  /** tipo de isolamento (ver INSULATIONS: elastomérica, polietileno, lã de rocha…) */
+  insulationType?: string;
   /** linha do circuito: descarga, líquido, aspiração… */
   line?: string;
   hidden?: boolean;

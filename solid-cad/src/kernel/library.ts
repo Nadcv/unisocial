@@ -10,15 +10,16 @@ import { RACK_U, WP_WALL, dnOd, libDef, od, pvcWall, rackH, vesselDims, whD, typ
 import { tubeSize } from "../piping/catalog.ts";
 import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
+import { BUILDERS2 } from "./library2.ts";
 
 type S = R.Shape3D;
 
 // ------------------------------------------------------------ ajudas
 
 const perp = (n: Vec3): Vec3 => norm(cross(Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], n));
-const plane = (origin: Vec3, normal: Vec3) => new R.Plane(origin, perp(normal), norm(normal));
+export const plane = (origin: Vec3, normal: Vec3) => new R.Plane(origin, perp(normal), norm(normal));
 
-const box = (a: Vec3, b: Vec3): S => R.makeBox(a, b) as S;
+export const box = (a: Vec3, b: Vec3): S => R.makeBox(a, b) as S;
 /** Corpo de aparelho de calha DIN: largura W, altura H, profundidade D, frente saliente e encaixe na calha. */
 const din = (W: number, H: number, D: number): S[] => [
   box([-W / 2, 0, 0], [W / 2, H, D * 0.7]),
@@ -26,10 +27,10 @@ const din = (W: number, H: number, D: number): S[] => [
   box([-W / 2, H / 2 - 7.5, -7.5], [W / 2, H / 2 + 7.5, 0]),
 ];
 
-const cyl = (r: number, from: Vec3, to: Vec3): S => R.makeCylinder(r, dist(from, to), from, norm(sub(to, from))) as S;
+export const cyl = (r: number, from: Vec3, to: Vec3): S => R.makeCylinder(r, dist(from, to), from, norm(sub(to, from))) as S;
 
 /** Tubo reto (anel extrudido) de "from" até "to". */
-const pipe = (ro: number, ri: number, from: Vec3, to: Vec3): S => {
+export const pipe = (ro: number, ri: number, from: Vec3, to: Vec3): S => {
   const d = norm(sub(to, from));
   const sk = ri > 0 ? R.drawCircle(ro).cut(R.drawCircle(ri)) : R.drawCircle(ro);
   return sk.sketchOnPlane(plane(from, d)).extrude(dist(from, to)) as S;
@@ -45,13 +46,13 @@ function profileDrawing(pts: Prof): R.Drawing {
 }
 
 /** Sólido de revolução em torno de um eixo vertical (perfil em (raio, y)). */
-const revolveY = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([0, 1, 0], { origin }) as S;
+export const revolveY = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([0, 1, 0], { origin }) as S;
 
 /** Sólido de revolução em torno de um eixo segundo X (perfil em (x, raio)). */
-const revolveX = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([1, 0, 0], { origin }) as S;
+export const revolveX = (pts: Prof, origin: Vec3 = [0, 0, 0]): S => profileDrawing(pts).sketchOnPlane("XY", origin).revolve([1, 0, 0], { origin }) as S;
 
 /** Reservatório vertical com tampos abaulados entre y0 e y1 (alturas totais). */
-const vesselY = (R0: number, y0: number, y1: number, hd: number, origin: Vec3 = [0, 0, 0]) =>
+export const vesselY = (R0: number, y0: number, y1: number, hd: number, origin: Vec3 = [0, 0, 0]) =>
   revolveY(
     [
       [0, y0],
@@ -74,7 +75,7 @@ const vesselX = (R0: number, x0: number, x1: number, hd: number, origin: Vec3) =
   );
 
 /** Tubos de ligação de cada porta (do corpo até ao ponto da ligação). */
-const stubs = (ports: LibPort[]): S[] =>
+export const stubs = (ports: LibPort[]): S[] =>
   ports
     .filter((p) => p.stub > 0)
     .map((p) =>
@@ -1017,7 +1018,7 @@ const BUILDERS: Record<string, Builder> = {
 
 export function buildLibrary(lib: string, params: Params): S {
   const def = libDef(lib);
-  const fn = BUILDERS[lib];
+  const fn = BUILDERS[lib] ?? BUILDERS2[lib];
   if (!def || !fn) throw new Error(`Componente desconhecido na biblioteca: ${lib}`);
   const p = { ...Object.fromEntries(def.params.map((k) => [k.key, k.def])), ...params };
   const list = fn(p, def.ports(p));

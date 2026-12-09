@@ -14,7 +14,7 @@ import { checkField, group, msg, numField, pmHeader, selBox, selectField, textFi
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
 import { mateError, solveMates } from "./mates.ts";
-import { CABLE_SIZES, TUBE_LINES, TUBE_SIZES, cableSize, sizeForOd, tubeSize } from "../piping/catalog.ts";
+import { CABLE_SIZES, INSULATIONS, MATERIAL_OPTIONS, TUBE_LINES, TUBE_SIZES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, sizeForOd, sizesOfMaterial, tubeSize } from "../piping/catalog.ts";
 import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransform, worldPort, type Box } from "../piping/route.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
@@ -520,7 +520,7 @@ export class AssemblyMode implements Mode {
         }),
       );
     }
-    for (const [kindLabel, cable] of [["Tubagem de cobre", false], ["Cabos elétricos", true]] as const) {
+    for (const [kindLabel, cable] of [["Tubagem", false], ["Cabos elétricos", true]] as const) {
       const ts = (asm.tubes ?? []).filter((t) => isCable(t) === cable);
       if (!ts.length) continue;
       tree.append(h("div", { class: "tnode", style: "font-weight:600;margin-top:6px" }, icon("tube", 18), kindLabel));
@@ -531,7 +531,7 @@ export class AssemblyMode implements Mode {
         const warn = !bad && (inf.geom?.problems.length ?? 0) > 0;
         const lenTxt = inf.geom ? ` · ${fmt(inf.geom.length / 1000, 2)} m` : "";
         tree.append(
-          row(t.id, "tube", `${t.name} — ${cable ? (cableSize(t.size)?.label ?? t.size) : t.size}${lenTxt}`, {
+          row(t.id, "tube", `${t.name} — ${cable ? (cableSize(t.size)?.label ?? t.size) : t.size.includes(":") ? `${pipeMaterial(materialOfKey(t.size))?.name ?? ""} ${tubeSize(t.size)?.label ?? t.size}` : t.size}${lenTxt}`, {
             depth: 1,
             cls: t.hidden ? "suppressed" : "",
             badge: bad ? icon("error", 15) : warn ? icon("warn", 15) : null,
@@ -1858,7 +1858,14 @@ export class AssemblyMode implements Mode {
     if (e.componentId && e.portId) {
       const wp = worldPort(this.asm, get, e.componentId, e.portId);
       // medida do tubo: a da primeira ligação
-      if (wp && !isCable(d) && which === "start" && Math.abs(wp.od - d.od) > 0.05) this.setTubeSize(d, sizeForOd(wp.od, d.size.includes('"') ? "inch" : "metric").key);
+      if (wp && !isCable(d) && which === "start" && Math.abs(wp.od - d.od) > 0.05) {
+        const m = materialOfKey(d.size);
+        if (m === "copper") this.setTubeSize(d, sizeForOd(wp.od, d.size.includes('"') ? "inch" : "metric").key);
+        else {
+          const best = sizesOfMaterial(m).reduce((a, b) => (Math.abs(b.od - wp.od) < Math.abs(a.od - wp.od) ? b : a));
+          this.setTubeSize(d, best.key);
+        }
+      }
     }
     if (which === "start") pm.focus = d.end.componentId || d.end.point ? "points" : "end";
     else pm.focus = "points";
@@ -2084,12 +2091,15 @@ export class AssemblyMode implements Mode {
         },
         label,
       );
-    const sizes: [string, string][] = cable ? CABLE_SIZES.map((c) => [c.key, `${c.label} — ${c.use}`]) : TUBE_SIZES.map((t) => [t.key, t.label]);
+    const mat = cable ? "" : materialOfKey(d.size);
+    const pmat = pipeMaterial(mat);
+    const sizes: [string, string][] = cable ? CABLE_SIZES.map((c) => [c.key, `${c.label} — ${c.use}`]) : sizesOfMaterial(mat).map((t) => [t.key, t.label]);
+    const ins = insulationOf(d.insulationType);
     const g = inf.geom;
     const body = h(
       "div",
       { class: "pm" },
-      pmHeader(`${cable ? "Cabo elétrico" : "Tubo de cobre"} ${d.name}`, "tube", () => this.okTube(), () => this.cancelTube()),
+      pmHeader(`${cable ? "Cabo elétrico" : pmat ? `Tubo ${pmat.name}` : "Tubo de cobre"} ${d.name}`, "tube", () => this.okTube(), () => this.cancelTube()),
       group(
         "Ligações",
         selBox(endLabel(d.start) ? [{ label: endLabel(d.start), remove: () => ((d.start = {}), (pm.focus = "start"), ch()) }] : [], { focused: pm.focus === "start", placeholder: cable ? "Origem: clique numa ligação elétrica (amarela)" : "Origem: clique numa ligação (verde)", onFocus: () => ((pm.focus = "start"), this.renderLeft()) }),
@@ -2099,11 +2109,23 @@ export class AssemblyMode implements Mode {
       group(
         cable ? "Cabo" : "Tubo",
         textField("Nome", d.name, (v) => ((d.name = v.trim() || d.name), ch())),
-        selectField(cable ? "Tipo e secção" : "Medida (cobre)", d.size, sizes, (v) => (this.setTubeSize(d, v), ch())),
+        cable ? null : selectField("Material", mat, MATERIAL_OPTIONS, (v) => (this.setTubeSize(d, sizesOfMaterial(v)[Math.min(2, sizesOfMaterial(v).length - 1)].key), ch())),
+        selectField(cable ? "Tipo e secção" : "Medida", d.size, sizes, (v) => (this.setTubeSize(d, v), ch())),
+        pmat ? msg("info", `${pmat.norm} · ${pmat.use}. ${pmat.bendable ? `Dobra com raio ≥ ${pmat.bendFactor} × Ø.` : `Não dobra: cada mudança de direção conta como «${pmat.fitting}».`}`) : null,
         selectField("Linha / circuito", d.line ?? "", (cable ? TUBE_LINES.filter(([k]) => ["", "power", "control", "sensor"].includes(k)) : TUBE_LINES.filter(([k]) => !["power", "control", "sensor"].includes(k))) as [string, string][], (v) => ((d.line = v), ch())),
         numField("Raio de dobra (ao eixo)", d.bendRadius, (v) => ((d.bendRadius = v), ch()), { unit: "mm", min: 0 }),
         cable ? null : numField("Reta mínima entre curvas", d.minStraight, (v) => ((d.minStraight = v), ch()), { unit: "mm", min: 0 }),
-        cable ? null : numField("Isolamento (0 = sem)", d.insulation ?? 0, (v) => ((d.insulation = v), ch()), { unit: "mm", min: 0 }),
+        cable ? null : selectField("Isolamento (manga / coquilha)", d.insulation ? ins.id : "", [["", "Sem isolamento"] as [string, string], ...INSULATIONS.map((i) => [i.id, i.name] as [string, string])], (v) => {
+          if (!v) d.insulation = 0;
+          else {
+            const ni = insulationOf(v);
+            d.insulationType = v;
+            if (!d.insulation || !ni.thick.includes(d.insulation)) d.insulation = ni.thick[Math.min(2, ni.thick.length - 1)];
+          }
+          ch();
+        }),
+        cable || !d.insulation ? null : selectField("Espessura do isolamento", String(d.insulation), [...new Set([...ins.thick, d.insulation])].sort((a, b) => a - b).map((t) => [String(t), `${t} mm`] as [string, string]), (v) => ((d.insulation = Number(v)), ch())),
+        cable || !d.insulation ? null : msg("info", `${ins.use} · λ ${String(ins.lambda).replace(".", ",")} W/(m·K) · ${ins.tmin} a +${ins.tmax} °C${ins.outdoor ? " · exterior" : ""}`),
         numField("Saída reta nas ligações (0 = automática)", d.lead ?? 0, (v) => ((d.lead = v), ch()), { unit: "mm", min: 0 }),
       ),
       group(
