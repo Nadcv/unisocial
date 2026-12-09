@@ -51,6 +51,9 @@ interface MatePM {
   focus: "a" | "b";
 }
 
+/** Área de transferência de componentes (partilhada entre montagens do mesmo projeto). */
+let CLIP: { comps: Component[]; mates: Mate[] } | null = null;
+
 export const matrixOf = (t: Transform) => {
   const e = new THREE.Euler(t.rotation[0] * DEG, t.rotation[1] * DEG, t.rotation[2] * DEG, "ZYX");
   return new THREE.Matrix4().compose(new THREE.Vector3(...t.position), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(1, 1, 1));
@@ -101,8 +104,19 @@ export class AssemblyMode implements Mode {
     this.ctx.center.append(this.hud);
     const el = vp.el;
     let down: { x: number; y: number; b: number } | null = null;
-    const pd = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY, b: e.button });
+    const pd = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY, b: e.button };
+      if (e.button === 0) this.grabStart(e);
+    };
     const pu = (e: PointerEvent) => {
+      if (this.grab) {
+        const wasDrag = this.grab.active;
+        this.grabEnd();
+        if (wasDrag) {
+          down = null;
+          return;
+        }
+      }
       if (!down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const b = down.b;
@@ -113,18 +127,26 @@ export class AssemblyMode implements Mode {
       if (b === 2) this.viewportMenu(e, e.clientX - r.left, e.clientY - r.top);
     };
     const pm = (e: PointerEvent) => {
+      if (this.grab) return this.grabMove(e);
+      if (this.grabFixed) {
+        if (!e.buttons) this.grabFixed = null;
+        else if (Math.hypot(e.clientX - this.grabFixed.x, e.clientY - this.grabFixed.y) > 8) {
+          toast(`«${this.grabFixed.name}» está fixo e não se arrasta. Botão direito → Libertar (a vista roda em vez disso).`);
+          this.grabFixed = null;
+        }
+      }
       if (e.buttons || this.tc?.dragging) return;
       const r = el.getBoundingClientRect();
       const p = vp.pick(e.clientX - r.left, e.clientY - r.top, this.pm ? "face" : "face");
       vp.setHover(p ? (this.pm ? { body: p.body, face: (p as { face: number }).face } : { body: p.body }) : null);
     };
     const cm = (e: Event) => e.preventDefault();
-    el.addEventListener("pointerdown", pd);
+    el.addEventListener("pointerdown", pd, true);
     el.addEventListener("pointerup", pu);
     el.addEventListener("pointermove", pm);
     el.addEventListener("contextmenu", cm);
     this.disposers.push(() => {
-      el.removeEventListener("pointerdown", pd);
+      el.removeEventListener("pointerdown", pd, true);
       el.removeEventListener("pointerup", pu);
       el.removeEventListener("pointermove", pm);
       el.removeEventListener("contextmenu", cm);
@@ -363,6 +385,14 @@ export class AssemblyMode implements Mode {
   }
 
   onKey(e: KeyboardEvent): boolean {
+    if ((e.ctrlKey || e.metaKey) && !this.tubePM && !this.pm) {
+      const k = e.key.toLowerCase();
+      if (k === "c") return this.copySel(), true;
+      if (k === "x") return this.cutSel(), true;
+      if (k === "v") return this.paste(), true;
+      if (k === "d") return this.copySel(true), this.paste(), true;
+      if (k === "a") return this.setSel(this.asm.components.map((c) => c.id)), true;
+    }
     if (e.ctrlKey || e.metaKey) {
       if (VIEW_KEYS[e.key]) {
         this.ctx.vp.standardView(VIEW_KEYS[e.key]);
@@ -439,6 +469,12 @@ export class AssemblyMode implements Mode {
           [
             b("move", "Mover componente", () => this.startMove("translate"), { disabled: !one, active: this.moving?.mode === "translate" }),
             b("rotate", "Rodar componente", () => this.startMove("rotate"), { disabled: !one, active: this.moving?.mode === "rotate" }),
+            b("move", "Arrastar com o rato", () => ((this.dragOn = !this.dragOn), this.ctx.refreshRibbon()), { active: this.dragOn, title: "Arraste qualquer peça (não fixa) com o botão esquerdo; Shift = só no plano horizontal; Alt = só na vertical. Com várias selecionadas, movem-se juntas" }),
+          ],
+          [
+            b("copyBody", "Copiar", () => this.copySel(), { disabled: !this.sel.length, title: "Ctrl+C" }),
+            b("trim", "Cortar", () => this.cutSel(), { disabled: !this.sel.length, title: "Ctrl+X" }),
+            b("component", "Colar", () => this.paste(), { disabled: !CLIP, title: "Ctrl+V — cola ao lado do original; Ctrl+D duplica" }),
           ],
           [b("mass", "Lista de materiais", () => this.bom()), b("valve", "Peças de substituição", () => this.sparesDialog()), b("drawing", "Criar desenho", () => (this.ctx as any).drawingFor?.(this.asmId))],
         ],
@@ -637,6 +673,9 @@ export class AssemblyMode implements Mode {
         const k = d.components.find((q) => q.id === c.id);
         if (k) k.hidden = !k.hidden;
       }) },
+      { label: "Copiar (Ctrl+C)", icon: "copyBody", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.copySel()) },
+      { label: "Cortar (Ctrl+X)", icon: "trim", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.cutSel()) },
+      { label: "Colar (Ctrl+V)", icon: "component", action: () => this.paste(), disabled: !CLIP },
       { label: "Isolar", icon: "isolate", action: () => (this.setSel([c.id]), this.vIsolate()) },
       { label: "Transparente", icon: "transparent", action: () => (this.setSel([c.id]), this.vTransparent()) },
       { label: "Selecionar iguais", icon: "selectSame", action: () => (this.setSel([c.id]), this.vSame()) },
@@ -769,6 +808,161 @@ export class AssemblyMode implements Mode {
     const comp: Component = { id: uid("c"), partId, name: `${part.name}<${n}>`, transform: { position, rotation: [0, 0, 0] }, fixed: this.asm.components.length === 0 };
     this.update((d) => d.components.push(comp));
     this.sel = [comp.id];
+  }
+
+  // ------------------------------------------------------------ copiar, cortar, colar e arrastar
+
+  private dragOn = true;
+  private grabFixed: { x: number; y: number; name: string } | null = null;
+  private grab: null | {
+    x: number;
+    y: number;
+    active: boolean;
+    ids: string[];
+    orig: Map<string, Vec3>;
+    plane: THREE.Plane;
+    start: THREE.Vector3;
+    mode: "free" | "horizontal" | "vertical";
+    delta: Vec3;
+  } = null;
+
+  private copySel(silent = false) {
+    const ids = new Set(this.sel);
+    const comps = this.asm.components.filter((c) => ids.has(c.id));
+    if (!comps.length) {
+      if (!silent) toast("Selecione primeiro os componentes a copiar.");
+      return false;
+    }
+    const mates = this.asm.mates.filter((m) => ids.has(m.a.componentId) && ids.has(m.b.componentId));
+    CLIP = { comps: structuredClone(comps), mates: structuredClone(mates) };
+    if (!silent) toast(`${comps.length} componente(s) copiado(s). Ctrl+V cola.`);
+    this.ctx.refreshRibbon();
+    return true;
+  }
+
+  private cutSel() {
+    if (!this.copySel(true)) return toast("Selecione primeiro os componentes a cortar.");
+    const n = CLIP!.comps.length;
+    // só os componentes (os tubos selecionados ficam)
+    this.sel = this.sel.filter((id) => this.asm.components.some((c) => c.id === id));
+    this.deleteSel();
+    toast(`${n} componente(s) cortado(s). Ctrl+V cola (também noutra montagem do projeto).`);
+    this.ctx.refreshRibbon();
+  }
+
+  private paste() {
+    if (!CLIP) return toast("Nada para colar: copie (Ctrl+C) ou corte (Ctrl+X) primeiro.");
+    const comps = CLIP.comps.filter((c) => this.ctx.store.doc<PartDoc>(c.partId));
+    if (!comps.length) return toast("As peças copiadas já não existem no projeto.");
+    // ao lado do original: desloca a largura do grupo + 20 mm em X (cada colagem seguinte avança)
+    const boxes = [...comps].map((c) => {
+      const bb = this.ctx.cachedBuild(c.partId)?.props?.bbox;
+      return bb ? [c.transform.position[0] + bb[0][0], c.transform.position[0] + bb[1][0]] : [c.transform.position[0], c.transform.position[0]];
+    });
+    const w = Math.max(20, Math.max(...boxes.map((b) => b[1])) - Math.min(...boxes.map((b) => b[0])));
+    const taken = (dx: number) => this.asm.components.some((k) => comps.some((c) => k.partId === c.partId && Math.hypot(k.transform.position[0] - c.transform.position[0] - dx, k.transform.position[1] - c.transform.position[1], k.transform.position[2] - c.transform.position[2]) < 1));
+    let dx = 0;
+    for (let i = 0; i < 50 && taken(dx); i++) dx += w + 20;
+    const idMap = new Map<string, string>();
+    const fresh: Component[] = comps.map((c) => {
+      const id = uid("c");
+      idMap.set(c.id, id);
+      const base = c.name.replace(/<\d+>$/, "");
+      const n = this.asm.components.filter((k) => k.partId === c.partId).length + [...idMap.keys()].filter((k) => comps.find((q) => q.id === k)?.partId === c.partId).length;
+      return { ...structuredClone(c), id, name: `${base}<${n}>`, fixed: false, transform: { position: add(c.transform.position, [dx, 0, 0]), rotation: [...c.transform.rotation] as Vec3 } };
+    });
+    const mates: Mate[] = CLIP.mates.map((m) => ({ ...structuredClone(m), id: uid("m"), a: { ...m.a, componentId: idMap.get(m.a.componentId)! }, b: { ...m.b, componentId: idMap.get(m.b.componentId)! } }));
+    this.update((d) => {
+      d.components.push(...fresh);
+      d.mates.push(...mates);
+    });
+    this.setSel(fresh.map((c) => c.id));
+    this.ctx.hint(`${fresh.length} componente(s) colado(s) — arraste com o rato para os pôr no sítio.`);
+  }
+
+  /** Botão esquerdo em cima de uma peça não fixa: prepara o arrastar (a câmara não roda). */
+  private grabStart(e: PointerEvent) {
+    if (!this.dragOn || this.pm || this.tubePM || this.snap || this.measurePts || this.noteMode || this.tc?.dragging || this.explodeT > 0 || this.qx.pct > 0) return;
+    if ((e.target as HTMLElement).closest?.(".hud, .vp-hud, button, input")) return;
+    const vp = this.ctx.vp;
+    const r = vp.el.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const p = vp.pick(x, y, "face");
+    if (!p || p.kind !== "face") return;
+    const c = this.asm.components.find((k) => k.id === p.body);
+    if (!c) return;
+    if (c.fixed) return void (this.grabFixed = { x: e.clientX, y: e.clientY, name: c.name });
+    const ids = (this.sel.includes(c.id) ? this.sel : [c.id]).filter((id) => this.asm.components.find((k) => k.id === id && !k.fixed));
+    const mode = e.shiftKey ? "horizontal" : e.altKey ? "vertical" : "free";
+    const hit = new THREE.Vector3(...(p.point as Vec3));
+    const n = new THREE.Vector3();
+    if (mode === "horizontal") n.set(0, 1, 0);
+    else {
+      vp.camera.getWorldDirection(n);
+      if (mode === "vertical") (n.y = 0), n.lengthSq() < 1e-9 ? n.set(0, 0, 1) : n.normalize();
+    }
+    this.grab = {
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+      ids,
+      orig: new Map(ids.map((id) => [id, [...this.asm.components.find((k) => k.id === id)!.transform.position] as Vec3])),
+      plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, hit),
+      start: hit,
+      mode,
+      delta: [0, 0, 0],
+    };
+    vp.controls.enabled = false;
+  }
+
+  private grabMove(e: PointerEvent) {
+    const g = this.grab!;
+    if (!g.active) {
+      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+      g.active = true;
+      this.stopMove();
+      if (!g.ids.every((id) => this.sel.includes(id))) this.setSel(g.ids);
+      this.ctx.vp.el.style.cursor = "grabbing";
+    }
+    const vp = this.ctx.vp;
+    const r = vp.el.getBoundingClientRect();
+    const ray = vp.ray(e.clientX - r.left, e.clientY - r.top);
+    const q = new THREE.Vector3();
+    if (!ray.intersectPlane(g.plane, q)) return;
+    const d = q.sub(g.start);
+    if (g.mode === "vertical") (d.x = 0), (d.z = 0);
+    if (g.mode === "horizontal") d.y = 0;
+    // passos de 1 mm (Ctrl = 10 mm)
+    const st = e.ctrlKey ? 10 : 1;
+    g.delta = [d.x, d.y, d.z].map((v) => Math.round(v / st) * st) as Vec3;
+    for (const id of g.ids) {
+      const c = this.asm.components.find((k) => k.id === id);
+      if (c) vp.setBodyMatrix(id, matrixOf({ position: add(g.orig.get(id)!, g.delta), rotation: c.transform.rotation }));
+    }
+    this.ctx.hint(`Arrastar: ΔX ${fmt(g.delta[0], 0)}  ΔY ${fmt(g.delta[1], 0)}  ΔZ ${fmt(g.delta[2], 0)} mm · Shift = horizontal · Alt = vertical · Ctrl = passos de 10 mm`);
+  }
+
+  private grabEnd() {
+    const g = this.grab!;
+    this.grab = null;
+    const vp = this.ctx.vp;
+    vp.controls.enabled = true;
+    vp.el.style.cursor = "";
+    if (!g.active) return;
+    this.ctx.hint("");
+    if (Math.hypot(...g.delta) < 1e-9) return;
+    this.update((d) => {
+      for (const id of g.ids) {
+        const c = d.components.find((k) => k.id === id);
+        if (c) c.transform = { ...c.transform, position: add(g.orig.get(id)!, g.delta).map((v) => Math.round(v * 1e4) / 1e4) as Vec3 };
+      }
+      // as relações de posicionamento continuam a mandar
+      if (d.mates.some((m) => g.ids.includes(m.a.componentId) || g.ids.includes(m.b.componentId)))
+        for (const [cid, t] of solveMates(d)) {
+          const c = d.components.find((x) => x.id === cid);
+          if (c) c.transform = t;
+        }
+    });
   }
 
   // ------------------------------------------------------------ mover / rodar
