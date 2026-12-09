@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,33 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  wall_elbow_tube: (p) => {
+    const W = wallElbowDims(p), BRASS = "#c8a23c", out: S[] = [];
+    const { o, D, rb, ro, zb, tp, yS, sock, zt0, zt1, earR, earX, hole } = W;
+    // corpo: tambor perpendicular à placa + bossa da boca do tubo (paralela à placa) + placa com duas orelhas
+    let body = cyl(rb, [0, 0, zb], [0, 0, zt0]).fuse(R.makeSphere(rb * 0.98)) as S;
+    body = body.fuse(cyl(ro, [0, yS, 0], [0, 0, 0])).fuse(cyl(ro + 0.8, [0, yS, 0], [0, yS + 2.2, 0])) as S;
+    let plate = box([-earX, -earR, zb], [earX, earR, zb + tp]) as S;
+    for (const sx of [-1, 1]) plate = plate.fuse(cyl(earR, [sx * earX, 0, zb], [sx * earX, 0, zb + tp])) as S;
+    body = body.fuse(plate) as S;
+    // sextavado de aperto e ponta macho roscada
+    body = body.fuse(hexAt(D * 0.6 + 4, [0, 0, zt0], [0, 0, 1], 4.5)) as S;
+    body = body.fuse(cyl(D / 2, [0, 0, zt0 + 4], [0, 0, zt1])) as S;
+    // furos: orelhas, rosca fêmea na saída, passagem e boca do tubo
+    const rf = Math.max(o / 2 + 1, D * 0.31);
+    for (const sx of [-1, 1]) body = body.cut(cyl(hole, [sx * earX, 0, zb - 1], [sx * earX, 0, zb + tp + 1])) as S;
+    body = body.cut(cyl(rf, [0, 0, 0], [0, 0, zt1 + 1])).cut(cyl(Math.max(1, o / 2 - 1), [0, yS + sock - 1, 0], [0, 0, 0])).cut(cyl(o / 2 + 0.05, [0, yS - 1, 0], [0, yS + sock, 0])) as S;
+    out.push(tint(body, BRASS));
+    // filetes: por fora (macho) e dentro da boca (fêmea)
+    const pitch = Math.max(1.3, W.Lt / 8);
+    for (let z = zt0 + 4 + pitch; z < zt1 - 0.6; z += pitch) out.push(tint(pipe(D / 2 + 0.4, D / 2 - 0.5, [0, 0, z - 0.45], [0, 0, z + 0.45]), BRASS));
+    for (let k = 1.2; k < Math.min(W.Lt, 6 * pitch); k += pitch) out.push(tint(pipe(rf + 0.1, rf - 0.6, [0, 0, zt1 - k - 0.4], [0, 0, zt1 - k + 0.4]), BRASS));
+    // tubo de cobre dobrado e cordão de brasagem na boca
+    const w = Math.max(0.6, Math.min(1, o * 0.12));
+    out.push(tint(tubeSolid(W.pts, W.R, o / 2, o / 2 - w), COPPER));
+    out.push(tint(pipe(o / 2 + Math.max(0.8, o * 0.14), o / 2 - 0.05, [0, yS - 1.4, 0], [0, yS + 0.2, 0]), "#c9a86a"));
+    return out;
+  },
   bend_angle: (p) => {
     const kind = String(p.kind), e = bendEnds(p), { ro, ri } = copperWalls(p.size as string, kind);
     return [tubeSolid([e.a, [0, 0, 0], e.b], e.R, ro, ri)];

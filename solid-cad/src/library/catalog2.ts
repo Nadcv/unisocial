@@ -242,6 +242,7 @@ const P = {
   num: (key: string, label: T3, def: number, unit = "mm", min = 1, max = 100000, step = 10): ParamDef => ({ key, label, kind: "number", def, unit, min, max, step }),
   int: (key: string, label: T3, def: number, min: number, max: number): ParamDef => ({ key, label, kind: "number", def, min, max, step: 1, unit: "" }),
   select: (key: string, label: T3, def: string, options: [string, T3][]): ParamDef => ({ key, label, kind: "select", def, options }),
+  text: (key: string, label: T3, def = ""): ParamDef => ({ key, label, kind: "text", def }),
 };
 const L = {
   size: t3("Medida do tubo", "Tube size", "Medida del tubo"),
@@ -414,8 +415,84 @@ export function jboxGeom(p: Params) {
   return { W, L, H, Hb, lidH, d, e, glands, dc, pins, conns, flat, gLen: d * 1.15, cLen: 5 + dc * 0.9 };
 }
 
+// ------------------------------------------------------------ cotovelo de parede em latão com tubo de cobre dobrado
+/** lê "reto, ângulo, reto, ângulo, …" (mm e graus; ângulo + = vira à esquerda, no plano da placa) */
+export function parseBendPath(txt: string): { L: number[]; A: number[] } {
+  const v = String(txt ?? "").split(/[\s;,]+/).map(Number).filter((x) => Number.isFinite(x));
+  const L: number[] = [], A: number[] = [];
+  let i = 0;
+  for (; i < v.length; i += 2) {
+    const len = Math.max(0, v[i]), ang = i + 1 < v.length ? Math.max(-170, Math.min(170, v[i + 1])) : 0;
+    if (L.length && A[A.length - 1] === 0) L[L.length - 1] += len; else L.push(len);
+    if (i + 1 < v.length) A.push(ang);
+  }
+  while (A.length >= L.length) A.pop();
+  if (!L.length || L.every((x) => x <= 0)) return { L: [60], A: [] };
+  return { L, A };
+}
+/** geometria: corpo, placa com orelhas, saída roscada (+Z), boca do tubo (−Y) e percurso do tubo no plano XY */
+export function wallElbowDims(p: Params) {
+  const o = odOf(p.size as string), [D, Lt] = bsp(p.thread as string);
+  const rb = D / 2 + 2.5; // corpo
+  const ro = o / 2 + Math.max(2.2, o * 0.3); // bossa da boca do tubo
+  const zb = -rb; // costas da placa (encosta à parede)
+  const tp = Math.max(3, D * 0.16); // espessura da placa
+  const yS = -(rb + Math.max(10, o * 1.6)); // boca do tubo
+  const sock = Math.max(7, o * 1.1); // profundidade da boca
+  const zt0 = rb * 0.6, zt1 = zt0 + 4 + Lt; // rosca macho na saída
+  const earR = Math.max(6, D * 0.32), earX = rb + earR + 2, hole = Math.max(2.2, earR * 0.42);
+  const { L, A } = parseBendPath(String(p.path ?? ""));
+  // percurso: começa dentro da boca e segue em −Y
+  const pts: Vec3[] = [[0, yS + sock - 0.5, 0]];
+  let d: [number, number] = [0, -1], at: [number, number] = [0, yS];
+  pts.push([0, yS, 0]);
+  L.forEach((len, i) => {
+    at = [at[0] + d[0] * len, at[1] + d[1] * len];
+    pts.push([at[0], at[1], 0]);
+    if (i < A.length) {
+      const a = (A[i] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      d = [d[0] * c - d[1] * s, d[0] * s + d[1] * c];
+    }
+  });
+  // o raio que cabe em todas as curvas
+  let R = Math.max(o, Number(p.R) || 3 * o);
+  const tg = A.map((a) => Math.tan((Math.abs(a) * Math.PI) / 360));
+  for (let i = 0; i < L.length; i++) {
+    const t = (i > 0 ? tg[i - 1] : 0) + (i < tg.length ? tg[i] : 0);
+    const avail = L[i] + (i === 0 ? 0 : 0) - 0.5;
+    if (t > 0 && R * t > avail) R = Math.max(o * 0.6, avail / t);
+  }
+  const end = pts[pts.length - 1], prev = pts[pts.length - 2];
+  const len = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
+  const dirEnd: Vec3 = [(end[0] - prev[0]) / len, (end[1] - prev[1]) / len, 0];
+  return { o, D, Lt, rb, ro, zb, tp, yS, sock, zt0, zt1, earR, earX, hole, pts: pts.filter((q, i) => i === 0 || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) > 0.01), R, end, dirEnd, tubeLen: L.reduce((a, b) => a + b, 0) + sock };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
+  {
+    id: "wall_elbow_tube",
+    cat: "fittings",
+    name: t3("Cotovelo de parede em latão com tubo de cobre dobrado", "Brass wall-plate elbow with bent copper tube", "Codo de pared de latón con tubo de cobre curvado"),
+    desc: t3("Cotovelo em latão com placa de fixação (duas orelhas furadas), saída roscada perpendicular à parede (rosca macho por fora, fêmea por dentro) e tubo de cobre fino brasado na boca, dobrado no plano da placa segundo o percurso (reto mm, ângulo °, reto, …).", "Brass elbow with wall plate (two drilled ears), threaded outlet perpendicular to the wall (male outside, female inside) and a thin copper tube brazed into the socket, bent in the plate plane along the path (straight mm, angle °, straight, …).", "Codo de latón con placa de fijación (dos orejas taladradas), salida roscada perpendicular a la pared (macho por fuera, hembra por dentro) y tubo de cobre fino soldado, curvado según el recorrido."),
+    keywords: "cotovelo joelho parede placa fixacao orelhas latao tubo cobre dobrado capilar curvas brasado rosca macho femea wall plate elbow bent tube codo pared",
+    web: t3("cotovelo de parede latão tubo cobre", "brass wall plate elbow copper tube", "codo pared latón tubo cobre"),
+    params: [
+      P.size("size", L.size, '1/4"'),
+      P.select("thread", t3("Rosca da saída", "Outlet thread", "Rosca de salida"), '1/2"', BSP_OPTS.slice(1, 6)),
+      P.text("path", t3("Percurso do tubo (reto mm, ângulo °, reto, …)", "Tube path (straight mm, angle °, straight, …)", "Recorrido del tubo (recto mm, ángulo °, recto, …)"), "25, 90, 100, -135, 40, 45, 160, 90, 60"),
+      P.num("R", t3("Raio das dobras", "Bend radius", "Radio de curvado"), 18, "mm", 3, 500, 1),
+    ],
+    ports: (p) => {
+      const W = wallElbowDims(p);
+      return [port("a", "Ponta do tubo", W.end, W.dirEnd, p.size as string, 0), { id: "b", name: "Saída roscada", pos: [0, 0, W.zt1], dir: [0, 0, 1], od: W.D, stub: 0 }];
+    },
+    color: BRASS,
+    mass: (p) => {
+      const W = wallElbowDims(p), w = Math.max(0.6, W.o * 0.1);
+      return (Math.PI * (W.o * W.o - (W.o - 2 * w) ** 2) / 4) * W.tubeLen * 8.94e-6 + W.D * W.D * W.D * 8.5e-6 * 4;
+    },
+  },
   {
     id: "bend_angle",
     cat: "fittings",

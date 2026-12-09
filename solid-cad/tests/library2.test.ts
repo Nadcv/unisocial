@@ -29,6 +29,7 @@ const VARIANTS: [string, Params[]][] = [
   ["u_bend", [{ kind: "bent" }, { size: '1-1/8"' }]],
   ["tee", [{ size: '5/8"', branch: '5/8"' }, { size: '1-1/8"', branch: '7/8"' }, { size: '3/8"', branch: '1/4"' }]],
   ["copper_fork", [{}, { size: '5/8"', W: 120, H: 40, Hc: 40, R: 20 }, { size: '3/8"', W: 600, H: 300, Hc: 100 }]],
+  ["wall_elbow_tube", [{}, { size: '3/8"', thread: '3/4"', path: "40, 90, 30", R: 60 }, { path: "10" }, { path: "abc" }, { size: '1/8"', thread: '1/4"', path: "15,-170,15,170,15" }]],
   ["copper_header", [{}, { n: 4, gap: 20, size: '7/8"', branch: '5/8"' }, { n: 1 }]],
   ["offset_bend", ["30", "60", "90"].map((angle) => ({ angle, H: 20 }))],
   ["crossover", [{ H: 5, F: 5 }, { size: '7/8"' }]],
