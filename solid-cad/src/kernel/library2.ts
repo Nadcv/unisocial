@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,49 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  pipe_clamp_split: (p) => {
+    const C = clampDims(p), { d, W, H, T, xb, rb, tp, yTop, yc } = C, out: S[] = [];
+    const STEELc = "#c3c8ce", ZINC = "#d9dde2";
+    for (const x of C.xs) {
+      // duas metades com junta a meio, furo estriado e bolsas por cima e por baixo
+      for (const half of [0, 1]) {
+        const y0 = half ? yc + 0.6 : yTop - H, y1 = half ? yTop : yc - 0.6;
+        let blk = box([x - W / 2, y0, -T / 2], [x + W / 2, y1, T / 2]) as S;
+        // arestas boleadas nos cantos de fora
+        const ry = half ? y1 : y0;
+        for (const sx of [-1, 1]) blk = blk.cut(box([x + sx * W / 2 - (sx > 0 ? 3 : 0), ry - (half ? 3 : 0), -T / 2 - 1], [x + sx * W / 2 + (sx > 0 ? 0 : 3), ry + (half ? 0 : 3), T / 2 + 1])).fuse(cyl(3, [x + sx * (W / 2 - 3), ry - (half ? 3 : -3), -T / 2], [x + sx * (W / 2 - 3), ry - (half ? 3 : -3), T / 2])) as S;
+        blk = blk.cut(cyl(d / 2, [x, yc, -T], [x, yc, T])) as S;
+        for (const sx of [-1, 1]) blk = blk.cut(cyl(rb, [x + sx * xb, y0 - 1, 0], [x + sx * xb, y1 + 1, 0])) as S;
+        // bolsa (rebaixo) na face de fora, como nas peças injetadas
+        const pd = Math.min(5, (H / 2 - d / 2) * 0.5);
+        if (pd > 1.2) blk = blk.cut(box([x - W / 2 + 4, half ? y1 - pd : y0, -T / 2 + 4], [x + W / 2 - 4, half ? y1 + 1 : y0 + pd, T / 2 - 4]).cut(box([x - xb - rb - 2, y0 - 2, -T], [x - xb + rb + 2, y1 + 2, T])).cut(box([x + xb - rb - 2, y0 - 2, -T], [x + xb + rb + 2, y1 + 2, T])).cut(cyl(d / 2 + 2.5, [x, yc, -T], [x, yc, T])) as S) as S;
+        out.push(blk);
+      }
+      // estrias do furo
+      for (let z = -T / 2 + 3; z < T / 2 - 2; z += 2.4) out.push(pipe(d / 2 + 0.01, d / 2 - 0.5, [x, yc, z], [x, yc, z + 1]));
+      // parafusos: cabeça sextavada com anilha por cima da chapa, perno a sair por baixo
+      const yh = C.bracket ? yTop + tp : yTop;
+      for (const sx of [-1, 1]) {
+        const bx = x + sx * xb;
+        out.push(tint(cyl(rb * 2, [bx, yh, 0], [bx, yh + 1.2, 0]), ZINC), tint(hexAt(rb * 1.65, [bx, yh + 1.2, 0], [0, 1, 0], rb * 1.3), ZINC));
+        out.push(tint(cyl(rb - 0.4, [bx, yTop - H - rb * 3.5, 0], [bx, yh, 0]), ZINC));
+      }
+    }
+    if (C.bracket) {
+      // chapa dobrada: aba de cima com rasgo, duas pernas e abas de fixação
+      const L = C.Lb, Wb = T + 16, x0 = -L / 2, x1 = L / 2;
+      let top = box([x0, yTop, -Wb / 2], [x1, yTop + tp, Wb / 2]) as S;
+      top = top.cut(box([C.xs[0] - C.xb - rb, yTop - 1, -rb - 0.5], [C.xs[C.n - 1] + C.xb + rb, yTop + tp + 1, rb + 0.5])) as S;
+      out.push(tint(top, STEELc));
+      for (const sx of [-1, 1]) {
+        const xl = sx < 0 ? x0 : x1 - tp;
+        out.push(tint(box([xl, 0, -Wb / 2], [xl + tp, yTop + tp, Wb / 2]), STEELc));
+        const fx0 = sx < 0 ? x0 - 30 : x1, fx1 = sx < 0 ? x0 : x1 + 30;
+        out.push(tint(box([fx0, 0, -Wb / 2], [fx1, tp, Wb / 2]).cut(cyl(3.2, [(fx0 + fx1) / 2, -1, 0], [(fx0 + fx1) / 2, tp + 1, 0])) as S, STEELc));
+      }
+    }
+    return out;
+  },
   scroll_real: (p) => {
     const C = scrollDims(p), { R, H, os, od, yb, ySuc, yTerm } = C, out: S[] = [];
     const RUB = "#2a2a2a", STEELc = "#9aa0a6", BLK = "#1a1b1d";

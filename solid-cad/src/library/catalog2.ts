@@ -595,6 +595,20 @@ export function drierDims(p: Params) {
   return { o, D, Lc, flare, half };
 }
 
+// ------------------------------------------------------------ abraçadeiras de tubo de duas metades (plástico) em suporte de chapa
+export const CLAMP_COLORS: [string, T3][] = [["#3f6e9a", t3("Azul", "Blue", "Azul")], ["#26292d", t3("Preto", "Black", "Negro")], ["#8a9097", t3("Cinzento", "Grey", "Gris")], ["#3d7a4a", t3("Verde", "Green", "Verde")]];
+export function clampDims(p: Params) {
+  const d = p.size === "custom" ? Math.max(6, Number(p.od) || 22) : odOf(p.size as string);
+  const big = d > 42;
+  const W = d + (big ? 40 : 30), H = d + (big ? 30 : 24), T = big ? 38 : 30, xb = d / 2 + (big ? 11 : 8), rb = big ? 4.2 : 3.2;
+  const n = Math.max(1, Math.min(8, Math.round(Number(p.n) || 3))), pitch = Math.max(W + 10, Number(p.pitch) || 130);
+  const bracket = p.bracket !== "no", hl = Math.max(20, Number(p.hl) || 90), tp = 2;
+  const xs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * pitch);
+  const yTop = bracket ? hl : H; // face de baixo da chapa de cima (as abraçadeiras ficam penduradas)
+  const yc = yTop - H / 2; // eixo dos tubos
+  return { d, W, H, T, xb, rb, n, pitch, bracket, hl, tp, xs, yTop, yc, Lb: (n - 1) * pitch + W + 50 };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1129,6 +1143,30 @@ export const LIBRARY2: LibDef[] = [
     colorOf: (p) => insulation(String(p.type)).color,
   },
   // ---------------------------------------------------------- refrigeração: válvula de expansão termostática detalhada
+  {
+    id: "pipe_clamp_split",
+    cat: "fittings",
+    name: t3("Abraçadeiras de tubo de duas metades em suporte de chapa", "Split pipe clamps on sheet bracket", "Abrazaderas de tubo de dos mitades en soporte de chapa"),
+    desc: t3("Abraçadeiras de plástico de duas metades com furo estriado, dois parafusos com cabeça sextavada por cima e pernos por baixo, penduradas numa chapa dobrada com rasgo e duas pernas (ou só as abraçadeiras). N.º de abraçadeiras, passo, medida do tubo e cor à escolha.", "Two-half plastic clamps with ribbed bore, two hex bolts on top and studs below, hanging from a bent sheet with slot and two legs (or clamps only). Number, pitch, tube size and colour selectable.", "Abrazaderas de plástico de dos mitades con agujero estriado, tornillos, colgadas de una chapa doblada con ranura y dos patas."),
+    keywords: "abracadeira abracadeiras clips clipes tubo duas metades plastico azul suporte chapa fixacao tubagem pipe clamp split twin bracket abrazadera soporte",
+    web: t3("abraçadeira de tubo duas metades", "split pipe clamp", "abrazadera de tubo dos mitades"),
+    params: [
+      P.select("size", t3("Medida do tubo", "Tube size", "Medida del tubo"), '7/8"', [...TUBE_SIZES.map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]), ["custom", t3("Outro diâmetro", "Other diameter", "Otro diámetro")]]),
+      P.num("od", t3("Diâmetro (outro)", "Diameter (other)", "Diámetro (otro)"), 22, "mm", 6, 170, 0.5),
+      P.int("n", t3("N.º de abraçadeiras", "Number of clamps", "N.º de abrazaderas"), 3, 1, 8),
+      P.num("pitch", t3("Passo entre abraçadeiras", "Clamp pitch", "Paso entre abrazaderas"), 130, "mm", 20, 1000, 5),
+      P.select("bracket", t3("Suporte de chapa", "Sheet bracket", "Soporte de chapa"), "yes", [["yes", t3("Sim (chapa dobrada com rasgo)", "Yes (bent sheet with slot)", "Sí")], ["no", t3("Só as abraçadeiras", "Clamps only", "Solo abrazaderas")]]),
+      P.num("hl", t3("Altura do suporte", "Bracket height", "Altura del soporte"), 90, "mm", 20, 1000, 5),
+      P.select("color", t3("Cor", "Colour", "Color"), "#3f6e9a", CLAMP_COLORS),
+    ],
+    ports: (p) => {
+      const C = clampDims(p);
+      return C.xs.flatMap((x, i) => [wport(`t${i + 1}a`, `Tubo ${i + 1} (frente)`, [x, C.yc, C.T / 2], [0, 0, 1], C.d, 0), wport(`t${i + 1}b`, `Tubo ${i + 1} (trás)`, [x, C.yc, -C.T / 2], [0, 0, -1], C.d, 0)]);
+    },
+    color: "#3f6e9a",
+    colorOf: (p) => String(p.color || "#3f6e9a"),
+    mass: (p) => { const C = clampDims(p); return Math.round((C.n * C.W * C.H * C.T * 0.9e-6 * 0.6 + (C.bracket ? C.Lb * 60 * 2 * 7.9e-6 : 0)) * 100) / 100; },
+  },
   {
     id: "scroll_real",
     cat: "compressors",
