@@ -487,6 +487,16 @@ export function svDims(p: Params) {
   return { fk, Df, of, o, rb, tp, Hb, yf, ys, nf, Lf, cf, xf, xs, rc, Lc, sock, yb, Lt, earR, earX, hole, svc: p.svc !== "no", cap: p.cap !== "no", tube: p.tube !== "no" };
 }
 
+// ------------------------------------------------------------ válvula solenoide de corpo redondo (de ângulo, induzido na horizontal)
+export function solRoundDims(p: Params) {
+  const o = odOf(p.size as string), oi = odOf((p.size2 as string) || (p.size as string));
+  const Rl = Math.max(o / 2 + 7, 16), Rt = Rl * 1.17;
+  const H1 = Rl * 1.7, H = H1 + Rl * 1.25; // corpo: parte de baixo e copo de cima
+  const ya = H1 * 0.45, rt = Math.max(6, Rl * 0.36), xa0 = Rl + 7, La = Rl * 2.7; // tubo do induzido (+X)
+  const yi = H1 + (H - H1) * 0.4, Ls = Math.max(25, Number(p.Ls) || 40);
+  return { o, oi, Rl, Rt, H1, H, ya, rt, xa0, La, yi, Ls, coil: p.coil === "yes" };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1142,6 +1152,29 @@ export const LIBRARY2: LibDef[] = [
     ports: (p) => solPorts(p),
     color: "#c8a23c",
     mass: (p) => (p.coil === "yes" ? 0.45 : 0.25) + solGeom(p).B / 200,
+  },
+  {
+    id: "solenoid_round",
+    cat: "valves",
+    name: t3("Válvula solenoide de corpo redondo (ângulo)", "Round-body solenoid valve (angle)", "Válvula solenoide de cuerpo redondo (ángulo)"),
+    desc: t3("Corpo em latão redondo em dois diâmetros com tampa cravada em cima, entrada de cobre de lado no copo, saída de cobre em baixo e tubo do induzido em inox na horizontal, com furo roscado na ponta para fixar a bobina (opcional, com ficha DIN).", "Round brass body in two diameters with crimped top cover, copper inlet on the side of the cup, copper outlet below and horizontal stainless armature tube with tapped end to hold the coil (optional, DIN plug).", "Cuerpo de latón redondo en dos diámetros con tapa engastada, entrada de cobre lateral, salida abajo y tubo del inducido horizontal en inox."),
+    keywords: "valvula solenoide electrovalvula corpo redondo angulo induzido horizontal inox bobina latao cobre odf solenoid valve round body angle armature coil electrovalvula",
+    web: t3("válvula solenoide de ângulo", "angle solenoid valve", "válvula solenoide de ángulo"),
+    params: [
+      P.size("size", t3("Saída (em baixo)", "Outlet (below)", "Salida (abajo)"), '5/8"'),
+      P.size("size2", t3("Entrada (de lado)", "Inlet (side)", "Entrada (lateral)"), '1/2"'),
+      P.num("Ls", t3("Comprimento das pontas de cobre", "Copper stub length", "Largo de los tubos de cobre"), 40, "mm", 25, 500, 5),
+      P.select("coil", t3("Bobina", "Coil", "Bobina"), "no", [["no", t3("Sem bobina", "No coil", "Sin bobina")], ["yes", t3("Com bobina e ficha DIN", "With coil and DIN plug", "Con bobina")]]),
+    ],
+    ports: (p) => {
+      const V = solRoundDims(p);
+      return [port("in", "Entrada (ODF)", [-(V.Rt + V.Ls), V.yi, 0], [-1, 0, 0], (p.size2 as string) || (p.size as string), 0), port("out", "Saída (ODF)", [0, -V.Ls, 0], [0, -1, 0], p.size as string, 0)];
+    },
+    color: BRASS,
+    mass: (p) => {
+      const V = solRoundDims(p);
+      return Math.round((V.Rt * V.Rt * V.H * Math.PI * 8.5e-6 * 0.45 + (V.coil ? 0.3 : 0)) * 100) / 100;
+    },
   },
   {
     id: "press_reg",

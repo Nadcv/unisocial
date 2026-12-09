@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,36 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  solenoid_round: (p) => {
+    const V = solRoundDims(p), BRASS = "#c8a23c", INOX = "#c9ced3", out: S[] = [];
+    const { o, oi, Rl, Rt, H1, H, ya, rt, xa0, La, yi, Ls } = V;
+    // corpo: parte de baixo, transição chanfrada, copo de cima com tampa rebaixada e rebordo cravado
+    let body = revolveY([[0, 0], [o / 2 + 3, 0], [Rl * 0.82, 2.5], [Rl, 4], [Rl, H1 - 2], [Rt, H1 + 3], [Rt, H - 2], [Rt - 1.2, H], [Rt - 3, H], [Rt - 3.4, H - 1.6], [0, H - 1.6]]) as S;
+    // bossa do induzido (+X) e bossa da entrada (−X)
+    body = body.fuse(cyl(rt + 4.5, [0, ya, 0], [xa0, ya, 0])).fuse(cyl(rt + 6, [xa0 - 4, ya, 0], [xa0, ya, 0])) as S;
+    body = body.fuse(cyl(oi / 2 + 3.2, [-(Rt + 6), yi, 0], [0, yi, 0])) as S;
+    // bocas ODF
+    body = body.cut(cyl(o / 2 + 0.05, [0, -1, 0], [0, Math.max(8, o * 0.8), 0])).cut(cyl(oi / 2 + 0.05, [-(Rt + 7), yi, 0], [-(Rt - Math.max(8, oi * 0.8)), yi, 0])) as S;
+    out.push(tint(body, BRASS));
+    // tampa: disco ligeiramente rebaixado e anel cravado
+    out.push(tint(pipe(Rt - 0.2, Rt - 3.6, [0, H - 0.6, 0], [0, H + 0.6, 0]), BRASS));
+    // tubo do induzido em inox: anel de vedação, tubo, ponta chanfrada com furo roscado
+    out.push(tint(pipe(rt + 1.4, rt, [xa0, ya, 0], [xa0 + 1.2, ya, 0]), "#8c6a3a"));
+    const xe = xa0 + La;
+    const arm = revolveX([[xa0, 0], [xa0, rt], [xe - 2.5, rt], [xe - 2.5, rt - 0.3], [xe - 1.5, rt - 0.3], [xe, rt - 1.4], [xe, 0]], [0, ya, 0]).cut(cyl(Math.max(1.8, rt * 0.3), [xe - 9, ya, 0], [xe + 1, ya, 0])) as S;
+    out.push(tint(arm, INOX));
+    // pontas de cobre
+    const w = (d: number) => Math.max(0.8, d * 0.06);
+    out.push(tint(pipe(o / 2, o / 2 - w(o), [0, -Ls, 0], [0, Math.max(8, o * 0.8) - 0.5, 0]), COPPER));
+    out.push(tint(pipe(oi / 2, oi / 2 - w(oi), [-(Rt + Ls), yi, 0], [-(Rt - Math.max(8, oi * 0.8) + 0.5), yi, 0]), COPPER));
+    if (V.coil) {
+      const c0 = xa0 + 4, c1 = xe - 8, hb = rt + 13;
+      out.push(tint(box([c0, ya - hb, -hb], [c1, ya + hb, hb]).cut(cyl(rt + 0.4, [c0 - 1, ya, 0], [c1 + 1, ya, 0])) as S, "#1d1f22"));
+      out.push(tint(box([(c0 + c1) / 2 - 13, ya - 13, hb], [(c0 + c1) / 2 + 13, ya + 13, hb + 16]), "#4a4f55"));
+      out.push(tint(cyl(4.5, [c1, ya, 0], [c1 + 4, ya, 0]).cut(cyl(1.8, [c1 - 1, ya, 0], [c1 + 5, ya, 0])) as S, "#9aa0a6"));
+    }
+    return out;
+  },
   split_service_valve: (p) => {
     const V = svDims(p), BRASS = "#c8a23c", out: S[] = [];
     const { o, of, Df, rb, tp, Hb, yf, ys, nf, Lf, xf, xs, rc, Lc, yb, Lt, earR, earX, hole } = V;
