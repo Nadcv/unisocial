@@ -7,7 +7,10 @@ import type {
   FaceGeom,
   FaceRef,
   Feature,
+  HoleFeature,
   PartDoc,
+  SweepFeature,
+  LoftFeature,
   PlaneFrame,
   RevolveFeature,
   SketchFeature,
@@ -18,6 +21,7 @@ import { findProfiles, type Loop, type Region } from "../sketch/profiles.ts";
 import { add, dist, len, norm, scale, sub } from "../core/math.ts";
 import { buildLibrary, tubeSolid } from "./library.ts";
 import { importStepCached } from "./topo.ts";
+import { tapDrill } from "../core/holes.ts";
 
 type Shape3D = R.Shape3D;
 
@@ -192,6 +196,9 @@ function featureTool(
     const tool = f.type === "extrude" ? extrudeTool(f, sk, frame, body) : revolveTool(f, sk, frame);
     return { tool, op: f.op };
   }
+  if (f.type === "loft") return { tool: loftTool(f, features), op: f.op };
+  if (f.type === "sweep") return { tool: sweepTool(f, features), op: f.op };
+  if (f.type === "hole") return { tool: holeTool(f, features, body), op: "cut" };
   if (f.type === "import") {
     return null;
   }
@@ -219,6 +226,33 @@ export async function buildPart(part: PartDoc): Promise<BuildResult> {
         case "sketch":
         case "plane":
           break;
+        case "transformBody": {
+          if (!body) throw new Error("Não há corpo para transformar.");
+          if (f.mode === "scale") {
+            if (!(f.factor > 0)) throw new Error("O fator de escala tem de ser maior que zero.");
+            body = body.scale(f.factor, [0, 0, 0]) as Shape3D;
+            break;
+          }
+          const step = (s: Shape3D, k: number) => {
+            let t = s;
+            if (f.rx) t = t.rotate(f.rx * k, [0, 0, 0], [1, 0, 0]) as Shape3D;
+            if (f.ry) t = t.rotate(f.ry * k, [0, 0, 0], [0, 1, 0]) as Shape3D;
+            if (f.rz) t = t.rotate(f.rz * k, [0, 0, 0], [0, 0, 1]) as Shape3D;
+            return t.translate([f.dx * k, f.dy * k, f.dz * k]) as Shape3D;
+          };
+          if (f.mode === "move") body = step(body, 1);
+          else {
+            const orig: Shape3D = body;
+            let acc: Shape3D = orig;
+            const n = Math.max(1, Math.round(f.count ?? 1));
+            for (let k = 1; k <= n; k++) acc = acc.fuse(step(orig.clone(), k));
+            body = acc;
+          }
+          break;
+        }
+        case "loft":
+        case "sweep":
+        case "hole":
         case "extrude":
         case "revolve": {
           const t = featureTool(f, active, body)!;
@@ -338,6 +372,156 @@ export async function buildPart(part: PartDoc): Promise<BuildResult> {
     }
   }
   return { shape: body, errors, warnings };
+}
+
+
+// ------------------------------------------------------------ passagem, varrimento e furos
+
+function sketchOf(id: string, features: Feature[], what = "Esboço"): { sk: SketchFeature; frame: PlaneFrame } {
+  const sk = features.find((x) => x.id === id);
+  if (!sk || sk.type !== "sketch") throw new Error(`${what} em falta.`);
+  return { sk, frame: resolvePlane(sk.plane, features) };
+}
+
+/** Arame 3D do contorno exterior (maior região) de um esboço. */
+function outerWire(sk: SketchFeature, frame: PlaneFrame): { outer: R.Wire; holes: R.Wire[] } {
+  const regions = regionsOf(sk);
+  const reg = regions[0];
+  const w = (l: Loop) => ((loopDrawing(l).sketchOnPlane(rPlane(frame)) as unknown as R.Sketch).wire);
+  return { outer: w(reg.outer), holes: reg.holes.map(w) };
+}
+
+function loftTool(f: LoftFeature, features: Feature[]): Shape3D {
+  if (f.sketches.length < 2) throw new Error("A passagem precisa de pelo menos dois esboços (perfis).");
+  const wires = f.sketches.map((id, i) => {
+    const { sk, frame } = sketchOf(id, features, `Perfil ${i + 1}`);
+    return outerWire(sk, frame).outer;
+  });
+  const s = R.loft(wires, { ruled: !!f.ruled });
+  if (!s || R.measureShapeVolumeProperties(s).volume <= 1e-9) throw new Error("O kernel não conseguiu criar a passagem.");
+  return s;
+}
+
+/** Encadeia as linhas e arcos (não de construção) do esboço num caminho único. */
+export function pathEdges(sk: SketchFeature): { a: [number, number]; b: [number, number]; mid?: [number, number] }[] {
+  const P = (id: string): [number, number] => {
+    const p = sk.sketch.points.find((q) => q.id === id)!;
+    return [p.x, p.y];
+  };
+  type Seg = { ia: string; ib: string; mid?: [number, number] };
+  const segs: Seg[] = [];
+  for (const e of sk.sketch.entities) {
+    if (e.construction) continue;
+    if (e.type === "line") segs.push({ ia: e.p1, ib: e.p2 });
+    else if (e.type === "arc") {
+      const c = P(e.c), a = P(e.p1), b = P(e.p2);
+      const r = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const a1 = Math.atan2(a[1] - c[1], a[0] - c[0]);
+      let a2 = Math.atan2(b[1] - c[1], b[0] - c[0]);
+      if (a2 <= a1) a2 += Math.PI * 2;
+      const am = (a1 + a2) / 2;
+      segs.push({ ia: e.p1, ib: e.p2, mid: [c[0] + r * Math.cos(am), c[1] + r * Math.sin(am)] });
+    }
+  }
+  if (!segs.length) throw new Error("O esboço do caminho não tem linhas nem arcos.");
+  // começar por uma extremidade solta, se houver
+  const deg = new Map<string, number>();
+  for (const s of segs) for (const id of [s.ia, s.ib]) deg.set(id, (deg.get(id) ?? 0) + 1);
+  const close = (u: string, v: string) => u === v || Math.hypot(P(u)[0] - P(v)[0], P(u)[1] - P(v)[1]) < 1e-6;
+  let start = segs.find((s) => deg.get(s.ia) === 1) ?? segs.find((s) => deg.get(s.ib) === 1) ?? segs[0];
+  let cur = deg.get(start.ia) === 1 || deg.get(start.ib) !== 1 ? start.ia : start.ib;
+  const left = new Set(segs);
+  const out: { a: [number, number]; b: [number, number]; mid?: [number, number] }[] = [];
+  let next: Seg | undefined = start;
+  while (next) {
+    left.delete(next);
+    const fwd = close(next.ia, cur);
+    const from = fwd ? next.ia : next.ib, to = fwd ? next.ib : next.ia;
+    out.push({ a: P(from), b: P(to), mid: next.mid });
+    cur = to;
+    next = [...left].find((s) => close(s.ia, cur) || close(s.ib, cur));
+  }
+  if (left.size) throw new Error("O caminho tem de ser uma única cadeia ligada de linhas e arcos.");
+  return out;
+}
+
+function sweepTool(f: SweepFeature, features: Feature[]): Shape3D {
+  const prof = sketchOf(f.sketchId, features, "Esboço do perfil");
+  const path = sketchOf(f.pathId, features, "Esboço do caminho");
+  if (f.sketchId === f.pathId) throw new Error("O perfil e o caminho têm de estar em esboços diferentes.");
+  const edges = pathEdges(path.sk).map((s) => {
+    const A = toWorld(path.frame, s.a), B = toWorld(path.frame, s.b);
+    return s.mid ? R.makeThreePointArc(A, toWorld(path.frame, s.mid), B) : R.makeLine(A, B);
+  });
+  const spine = R.assembleWire(edges);
+  const { outer, holes } = outerWire(prof.sk, prof.frame);
+  const sw = (w: R.Wire) => R.genericSweep(w, spine, { frenet: true, transitionMode: "right" }) as Shape3D;
+  let s = sw(outer);
+  for (const h of holes) s = s.cut(sw(h));
+  if (!s || R.measureShapeVolumeProperties(s).volume <= 1e-9) throw new Error("O kernel não conseguiu varrer o perfil (o perfil deve cruzar o início do caminho).");
+  return s;
+}
+
+/** Pontos onde furar: entidades «ponto» e centros de círculos do esboço. */
+export function holePoints(sk: SketchFeature): [number, number][] {
+  const P = (id: string): [number, number] => {
+    const p = sk.sketch.points.find((q) => q.id === id)!;
+    return [p.x, p.y];
+  };
+  const out: [number, number][] = [];
+  for (const e of sk.sketch.entities) {
+    if (e.type === "point") out.push(P(e.p));
+    else if (e.type === "circle" && !e.construction) out.push(P(e.c));
+  }
+  return out;
+}
+
+function holeTool(f: HoleFeature, features: Feature[], body: Shape3D | null): Shape3D {
+  const { sk, frame } = sketchOf(f.sketchId, features);
+  const pts = holePoints(sk);
+  if (!pts.length) throw new Error("Desenhe pontos (ou círculos) no esboço para marcar os furos.");
+  if (!(f.d > 0)) throw new Error("O diâmetro tem de ser maior que zero.");
+  const n = norm(frame.normal);
+  const dir: Vec3 = f.reverse ? n : scale(n, -1); // para dentro do material
+  const L = f.through ? bodySize(body) * 2 + 10 : f.depth;
+  if (!(L > 0)) throw new Error("A profundidade tem de ser maior que zero.");
+  const d = f.kind === "tapped" ? tapDrill(f.d) : f.d;
+  const r = d / 2;
+  // perfil de revolução (x = raio, y = profundidade para dentro), começa 0,5 mm fora da face
+  const prof: [number, number][] = [[0, -0.5]];
+  let topR = r, topY = -0.5;
+  if (f.kind === "cbore" && (f.cboreD ?? 0) > d && (f.cboreDepth ?? 0) > 0) {
+    prof.push([f.cboreD! / 2, -0.5], [f.cboreD! / 2, f.cboreDepth!]);
+    topY = f.cboreDepth!;
+  } else if (f.kind === "csink" && (f.csinkD ?? 0) > d) {
+    const ang = ((f.csinkAngle ?? 90) * Math.PI) / 360;
+    const h = (f.csinkD! / 2 - r) / Math.tan(ang);
+    prof.push([f.csinkD! / 2 + 0.5 * Math.tan(ang), -0.5]);
+    topY = h;
+  } else if (f.kind === "tapped") {
+    // pequeno chanfro de entrada até ao diâmetro nominal
+    prof.push([f.d / 2 + 0.5, -0.5]);
+    topY = f.d / 2 - r;
+  } else prof.push([r, -0.5]);
+  void topR;
+  prof.push([r, Math.max(topY, 0)]);
+  const tip = !f.through && f.drillTip !== false ? r / Math.tan((118 * Math.PI) / 360) : 0;
+  prof.push([r, L], [0, L + tip]);
+  // desenhar no plano local XY e rodar para cada ponto
+  let pen = R.draw(prof[0]);
+  for (const p of prof.slice(1)) pen = pen.lineTo(p) as R.DrawingPen;
+  const base = (pen.close().sketchOnPlane("XY") as unknown as R.Sketch).revolve([0, 1, 0], { origin: [0, 0, 0] }) as Shape3D;
+  // eixo local +Y → dir
+  const ax: Vec3 = [dir[2], 0, -dir[0]];
+  const tools: Shape3D[] = [];
+  for (const p of pts) {
+    let t = base.clone();
+    const c = Math.max(-1, Math.min(1, dir[1]));
+    const ang = (Math.acos(c) * 180) / Math.PI;
+    if (ang > 1e-6) t = t.rotate(ang, [0, 0, 0], len(ax) > 1e-9 ? norm(ax) : [1, 0, 0]) as Shape3D;
+    tools.push(t.translate(toWorld(frame, p)) as Shape3D);
+  }
+  return fuseAll(tools)!;
 }
 
 // ------------------------------------------------------------ informação de faces/arestas

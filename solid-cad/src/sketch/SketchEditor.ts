@@ -5,6 +5,7 @@ import { toWorld } from "../core/planes.ts";
 import { fmt, uid } from "../core/math.ts";
 import type { Viewport3D } from "../ui/Viewport3D.ts";
 import { ORIGIN_ID, solveSketch, type SolveResult } from "./solver.ts";
+import * as Ops from "./sketchOps.ts";
 import { ccw, circleFrom3, filletCorner, intersect, onPrim, paramOf, primOf } from "./geom.ts";
 
 export type SketchTool =
@@ -1246,6 +1247,87 @@ export class SketchEditor {
     this.cleanupDangling();
     this.selection = [];
     this.solve();
+  }
+
+  // ------------------------------------------------------------ comandos sobre a seleção
+
+  /** Ids selecionados (entidades e pontos). */
+  get selectedIds(): string[] {
+    return [...this.selection];
+  }
+
+  /** Linhas selecionadas (para escolher o espelho). */
+  selectedLines(): string[] {
+    return this.selection.filter((id) => this.ent(id)?.type === "line");
+  }
+
+  /** Centro de rotação por omissão: centro do círculo/arco selecionado, ou um ponto selecionado, ou a origem. */
+  selectionCenter(): Vec2 {
+    for (const id of this.selection) {
+      const e = this.ent(id);
+      if (e && (e.type === "circle" || e.type === "arc")) return this.P(e.c);
+    }
+    const p = this.selection.find((id) => this.sk.points.some((q) => q.id === id) && !this.ent(id));
+    return p ? this.P(p) : [0, 0];
+  }
+
+  /** Aplica um comando de edição; o resultado (novas entidades) fica selecionado. */
+  runOp(what: string, fn: (sk: SketchData, sel: string[]) => string[] | void): boolean {
+    if (!this.selection.length) {
+      this.flash("Selecione primeiro as entidades (clique ou caixa).");
+      this.notify();
+      this.vp.requestRender();
+      return false;
+    }
+    const sel = [...this.selection];
+    let made: string[] | void = [];
+    try {
+      const ok = this.tryChange(() => {
+        made = fn(this.sk, sel);
+      }, what);
+      if (!ok) return false;
+    } catch (e) {
+      this.undo();
+      this.flash(e instanceof Error ? e.message : String(e));
+      this.notify();
+      this.vp.requestRender();
+      return false;
+    }
+    if (made && (made as string[]).length) this.selection = made as string[];
+    this.notify();
+    this.vp.requestRender();
+    return true;
+  }
+
+  offsetSelection(d: number) {
+    return this.runOp("O deslocamento", (sk, sel) => Ops.offsetEntities(sk, sel, d));
+  }
+  mirrorSelection(lineId: string) {
+    return this.runOp("O espelho", (sk, sel) => Ops.mirrorEntities(sk, sel, lineId));
+  }
+  moveSelection(dx: number, dy: number, copy: boolean) {
+    return this.runOp(copy ? "A cópia" : "O movimento", (sk, sel) =>
+      copy ? Ops.copyEntities(sk, Ops.selectedEntities(sk, sel), Ops.translate(dx, dy)) : Ops.moveEntities(sk, sel, Ops.translate(dx, dy), [ORIGIN_ID]),
+    );
+  }
+  rotateSelection(deg: number, c: Vec2, copy: boolean) {
+    return this.runOp("A rotação", (sk, sel) =>
+      copy ? Ops.copyEntities(sk, Ops.selectedEntities(sk, sel), Ops.rotate(deg, c)) : Ops.moveEntities(sk, sel, Ops.rotate(deg, c), [ORIGIN_ID]),
+    );
+  }
+  scaleSelection(k: number, c: Vec2, copy: boolean) {
+    const m = (p: Vec2): Vec2 => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k];
+    return this.runOp("A escala", (sk, sel) => {
+      if (copy) return Ops.copyEntities(sk, Ops.selectedEntities(sk, sel), m, false, k);
+      Ops.moveEntities(sk, sel, m, [ORIGIN_ID]);
+      for (const e of Ops.selectedEntities(sk, sel)) if (e.type === "circle") e.r *= k;
+    });
+  }
+  linearPatternSelection(dx: number, dy: number, n: number) {
+    return this.runOp("O padrão", (sk, sel) => Ops.linearPattern(sk, sel, dx, dy, n));
+  }
+  circularPatternSelection(c: Vec2, n: number, total: number) {
+    return this.runOp("O padrão", (sk, sel) => Ops.circularPattern(sk, sel, c, n, total));
   }
 
   toggleConstruction() {

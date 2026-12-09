@@ -241,7 +241,66 @@ export interface TubeFeature extends FeatureBase {
   insulation?: number;
 }
 
+/** Passagem (loft) entre perfis de vários esboços, pela ordem dada. */
+export interface LoftFeature extends FeatureBase {
+  type: "loft";
+  sketches: string[];
+  op: BoolOp;
+  /** superfícies regradas (retas entre perfis) */
+  ruled?: boolean;
+}
+
+/** Varrimento de um perfil fechado ao longo de um caminho (linhas e arcos de outro esboço). */
+export interface SweepFeature extends FeatureBase {
+  type: "sweep";
+  sketchId: string;
+  pathId: string;
+  op: BoolOp;
+}
+
+export type HoleKind = "simple" | "cbore" | "csink" | "tapped";
+
+/** Assistente de furos: um furo normalizado em cada ponto do esboço. */
+export interface HoleFeature extends FeatureBase {
+  type: "hole";
+  sketchId: string;
+  kind: HoleKind;
+  /** tamanho normalizado escolhido (M6…), vazio = personalizado */
+  size?: string;
+  /** diâmetro do furo (no roscado: diâmetro nominal, o furo usa a broca de roscar) */
+  d: number;
+  depth: number;
+  through?: boolean;
+  cboreD?: number;
+  cboreDepth?: number;
+  csinkD?: number;
+  csinkAngle?: number;
+  /** ponta cónica de broca (118°) nos furos cegos */
+  drillTip?: boolean;
+  reverse?: boolean;
+}
+
+/** Mover / copiar / escalar o corpo. */
+export interface TransformBodyFeature extends FeatureBase {
+  type: "transformBody";
+  mode: "move" | "copy" | "scale";
+  dx: number;
+  dy: number;
+  dz: number;
+  /** rotações em graus em torno de X, Y e Z (pela origem) */
+  rx: number;
+  ry: number;
+  rz: number;
+  factor: number;
+  /** número de cópias (modo copiar) */
+  count?: number;
+}
+
 export type Feature =
+  | LoftFeature
+  | SweepFeature
+  | HoleFeature
+  | TransformBodyFeature
   | LibraryFeature
   | TubeFeature
   | SketchFeature

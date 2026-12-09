@@ -26,6 +26,8 @@ import { SketchEditor, TOOL_LABELS, type EditorInfo, type SketchTool } from "../
 import { MATERIALS } from "../core/store.ts";
 import type { Port } from "../core/types.ts";
 import { libDef, libPorts } from "../library/catalog.ts";
+import { METRIC } from "../core/holes.ts";
+import { findProfiles } from "../sketch/profiles.ts";
 import { applyLibParams, getLang, libFeatureOf } from "../library/parts.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
 import { saveUserLib } from "../library/userlib.ts";
@@ -71,9 +73,24 @@ const FEATURE_ICON: Record<FeatureType, string> = {
   circularPattern: "circularPattern",
   mirror: "mirror",
   import: "import",
+  loft: "loft",
+  sweep: "sweep",
+  hole: "hole",
+  transformBody: "move",
 };
 
+/** Esboços consumidos por uma operação (ficam por baixo dela na árvore). */
+const usedSketches = (f: Feature): string[] =>
+  f.type === "extrude" || f.type === "revolve" || f.type === "hole"
+    ? [f.sketchId]
+    : f.type === "sweep"
+      ? [f.sketchId, f.pathId]
+      : f.type === "loft"
+        ? f.sketches
+        : [];
+
 const featureIcon = (f: Feature) =>
+  f.type === "transformBody" ? (f.mode === "scale" ? "scaleBody" : f.mode === "copy" ? "copyBody" : "move") :
   f.type === "extrude" && f.op === "cut" ? "cutExtrude" : f.type === "revolve" && f.op === "cut" ? "cutRevolve" : FEATURE_ICON[f.type];
 
 const BASE_NAMES: Record<string, string> = {
@@ -320,7 +337,7 @@ export class PartMode implements Mode {
     const g = this.ctx.vp.sketchGroup;
     g.clear();
     const limit = part.rollback ?? part.features.length;
-    const used = new Set(part.features.flatMap((f) => (f.type === "extrude" || f.type === "revolve" ? [f.sketchId] : [])));
+    const used = new Set(part.features.flatMap(usedSketches));
     for (const f of part.features.slice(0, limit)) {
       if (f.type !== "sketch" || f.suppressed) continue;
       if (this.sketch?.featureId === f.id) continue;
@@ -622,6 +639,56 @@ export class PartMode implements Mode {
     return false;
   }
 
+  /** Comandos de edição de esboço (sobre as entidades selecionadas), com caixa de valores. */
+  private sketchOp(kind: "offset" | "mirror" | "move" | "copy" | "rotate" | "scale" | "lpattern" | "cpattern") {
+    const ed = this.sketch?.editor;
+    if (!ed) return;
+    if (!ed.selectedIds.length) return toast("Selecione primeiro as entidades do esboço (clique ou arraste uma caixa).");
+    if (kind === "mirror") {
+      const lines = ed.selectedLines();
+      if (!lines.length) return toast("Selecione também a linha que serve de espelho (de preferência uma linha de construção).");
+      const cl = lines.find((id) => ed.sk.entities.find((e) => e.id === id)?.construction) ?? lines[lines.length - 1];
+      ed.mirrorSelection(cl);
+      return;
+    }
+    const c = ed.selectionCenter();
+    const mem = (this.sketchOpMem ??= { d: 5, dx: 20, dy: 0, ang: 90, k: 2, n: 3, total: 360, cx: c[0], cy: c[1], copy: 0 });
+    mem.cx = c[0];
+    mem.cy = c[1];
+    const F: Record<string, { key: keyof typeof mem; label: string; unit?: string }[]> = {
+      offset: [{ key: "d", label: "Distância", unit: "mm" }],
+      move: [{ key: "dx", label: "ΔX", unit: "mm" }, { key: "dy", label: "ΔY", unit: "mm" }],
+      copy: [{ key: "dx", label: "ΔX", unit: "mm" }, { key: "dy", label: "ΔY", unit: "mm" }],
+      rotate: [{ key: "ang", label: "Ângulo", unit: "°" }, { key: "cx", label: "Centro X", unit: "mm" }, { key: "cy", label: "Centro Y", unit: "mm" }, { key: "copy", label: "Manter original (1 = copiar)" }],
+      scale: [{ key: "k", label: "Fator" }, { key: "cx", label: "Centro X", unit: "mm" }, { key: "cy", label: "Centro Y", unit: "mm" }, { key: "copy", label: "Manter original (1 = copiar)" }],
+      lpattern: [{ key: "dx", label: "Passo X", unit: "mm" }, { key: "dy", label: "Passo Y", unit: "mm" }, { key: "n", label: "Instâncias" }],
+      cpattern: [{ key: "n", label: "Instâncias" }, { key: "total", label: "Ângulo total", unit: "°" }, { key: "cx", label: "Centro X", unit: "mm" }, { key: "cy", label: "Centro Y", unit: "mm" }],
+    };
+    const titles: Record<string, string> = { offset: "Deslocar entidades", move: "Mover entidades", copy: "Copiar entidades", rotate: "Rodar entidades", scale: "Escalar entidades", lpattern: "Padrão linear de esboço", cpattern: "Padrão circular de esboço" };
+    const box = h("div", { class: "pm", style: "display:flex;flex-direction:column;gap:6px;min-width:260px" });
+    for (const f of F[kind]) box.append(numField(f.label, Number(mem[f.key]), (v) => ((mem[f.key] = v), undefined), { unit: f.unit }));
+    if (kind === "rotate" || kind === "scale" || kind === "cpattern") box.append(msg("info", "Centro proposto: o círculo/arco ou ponto selecionado (senão, a origem)."));
+    if (kind === "offset") box.append(msg("info", "Num contorno fechado, positivo desloca para fora e negativo para dentro."));
+    modal(titles[kind], box, [
+      { label: "Cancelar" },
+      {
+        label: "OK",
+        primary: true,
+        action: () => {
+          const cc: [number, number] = [mem.cx, mem.cy];
+          if (kind === "offset") ed.offsetSelection(mem.d);
+          else if (kind === "move") ed.moveSelection(mem.dx, mem.dy, false);
+          else if (kind === "copy") ed.moveSelection(mem.dx, mem.dy, true);
+          else if (kind === "rotate") ed.rotateSelection(mem.ang, cc, !!mem.copy);
+          else if (kind === "scale") ed.scaleSelection(mem.k, cc, !!mem.copy);
+          else if (kind === "lpattern") ed.linearPatternSelection(mem.dx, mem.dy, mem.n);
+          else ed.circularPatternSelection(cc, mem.n, mem.total);
+        },
+      },
+    ]);
+  }
+  private sketchOpMem?: { d: number; dx: number; dy: number; ang: number; k: number; n: number; total: number; cx: number; cy: number; copy: number };
+
   // ------------------------------------------------------------ friso
 
   tabs(): RibbonTab[] {
@@ -640,6 +707,16 @@ export class PartMode implements Mode {
             [b("exitSketch", "Sair do esboço", () => this.exitSketch(true), { title: "Aceitar o esboço (Enter)" }), t("dimension", "dimension")],
             [t("select", "point"), t("line", "line"), t("centerline", "centerline"), t("rect", "rect"), t("crect", "crect"), t("circle", "circle"), t("arc", "arc"), t("arc3", "arc3"), t("slot", "slot"), t("polygon", "polygon"), t("point", "point")],
             [t("fillet", "sketchFillet"), t("trim", "trim"), b("construction", "Geometria de construção", () => ed.toggleConstruction())],
+            [
+              b("offset", "Deslocar entidades", () => this.sketchOp("offset"), { title: "Cópia paralela das entidades selecionadas a uma distância (positivo = para fora)" }),
+              b("mirror", "Espelhar entidades", () => this.sketchOp("mirror"), { title: "Selecione as entidades e uma linha (de construção) que serve de espelho" }),
+              b("move", "Mover", () => this.sketchOp("move")),
+              b("copyBody", "Copiar", () => this.sketchOp("copy")),
+              b("rotate", "Rodar", () => this.sketchOp("rotate")),
+              b("scaleBody", "Escalar", () => this.sketchOp("scale")),
+              b("linearPattern", "Padrão linear", () => this.sketchOp("lpattern")),
+              b("circularPattern", "Padrão circular", () => this.sketchOp("cpattern")),
+            ],
             [
               {
                 kind: "stack",
@@ -669,6 +746,16 @@ export class PartMode implements Mode {
         groups: [
           [b("extrude", "Ressalto extrudido", () => this.newFeature("extrude", "add"), { disabled: busy }), b("revolve", "Ressalto por revolução", () => this.newFeature("revolve", "add"), { disabled: busy })],
           [b("cutExtrude", "Corte extrudido", () => this.newFeature("extrude", "cut"), { disabled: busy }), b("cutRevolve", "Corte por revolução", () => this.newFeature("revolve", "cut"), { disabled: busy })],
+          [
+            b("loft", "Passagem", () => this.newFeature("loft", "add"), { disabled: busy, title: "Sólido que passa por perfis de dois ou mais esboços (em planos diferentes)" }),
+            b("sweep", "Varrimento", () => this.newFeature("sweep", "add"), { disabled: busy, title: "Perfil fechado varrido ao longo de um caminho de linhas e arcos" }),
+            b("hole", "Assistente de furos", () => this.newFeature("hole"), { disabled: busy, title: "Furos normalizados (simples, caixa, escareado, roscado) em cada ponto de um esboço" }),
+          ],
+          [
+            b("move", "Mover / rodar corpo", () => this.newFeature("transformBody", "add"), { disabled: busy }),
+            b("copyBody", "Copiar corpo", () => this.newFeature("transformBody", "cut"), { disabled: busy, title: "Cópias deslocadas / rodadas do corpo, unidas a ele" }),
+            b("scaleBody", "Escalar", () => this.newFeature("transformBody", undefined), { disabled: busy }),
+          ],
           [b("fillet", "Boleado", () => this.newFeature("fillet"), { disabled: busy }), b("chamfer", "Chanfre", () => this.newFeature("chamfer"), { disabled: busy }), b("shell", "Casca", () => this.newFeature("shell"), { disabled: busy })],
           [b("linearPattern", "Padrão linear", () => this.newFeature("linearPattern"), { disabled: busy }), b("circularPattern", "Padrão circular", () => this.newFeature("circularPattern"), { disabled: busy }), b("mirror", "Espelho", () => this.newFeature("mirror"), { disabled: busy })],
           [b("plane", "Plano de referência", () => this.newFeature("plane"), { disabled: busy }), b("import", "Importar STEP", () => this.importStep(), { disabled: busy })],
@@ -843,7 +930,7 @@ export class PartMode implements Mode {
     const feats = p.features;
     const limit = p.rollback ?? feats.length;
     const absorbed = new Map<string, string>(); // sketchId -> featureId
-    for (const f of feats) if (f.type === "extrude" || f.type === "revolve") if (!absorbed.has(f.sketchId)) absorbed.set(f.sketchId, f.id);
+    for (const f of feats) for (const sid of usedSketches(f)) if (!absorbed.has(sid)) absorbed.set(sid, f.id);
     let barPlaced = false;
     const bar = () => {
       const el = h("div", { class: "rollbar", title: "Barra de retrocesso: arraste para cima ou para baixo", draggable: "true" });
@@ -881,9 +968,9 @@ export class PartMode implements Mode {
         this.setRollback(i + 1);
       });
       tree.append(el);
-      if (f.type === "extrude" || f.type === "revolve") {
-        const sk = feats.find((x) => x.id === f.sketchId);
-        const ski = feats.findIndex((x) => x.id === f.sketchId);
+      for (const sid of usedSketches(f)) {
+        const sk = feats.find((x) => x.id === sid);
+        const ski = feats.findIndex((x) => x.id === sid);
         if (sk && sk.type === "sketch" && ski < i && absorbed.get(sk.id) === f.id) {
           tree.append(
             node({
@@ -951,7 +1038,7 @@ export class PartMode implements Mode {
     const items: Parameters<typeof contextMenu>[2] = [];
     if (f.type === "sketch") items.push({ label: "Editar esboço", icon: "sketch", action: () => this.editSketch(f.id) });
     else if (f.type !== "import") items.push({ label: f.type === "library" ? "Editar parâmetros" : "Editar operação", icon: featureIcon(f), action: () => this.editFeature(f.id) });
-    if (f.type === "extrude" || f.type === "revolve") items.push({ label: "Editar esboço", icon: "sketch", action: () => this.editSketch(f.sketchId) });
+    for (const sid of usedSketches(f)) items.push({ label: "Editar esboço" + (usedSketches(f).length > 1 ? ` (${this.part.features.find((x) => x.id === sid)?.name ?? ""})` : ""), icon: "sketch", action: () => this.editSketch(sid) });
     items.push(
       "-",
       { label: f.suppressed ? "Ativar (desfazer supressão)" : "Suprimir", icon: "eye", action: () => this.toggleSuppress(f.id) },
@@ -993,7 +1080,7 @@ export class PartMode implements Mode {
       for (const f of feats) {
         if (out.has(f.id)) continue;
         const uses =
-          ((f.type === "extrude" || f.type === "revolve") && f.sketchId === cur) ||
+          usedSketches(f).includes(cur) ||
           ((f.type === "linearPattern" || f.type === "circularPattern" || f.type === "mirror") && f.features.includes(cur)) ||
           (f.type === "sketch" && f.plane.kind === "feature" && f.plane.featureId === cur) ||
           (f.type === "plane" && f.base.kind === "feature" && f.base.featureId === cur) ||
@@ -1013,10 +1100,11 @@ export class PartMode implements Mode {
     // esboços absorvidos vão com a operação
     for (const id of ids) {
       const f = feats.find((x) => x.id === id);
-      if (f && (f.type === "extrude" || f.type === "revolve")) {
-        const others = feats.filter((x) => (x.type === "extrude" || x.type === "revolve") && x.sketchId === f.sketchId && x.id !== f.id);
-        if (!others.length) all.add(f.sketchId);
-      }
+      if (f)
+        for (const sid of usedSketches(f)) {
+          const others = feats.filter((x) => x.id !== f.id && usedSketches(x).includes(sid));
+          if (!others.length) all.add(sid);
+        }
     }
     const deps = new Set<string>();
     for (const id of all) for (const d of this.dependents(id, feats)) if (!all.has(d)) deps.add(d);
@@ -1241,7 +1329,7 @@ export class PartMode implements Mode {
       const f = feats.find((x) => x.id === (sel as { id: string }).id);
       if (f?.type === "sketch") return f.id;
     }
-    const used = new Set(feats.flatMap((f) => (f.type === "extrude" || f.type === "revolve" ? [f.sketchId] : [])));
+    const used = new Set(feats.flatMap(usedSketches));
     for (let i = feats.length - 1; i >= 0; i--) if (feats[i].type === "sketch" && !used.has(feats[i].id)) return feats[i].id;
     return null;
   }
@@ -1269,6 +1357,51 @@ export class PartMode implements Mode {
         }
         break;
       }
+      case "loft":
+      case "sweep": {
+        const feats = this.part.features.slice(0, this.part.rollback ?? this.part.features.length);
+        const used = new Set(feats.flatMap(usedSketches));
+        const selSk = this.sel.filter((s) => s.kind === "feature").map((s) => (s as { id: string }).id).filter((sid) => feats.find((f) => f.id === sid)?.type === "sketch");
+        const free = feats.filter((f) => f.type === "sketch" && !used.has(f.id)) as SketchFeature[];
+        const closed = (f: SketchFeature) => {
+          try {
+            return findProfiles(f.sketch).regions.length > 0;
+          } catch {
+            return false;
+          }
+        };
+        if (type === "loft") {
+          const list = selSk.length >= 2 ? selSk : free.filter(closed).map((f) => f.id);
+          if (list.length < 2) {
+            toast("A passagem precisa de dois ou mais esboços com contornos fechados, em planos diferentes (crie um plano de referência deslocado).");
+            return;
+          }
+          draft = { id, type, name: this.nextName("Passagem"), sketches: list, op: op ?? "add" };
+        } else {
+          const prof = [...free].reverse().find(closed);
+          const path = [...free].reverse().find((f) => f.id !== prof?.id && !closed(f)) ?? [...free].reverse().find((f) => f.id !== prof?.id);
+          if (!prof || !path) {
+            toast("O varrimento precisa de dois esboços: um perfil fechado e um caminho (linhas e arcos) noutro plano.");
+            return;
+          }
+          draft = { id, type, name: this.nextName("Varrimento"), sketchId: selSk[0] ?? prof.id, pathId: selSk[1] ?? path.id, op: op ?? "add" };
+        }
+        break;
+      }
+      case "hole": {
+        const sk = this.findSketchCandidate();
+        if (!sk) {
+          toast("Desenhe pontos num esboço sobre a face onde quer os furos (ferramenta Ponto) e depois abra o assistente.");
+          this.sketchCommand("point");
+          return;
+        }
+        const m6 = METRIC.find((m) => m.m === "M6")!;
+        draft = { id, type, name: this.nextName("Furo"), sketchId: sk, kind: "simple", size: "M6", d: m6.clear, depth: 10, through: true, cboreD: m6.cboreD, cboreDepth: m6.cboreDepth, csinkD: m6.csinkD, csinkAngle: 90, drillTip: true };
+        break;
+      }
+      case "transformBody":
+        draft = { id, type, name: this.nextName(op === "add" ? "Mover" : op === "cut" ? "Copiar" : "Escala"), mode: op === "add" ? "move" : op === "cut" ? "copy" : "scale", dx: op === "cut" ? 50 : 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0, factor: 1, count: 1 };
+        break;
       case "fillet":
       case "chamfer": {
         const edges = this.sel.filter((s) => s.kind === "edge").map((s) => this.edgeRef((s as { edge: number }).edge)).filter(Boolean) as EdgeRef[];
@@ -1321,7 +1454,7 @@ export class PartMode implements Mode {
       .map((s) => (s as { id: string }).id)
       .filter((id) => {
         const f = this.part.features.find((x) => x.id === id);
-        return f && (f.type === "extrude" || f.type === "revolve");
+        return f && (f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep" || f.type === "hole");
       });
   }
 
@@ -1469,6 +1602,10 @@ export class PartMode implements Mode {
       circularPattern: "Padrão circular",
       mirror: "Espelho",
       plane: "Plano de referência",
+      loft: d.type === "loft" && d.op === "cut" ? "Corte por passagem" : "Passagem",
+      sweep: d.type === "sweep" && d.op === "cut" ? "Corte por varrimento" : "Varrimento",
+      hole: "Assistente de furos",
+      transformBody: d.type === "transformBody" ? (d.mode === "scale" ? "Escalar corpo" : d.mode === "copy" ? "Copiar corpo" : "Mover / rodar corpo") : "",
     };
     body.append(pmHeader(`${titles[d.type] ?? d.type}${pm.editingId ? " — " + d.name : ""}`, featureIcon(d), () => this.okPM(), () => this.cancelPM()));
     this.pmStatusEl = h("div", {});
@@ -1544,6 +1681,121 @@ export class PartMode implements Mode {
           group("Ângulo", numField("Ângulo", d.angle, (v) => ((d.angle = v), ch()), { unit: "°", min: 0.1, step: 15 })),
           group("Operação", selectField("Tipo", d.op, [["add", "Ressalto"], ["cut", "Corte"]], (v) => ((d.op = v), ch(true)))),
         );
+        break;
+      }
+      case "loft": {
+        const opts = sketches.map((s) => [s.id, s.name] as [string, string]);
+        const btn = (label: string, fn: () => void, title?: string) => h("button", { class: "btn small", title, onclick: () => (fn(), ch(true)) }, label);
+        body.append(
+          group(
+            "Perfis (pela ordem da passagem)",
+            ...d.sketches.map((sid, i) =>
+              h(
+                "div",
+                { style: "display:flex;gap:4px;align-items:flex-end" },
+                h("div", { style: "flex:1" }, selectField(`Perfil ${i + 1}`, sid, opts, (v) => ((d.sketches[i] = v), ch(true)))),
+                i > 0 ? btn("↑", () => d.sketches.splice(i - 1, 2, d.sketches[i], d.sketches[i - 1]), "Subir") : null,
+                d.sketches.length > 2 ? btn("✕", () => d.sketches.splice(i, 1), "Retirar") : null,
+              ),
+            ),
+            btn("+ Acrescentar perfil", () => {
+              const next = sketches.find((s) => !d.sketches.includes(s.id));
+              if (next) d.sketches.push(next.id);
+              else toast("Não há mais esboços: crie outro num plano deslocado.");
+            }),
+            msg("info", "Cada perfil fica num esboço próprio, em planos diferentes. Use «Plano de referência» para criar planos deslocados."),
+          ),
+          group(
+            "Opções",
+            checkField("Faces retas entre perfis (regrada)", !!d.ruled, (v) => ((d.ruled = v), ch())),
+            selectField("Tipo", d.op, [["add", "Ressalto (acrescentar)"], ["cut", "Corte (remover)"]], (v) => ((d.op = v), ch(true))),
+          ),
+        );
+        break;
+      }
+      case "sweep": {
+        body.append(
+          group("Perfil", selectField("Esboço do perfil", d.sketchId, sketches.map((s) => [s.id, s.name] as [string, string]), (v) => ((d.sketchId = v), ch(true)))),
+          group(
+            "Caminho",
+            selectField("Esboço do caminho", d.pathId, sketches.map((s) => [s.id, s.name] as [string, string]), (v) => ((d.pathId = v), ch(true))),
+            msg("info", "O caminho é uma cadeia de linhas e arcos ligados (aberta ou fechada). O perfil deve estar num plano que cruze o início do caminho."),
+          ),
+          group("Operação", selectField("Tipo", d.op, [["add", "Ressalto"], ["cut", "Corte"]], (v) => ((d.op = v), ch(true)))),
+        );
+        break;
+      }
+      case "hole": {
+        const sk = sketches.find((s) => s.id === d.sketchId);
+        const npts = sk ? sk.sketch.entities.filter((e) => e.type === "point" || (e.type === "circle" && !e.construction)).length : 0;
+        const applySize = (m: string) => {
+          d.size = m;
+          const r = METRIC.find((x) => x.m === m);
+          if (!r) return;
+          d.d = d.kind === "tapped" ? r.d : r.clear;
+          d.cboreD = r.cboreD;
+          d.cboreDepth = r.cboreDepth;
+          d.csinkD = r.csinkD;
+        };
+        const tap = METRIC.find((x) => x.m === d.size);
+        body.append(
+          group(
+            "Tipo de furo",
+            selectField("Tipo", d.kind, [["simple", "Furo simples (passagem)"], ["cbore", "Furo com caixa (parafuso cilíndrico)"], ["csink", "Furo escareado (parafuso de cabeça de embeber)"], ["tapped", "Furo roscado"]], (v) => {
+              d.kind = v;
+              if (d.size) applySize(d.size);
+              ch(true);
+            }),
+            selectField("Tamanho", d.size ?? "", [...METRIC.map((m) => [m.m, d.kind === "tapped" ? `${m.m} × ${m.pitch}` : m.m] as [string, string]), ["", "Personalizado"]], (v) => {
+              if (v) applySize(v);
+              else d.size = undefined;
+              ch(true);
+            }),
+            numField(d.kind === "tapped" ? "Diâmetro nominal" : "Diâmetro", d.d, (v) => ((d.d = v), (d.size = undefined), ch()), { unit: "mm", min: 0.1, step: 0.5 }),
+            d.kind === "tapped" ? msg("info", `Broca de roscar: Ø${fmt(tap?.tap ?? d.d * 0.85, 2)} mm${tap ? `, passo ${tap.pitch} mm` : ""}.`) : null,
+            d.kind === "cbore"
+              ? h("div", { style: "display:flex;flex-direction:column;gap:6px" }, numField("Diâmetro da caixa", d.cboreD ?? 0, (v) => ((d.cboreD = v), ch()), { unit: "mm", min: 0 }), numField("Profundidade da caixa", d.cboreDepth ?? 0, (v) => ((d.cboreDepth = v), ch()), { unit: "mm", min: 0 }))
+              : null,
+            d.kind === "csink"
+              ? h("div", { style: "display:flex;flex-direction:column;gap:6px" }, numField("Diâmetro do escareado", d.csinkD ?? 0, (v) => ((d.csinkD = v), ch()), { unit: "mm", min: 0 }), numField("Ângulo", d.csinkAngle ?? 90, (v) => ((d.csinkAngle = v), ch()), { unit: "°", min: 10, step: 10 }))
+              : null,
+          ),
+          group(
+            "Condição final",
+            checkField("Passante", !!d.through, (v) => ((d.through = v), ch(true))),
+            !d.through ? numField("Profundidade", d.depth, (v) => ((d.depth = v), ch()), { unit: "mm", min: 0.1 }) : null,
+            !d.through ? checkField("Ponta de broca (118°)", d.drillTip !== false, (v) => ((d.drillTip = v), ch())) : null,
+            checkField("Inverter direção", !!d.reverse, (v) => ((d.reverse = v), ch())),
+          ),
+          group(
+            "Posições",
+            sketchSelect(d.sketchId, (v) => (d.sketchId = v)),
+            msg(npts ? "info" : "warn", npts ? `${npts} furo(s): um em cada ponto (ou centro de círculo) do esboço.` : "O esboço não tem pontos: edite-o e marque os centros com a ferramenta Ponto."),
+          ),
+        );
+        break;
+      }
+      case "transformBody": {
+        if (d.mode === "scale") {
+          body.append(group("Escala", numField("Fator", d.factor, (v) => ((d.factor = v), ch()), { min: 0.001, step: 0.1 }), msg("info", "Escala uniforme em relação à origem.")));
+        } else {
+          body.append(
+            group(
+              "Translação",
+              numField("ΔX", d.dx, (v) => ((d.dx = v), ch()), { unit: "mm" }),
+              numField("ΔY", d.dy, (v) => ((d.dy = v), ch()), { unit: "mm" }),
+              numField("ΔZ", d.dz, (v) => ((d.dz = v), ch()), { unit: "mm" }),
+            ),
+            group(
+              "Rotação (pela origem)",
+              numField("Em torno de X", d.rx, (v) => ((d.rx = v), ch()), { unit: "°", step: 15 }),
+              numField("Em torno de Y", d.ry, (v) => ((d.ry = v), ch()), { unit: "°", step: 15 }),
+              numField("Em torno de Z", d.rz, (v) => ((d.rz = v), ch()), { unit: "°", step: 15 }),
+            ),
+            d.mode === "copy" ? group("Cópias", numField("Número de cópias", d.count ?? 1, (v) => ((d.count = Math.max(1, Math.round(v))), ch()), { min: 1 })) : "",
+          );
+        }
+        body.append(group("Modo", selectField("Modo", d.mode, [["move", "Mover / rodar"], ["copy", "Copiar"], ["scale", "Escalar"]], (v) => ((d.mode = v), ch(true)))));
         break;
       }
       case "fillet":
@@ -1714,7 +1966,7 @@ export class PartMode implements Mode {
   }
 
   private featureChecklist(list: string[], onChange: () => void, hint?: string) {
-    const feats = this.part.features.filter((f) => (f.type === "extrude" || f.type === "revolve") && f.id !== this.pm?.draft.id);
+    const feats = this.part.features.filter((f) => (f.type === "extrude" || f.type === "revolve" || f.type === "loft" || f.type === "sweep" || f.type === "hole") && f.id !== this.pm?.draft.id);
     return group(
       "Operações a repetir",
       feats.length
