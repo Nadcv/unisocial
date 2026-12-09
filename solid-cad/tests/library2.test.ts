@@ -27,6 +27,8 @@ async function check(lib: string, over: Params) {
 const VARIANTS: [string, Params[]][] = [
   ["bend_angle", [15, 22.5, 30, 60, 90, 120, 135].flatMap((angle) => ["short", "long", "bent"].map((kind) => ({ angle, kind, size: angle > 100 ? '7/8"' : '3/8"' })))],
   ["u_bend", [{ kind: "bent" }, { size: '1-1/8"' }]],
+  ["tee", [{ size: '5/8"', branch: '5/8"' }, { size: '1-1/8"', branch: '7/8"' }, { size: '3/8"', branch: '1/4"' }]],
+  ["copper_header", [{}, { n: 4, gap: 20, size: '7/8"', branch: '5/8"' }, { n: 1 }]],
   ["offset_bend", ["30", "60", "90"].map((angle) => ({ angle, H: 20 }))],
   ["crossover", [{ H: 5, F: 5 }, { size: '7/8"' }]],
   ["expansion_loop", [{ H: 50, W: 50 }]],

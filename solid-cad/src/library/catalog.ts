@@ -88,6 +88,23 @@ const port = (id: string, name: string, pos: Vec3, dir: Vec3, size: string | num
 /** Entrada de cabo (bucim): ligação elétrica. */
 const eport = (id: string, name: string, pos: Vec3, dir: Vec3, stub = 15, cableOd = 12): LibPort => ({ id, name, pos, dir, od: cableOd, stub, kind: "elec" });
 
+/** Medidas de um tê de cobre para brasar (EN 1254-1, aproximadas): parede, encaixes e cotas do centro às bocas. */
+export function teeDims(o: number, ob: number) {
+  const t = Math.max(0.9, o * 0.045), tb = Math.max(0.9, ob * 0.045);
+  const sock = Math.max(8, o * 0.75 + 2), sockB = Math.max(8, ob * 0.75 + 2);
+  const e = sock + Math.max(ob / 2 + tb + 3, o * 0.3);
+  const eb = sockB + o / 2 + t + Math.max(3, ob * 0.15);
+  return { t, tb, sock, sockB, e, eb };
+}
+/** Coletor: tês seguidos com um troço de tubo à vista entre bocas. */
+export function headerDims(p: Params) {
+  const o = od(p.size as string), bs = (p.branch as string) || (p.size as string), ob = Math.min(od(bs), o);
+  const T = teeDims(o, ob), n = Math.max(1, Math.min(8, Math.round(Number(p.n) || 2))), gap = Math.max(0, Number(p.gap) || 0);
+  const pitch = 2 * T.e + gap;
+  const cx = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * pitch);
+  return { o, ob, bs, T, n, gap, pitch, cx, x0: cx[0] - T.e, x1: cx[n - 1] + T.e };
+}
+
 const P = {
   size: (key: string, label: T3, def: string): ParamDef => ({ key, label, kind: "tube", def }),
   num: (key: string, label: T3, def: number, unit = "mm", min = 1, max = 100000, step = 10): ParamDef => ({ key, label, kind: "number", def, unit, min, max, step }),
@@ -527,16 +544,33 @@ export const LIBRARY: LibDef[] = [
     id: "tee",
     cat: "fittings",
     name: t3("Tê", "Tee", "Te"),
-    desc: t3("Tê igual para brasar.", "Equal brazing tee.", "Te igual para soldar."),
-    keywords: "te tee t uniao fitting derivacao branch",
+    desc: t3("Tê de cobre para brasar (EN 1254-1), igual ou reduzido: bocas de encaixe com rebordo, batente interior e derivação com colarinho.", "Copper brazing tee (EN 1254-1), equal or reducing: sockets with rounded lip, internal stop and collared branch.", "Te de cobre para soldar (EN 1254-1), igual o reducido: copas con reborde, tope interior y derivación con collarín."),
+    keywords: "te tee t uniao fitting derivacao branch reduzido reducing reducido brasar cobre",
     web: t3("tê cobre refrigeração", "copper tee refrigeration", "te cobre refrigeración"),
-    params: [P.size("size", L.size, '5/8"')],
+    params: [P.size("size", L.size, '5/8"'), P.size("branch", t3("Derivação", "Branch", "Derivación"), '5/8"')],
     ports: (p) => {
-      const Lr = od(p.size as string) * 1.6 + 8;
-      return [port("a", "Passagem A", [-Lr, 0, 0], [-1, 0, 0], p.size, 0), port("b", "Passagem B", [Lr, 0, 0], [1, 0, 0], p.size, 0), port("c", "Derivação", [0, Lr, 0], [0, 1, 0], p.size, 0)];
+      const o = od(p.size as string), bs = (p.branch as string) || (p.size as string), T = teeDims(o, od(bs));
+      return [port("a", "Passagem A", [-T.e, 0, 0], [-1, 0, 0], p.size, 0), port("b", "Passagem B", [T.e, 0, 0], [1, 0, 0], p.size, 0), port("c", "Derivação", [0, T.eb, 0], [0, 1, 0], bs, 0)];
     },
     color: "#c27a3e",
     mass: (p) => od(p.size as string) / 200,
+  },
+  {
+    id: "copper_header",
+    cat: "fittings",
+    name: t3("Coletor de tês em cobre", "Copper tee header", "Colector de tes en cobre"),
+    desc: t3("Tês de cobre para brasar seguidos, ligados por troços de tubo (fica à vista uma faixa de tubo entre as bocas), todas as derivações para o mesmo lado. Pontas de passagem nas extremidades.", "Copper brazing tees in a row joined by short tube pieces (a band of bare tube shows between sockets), all branches on the same side. Run ends at both extremities.", "Tes de cobre para soldar seguidas, unidas por tramos de tubo (queda a la vista una franja de tubo entre copas), todas las derivaciones al mismo lado."),
+    keywords: "coletor header colector tes tee manifold distribuidor cobre brasar derivacoes",
+    web: t3("coletor tês cobre", "copper tee header manifold", "colector tes cobre"),
+    params: [P.size("size", L.size, '1-1/8"'), P.size("branch", t3("Derivação", "Branch", "Derivación"), '7/8"'), P.int("n", t3("N.º de tês", "Number of tees", "N.º de tes"), 2, 1, 8), P.num("gap", t3("Tubo à vista entre tês", "Bare tube between tees", "Tubo a la vista entre tes"), 8, "mm", 0, 500, 1)],
+    ports: (p) => {
+      const H = headerDims(p);
+      const out = [port("a", "Entrada", [H.x0, 0, 0], [-1, 0, 0], p.size, 0), port("b", "Saída", [H.x1, 0, 0], [1, 0, 0], p.size, 0)];
+      H.cx.forEach((x, i) => out.push(port(`d${i + 1}`, `Derivação ${i + 1}`, [x, H.T.eb, 0], [0, 1, 0], H.bs, 0)));
+      return out;
+    },
+    color: "#c27a3e",
+    mass: (p) => (od(p.size as string) / 200) * (Number(p.n) || 2),
   },
   {
     id: "reducer",

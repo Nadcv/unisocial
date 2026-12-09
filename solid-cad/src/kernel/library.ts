@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { RACK_U, WP_WALL, dnOd, libDef, od, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
+import { RACK_U, WP_WALL, dnOd, headerDims, libDef, od, teeDims, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
@@ -75,6 +75,31 @@ const vesselX = (R0: number, x0: number, x1: number, hd: number, origin: Vec3) =
   );
 
 /** Tubos de ligação de cada porta (do corpo até ao ponto da ligação). */
+/**
+ * Tê de cobre para brasar com o centro em (cx, 0, 0): passagem em X, derivação em +Y.
+ * Bocas com rebordo arredondado, batente interior a seguir ao encaixe e colarinho na derivação.
+ */
+export function brazeTee(o: number, ob: number, cx: number): S {
+  const T = teeDims(o, ob);
+  const ro = o / 2 + T.t, rb = ob / 2 + T.tb, e = T.e, eb = T.eb, lip = Math.min(0.8, T.t * 0.7);
+  // passagem: corpo com as pontas arredondadas
+  const run = revolveX([[-e, 0], [-e, ro - lip], { arc: [-e + lip, ro], mid: [-e + lip * 0.3, ro - lip * 0.3] }, [e - lip, ro], { arc: [e, ro - lip], mid: [e - lip * 0.3, ro - lip * 0.3] }, [e, 0]], [cx, 0, 0]);
+  // derivação com colarinho (concordância com a passagem)
+  const col = Math.min(1.2 + ob * 0.05, ro * 0.95 - rb);
+  const top: Parameters<typeof revolveY>[0] = [[rb, eb - lip], { arc: [rb - lip, eb], mid: [rb - lip * 0.3, eb - lip * 0.3] }, [0, eb]];
+  const br =
+    col > 0.4
+      ? revolveY([[0, 0], [rb + col, 0], [rb + col * 0.55, ro], { arc: [rb, ro + col], mid: [rb + col * 0.15, ro + col * 0.45] }, ...top], [cx, 0, 0])
+      : revolveY([[0, 0], [rb, 0], ...top], [cx, 0, 0]);
+  let body = run.fuse(br) as S;
+  // interior: encaixes (diâmetro do tubo) e batentes (um pouco mais estreitos)
+  const stop = T.t * 0.8;
+  const bore = revolveX([[-e - 1, 0], [-e - 1, o / 2], [-e + T.sock, o / 2], [-e + T.sock + 0.8, o / 2 - stop], [e - T.sock - 0.8, o / 2 - stop], [e - T.sock, o / 2], [e + 1, o / 2], [e + 1, 0]], [cx, 0, 0]);
+  const boreB = revolveY([[0, 0], [ob / 2 - stop * 0.8, 0], [ob / 2 - stop * 0.8, eb - T.sockB - 0.8], [ob / 2, eb - T.sockB], [ob / 2, eb + 1], [0, eb + 1]], [cx, 0, 0]);
+  body = body.cut(bore).cut(boreB) as S;
+  return body;
+}
+
 export const stubs = (ports: LibPort[]): S[] =>
   ports
     .filter((p) => p.stub > 0)
@@ -355,11 +380,20 @@ const BUILDERS: Record<string, Builder> = {
     const a = ports[0].pos, b = ports[1].pos;
     return [tubeSolid([a, [0, 0, 0], b], o, o / 2 + 1.2, o / 2)];
   },
-  tee: (p, ports) => {
-    const o = od(p.size as string), ro = o / 2 + 1.2, ri = o / 2;
-    const [a, b, c] = ports.map((q) => q.pos);
-    const solid = cyl(ro, a, b).fuse(cyl(ro, [0, 0, 0], c)) as S;
-    return [solid.cut(cyl(ri, sub(a, [1, 0, 0]), add(b, [1, 0, 0]))).cut(cyl(ri, [0, 0, 0], add(c, [0, 1, 0]))) as S];
+  tee: (p) => {
+    const o = od(p.size as string), bs = (p.branch as string) || (p.size as string);
+    return [brazeTee(o, Math.min(o, od(bs)), 0)];
+  },
+  copper_header: (p) => {
+    const H = headerDims(p);
+    const out: S[] = H.cx.map((x) => brazeTee(H.o, H.ob, x));
+    // troços de tubo entre tês: entram nas duas bocas e fica à vista a folga
+    const w = Math.max(0.8, H.o * 0.04);
+    for (let i = 0; i + 1 < H.cx.length; i++) {
+      const xa = H.cx[i] + H.T.e - H.T.sock + 0.5, xb = H.cx[i + 1] - H.T.e + H.T.sock - 0.5;
+      out.push(pipe(H.o / 2 - 0.05, H.o / 2 - w, [xa, 0, 0], [xb, 0, 0]));
+    }
+    return out;
   },
   reducer: (p, ports) => {
     const rb = od(p.big as string) / 2, rs = od(p.small as string) / 2;
