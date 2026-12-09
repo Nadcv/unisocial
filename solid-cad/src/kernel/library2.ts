@@ -314,10 +314,18 @@ export const BUILDERS2: Record<string, Builder> = {
     const pf = Math.max(1.4, Lf / 9);
     for (let x = -(rb + nf) - pf * 0.7; x > -(rb + nf + Lf) + 0.5; x -= pf) ring(Df / 2 - 0.4, [x - 0.45, yf, 0], [x + 0.45, yf, 0]);
     if (V.svc) for (let x = rb + 8 + 1; x < xs - 2.6; x += 1.27) ring(11.11 / 2 - 0.3, [x - 0.4, ys, 0], [x + 0.4, ys, 0]);
+    // tampão do fuso: sextavado em baixo, topo redondo torneado com chanfro
+    if (V.cap) {
+      const y0 = yTop + 0.5, hh = Lc * 0.55, ht = Lc * 0.6, rt = rc + 1.8;
+      const capS = hexAt(rc + 2.4, [0, y0, 0], [0, 1, 0], hh).fuse(revolveY([[0, y0 + hh - 0.5], [rt, y0 + hh - 0.5], [rt, y0 + hh + ht - 1.6], [rt - 1.6, y0 + hh + ht], [0, y0 + hh + ht]])) as S;
+      out.push(tint(capS.cut(cyl(rc + 0.1, [0, y0 - 1, 0], [0, y0 + Lc + 0.3, 0])) as S, BRASS));
+    }
     // tubo de cobre brasado por baixo e cordão de brasagem
     const w = Math.max(0.7, o * 0.06);
-    out.push(tint(pipe(o / 2, o / 2 - w, [0, -Lt, 0], [0, yb + V.sock - 0.5, 0]), COPPER));
-    out.push(tint(pipe(o / 2 + Math.max(1, o * 0.1), o / 2 - 0.05, [0, yb - 1.8, 0], [0, yb + 0.2, 0]), "#c9a86a"));
+    if (V.tube) {
+      out.push(tint(pipe(o / 2, o / 2 - w, [0, -Lt, 0], [0, yb + V.sock - 0.5, 0]), COPPER));
+      out.push(tint(pipe(o / 2 + Math.max(1, o * 0.1), o / 2 - 0.05, [0, yb - 1.8, 0], [0, yb + 0.2, 0]), "#c9a86a"));
+    }
     return out;
   },
   wall_elbow_tube: (p) => {
@@ -691,9 +699,17 @@ export const BUILDERS2: Record<string, Builder> = {
     out.push(pipe(o / 2 + w, o / 2, [0, -Lr - 45, 0], [0, -Lr + 1, 0]));
     // entrada lateral com boca ODF
     out.push(pipe(o / 2 + w, o / 2, [-(Rb + 50), yIn, 0], [-Rb * 0.7, yIn, 0]), pipe(o / 2 + w + 0.6, o / 2 + w - 0.2, [-(Rb + 6), yIn, 0], [-(Rb + 2), yIn, 0]));
-    // cabeça de regulação: etiqueta branca, anel e tampa de latão
-    out.push(tint(cyl(Rb * 0.8, [0, H2, 0], [0, H2 + Rb * 1.4, 0]), "#f2f3f5"), tint(cyl(Rb * 0.82, [0, H2 + Rb * 1.4, 0], [0, H2 + Rb * 1.4 + 2, 0]), BRASS));
-    out.push(tint(cyl(Rb * 0.78, [0, H2 + Rb * 1.4 + 2, 0], [0, H2 + Rb * 1.4 + 10, 0]), BRASS), tint(revolveY([[0, H2 + Rb * 1.4 + 10], [Rb * 0.78, H2 + Rb * 1.4 + 10], [Rb * 0.7, H2 + Rb * 1.4 + 12], [0, H2 + Rb * 1.4 + 12]]), BRASS));
+    // cabeça de regulação: rebordo de cobre, casquilho de latão com etiqueta branca entre duas faixas,
+    // O-ring preto e porca-tampa serrilhada
+    const rh = Rb * 0.8, yL0 = H2 + 4, yL1 = yL0 + Rb * 1.3;
+    out.push(pipe(Rb * 0.92 + 0.6, rh + 0.4, [0, H2 - 1.5, 0], [0, H2 + 1, 0]));
+    out.push(tint(cyl(rh, [0, H2 - 2, 0], [0, yL0, 0]), BRASS), tint(cyl(rh - 0.3, [0, yL0, 0], [0, yL1, 0]), "#f2f3f5"));
+    out.push(tint(cyl(rh, [0, yL1, 0], [0, yL1 + 6, 0]), BRASS));
+    for (let k = 1; k < 6; k += 1.2) out.push(tint(pipe(rh + 0.15, rh - 0.5, [0, yL1 + k, 0], [0, yL1 + k + 0.4, 0]), BRASS));
+    out.push(tint(pipe(rh + 0.6, rh - 0.6, [0, yL1 + 6, 0], [0, yL1 + 7.4, 0]), "#1c1c1c"));
+    const yk = yL1 + 7.4, hk = Math.max(4, Rb * 0.3), rk = rh + 1.6;
+    const knurl = (R.drawPolysides(rk, Math.max(48, Math.round(rk * 5)), -0.18) as any).sketchOnPlane(plane([0, yk, 0], [0, 1, 0])).extrude(hk) as S;
+    out.push(tint(knurl, BRASS), tint(revolveY([[0, yk + hk], [rh, yk + hk], [rh - 1, yk + hk + 1], [0, yk + hk + 1]]), BRASS));
     return out;
   },
   ball_valve_odf: (p) => {

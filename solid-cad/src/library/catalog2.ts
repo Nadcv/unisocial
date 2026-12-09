@@ -484,7 +484,7 @@ export function svDims(p: Params) {
   const sock = Math.max(8, o * 0.8), yb = -sock; // bossa da boca do tubo por baixo da placa
   const Lt = Math.max(sock + 5, Number(p.L) || 110);
   const earR = Math.max(5.5, rb * 0.45), earX = rb + earR * 0.9, hole = Math.max(2, earR * 0.4);
-  return { fk, Df, of, o, rb, tp, Hb, yf, ys, nf, Lf, cf, xf, xs, rc, Lc, sock, yb, Lt, earR, earX, hole, svc: p.svc !== "no" };
+  return { fk, Df, of, o, rb, tp, Hb, yf, ys, nf, Lf, cf, xf, xs, rc, Lc, sock, yb, Lt, earR, earX, hole, svc: p.svc !== "no", cap: p.cap !== "no", tube: p.tube !== "no" };
 }
 
 export const LIBRARY2: LibDef[] = [
@@ -501,10 +501,12 @@ export const LIBRARY2: LibDef[] = [
       P.select("flare", t3("Saída flare", "Flare outlet", "Salida flare"), '1/2"', Object.keys(SAE_FLARE).map((k): [string, T3] => [k, t3(k, k, k)])),
       P.num("L", t3("Comprimento do tubo", "Tube length", "Largo del tubo"), 110, "mm", 15, 2000, 5),
       P.select("svc", t3("Tomada de carga 1/4\"", "1/4\" charging port", "Toma de carga 1/4\""), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("cap", t3("Tampão do fuso", "Spindle cap", "Tapón del vástago"), "yes", [["yes", t3("Posto (sextavado)", "Fitted (hex)", "Puesto (hexagonal)")], ["no", t3("Tirado (vê-se o fuso)", "Removed (spindle visible)", "Quitado")]]),
+      P.select("tube", t3("Tubo de cobre", "Copper tube", "Tubo de cobre"), "yes", [["yes", t3("Brasado", "Brazed", "Soldado")], ["no", t3("Sem tubo (só a boca)", "No tube (socket only)", "Sin tubo")]]),
     ],
     ports: (p) => {
       const V = svDims(p);
-      const out = [port("in", "Tubo (brasar)", [0, -V.Lt, 0], [0, -1, 0], p.size as string, 0), port("out", `Saída flare ${V.fk}`, [V.xf, V.yf, 0], [-1, 0, 0], V.fk, 0)];
+      const out = [port("in", "Tubo (brasar)", [0, V.tube ? -V.Lt : V.yb, 0], [0, -1, 0], p.size as string, 0), port("out", `Saída flare ${V.fk}`, [V.xf, V.yf, 0], [-1, 0, 0], V.fk, 0)];
       if (V.svc) out.push(port("svc", "Tomada de carga 1/4\" SAE", [V.xs, V.ys, 0], [1, 0, 0], '1/4"', 0));
       return out;
     },
