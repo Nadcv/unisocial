@@ -2,17 +2,19 @@
 // Paleta de símbolos à esquerda, folha ao centro; ligações ortogonais que acompanham os símbolos.
 
 import { writePrint } from "../ui/outLang.ts";
-import type { CircuitLoad, SchBoard, SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
+import type { AnyDoc, CircuitLoad, SchBoard, SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
 import { PLAN_SCALES, WALL_LAYER, checkPlan, planOf, roomArea, roomOfPoint, roomQuantities, toMm, wallLength, type PlanCheck } from "./plan.ts";
 import { esc as escHtml, htmlTable, printHtml, REPORT_CSS } from "../ui/report.ts";
 import { KIND_NAMES, PROTECTIONS, boardOf, boardTotals, cableText, circuitRows, loadOf } from "./loads.ts";
 import { memoriaHtml, type MemoriaInfo } from "../docs/memoria.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
-import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
+import { checkField, group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
-import { BOM_FULL_HEAD, bomFullCsv, bomSheetShapes, schBomFull } from "./bomSheet.ts";
+import { derivedSig, makeDerived, refreshDerived } from "./derived.ts";
+import { isOrthoLine, replaceWithSymbol, shapesToWires } from "./convertImport.ts";
+import { BOM_FULL_HEAD, bomFullCsv, schBomFull } from "./bomSheet.ts";
 import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG } from "./render.ts";
 import { LOC_DASH, locationBox, type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
@@ -132,6 +134,22 @@ export class SchematicMode implements Mode {
     this.renderLeft();
     this.render();
     this.updateHint();
+    this.syncDerived();
+  }
+
+  /** Folha gerada (calha / lista de material): volta a gerar se o esquema de origem mudou. */
+  private syncDerived(force = false) {
+    const der = this.doc.derived;
+    if (!der || (der.frozen && !force)) return;
+    const src = this.ctx.store.doc<SchematicDoc>(der.from);
+    if (!src) return;
+    if (!force && der.sig === derivedSig(src, der.kind)) return;
+    const run = (p: { docs: AnyDoc[] }) => {
+      const r = refreshDerived(p.docs, rid, { only: der.from, force });
+      p.docs.push(...r.added);
+    };
+    if (force) this.ctx.store.update(run);
+    else this.ctx.store.silent(run);
   }
 
   deactivate() {
@@ -1248,6 +1266,7 @@ export class SchematicMode implements Mode {
     body.append(this.palette());
     const lay = this.layersPanel();
     if (lay) body.append(lay);
+    if (d.derived) body.append(this.derivedBox(d));
     body.append(
       group(
         "Folha e legenda",
@@ -1280,6 +1299,7 @@ export class SchematicMode implements Mode {
       return group(
         `${this.sel.size} elementos selecionados`,
         shapes.length ? this.layerPicker(shapes) : null,
+        this.convertBox(),
         h(
           "div",
           { class: "btnrow" },
@@ -1410,6 +1430,7 @@ export class SchematicMode implements Mode {
       this.layerPicker([sh]),
       colorRow,
       ...extra,
+      this.convertBox(),
       h(
         "div",
         { class: "btnrow" },
@@ -1841,15 +1862,13 @@ export class SchematicMode implements Mode {
       {
         label: "Disposição da calha (1:1)",
         action: () => {
-          const R = railSheetShapes(this.doc, (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`);
-          const target: SchematicDoc = { ...newSchematicLike(this.doc), name: `${this.doc.name} — disposição da calha`, sheet: "A3" };
-          target.shapes = R.shapes;
-          target.layers = R.layers;
+          const R = railSheetShapes(this.doc, rid);
+          const target = makeDerived(this.doc, "rail", () => newSchematicLike(this.doc), rid)[0];
           this.ctx.store.update((p) => {
             p.docs.push(target);
             p.activeId = target.id;
           });
-          toast(`Disposição da calha numa folha nova (calha de ${R.rail} mm, escala ${R.scale === 1 ? "1:1" : "reduzida"}).`);
+          toast(`Disposição da calha numa folha nova (calha de ${R.rail} mm, escala ${R.scale === 1 ? "1:1" : "reduzida"}) — atualiza-se sozinha quando o esquema mudar.`);
         },
       },
       { label: "Ver em 3D", action: () => this.openPanel3d(0) },
@@ -2411,14 +2430,12 @@ export class SchematicMode implements Mode {
       {
         label: "Folhas A3",
         action: () => {
-          const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
-          const { pages, layers } = bomSheetShapes(this.doc, uid, full);
-          const docs = pages.map((shapes, i) => ({ ...newSchematicLike(this.doc), name: `${this.doc.name} — lista de material${pages.length > 1 ? ` ${i + 1}` : ""}`, sheet: "A3" as const, shapes, layers: layers.map((l) => ({ ...l })) }));
+          const docs = makeDerived(this.doc, "bom", () => newSchematicLike(this.doc), rid);
           this.ctx.store.update((p) => {
             p.docs.push(...docs);
             p.activeId = docs[0].id;
           });
-          toast(`Lista de material em ${docs.length} folha(s) A3 nova(s).`);
+          toast(`Lista de material em ${docs.length} folha(s) A3 nova(s) — atualizam-se sozinhas quando o esquema mudar.`);
         },
       },
       {
@@ -2525,7 +2542,105 @@ export class SchematicMode implements Mode {
     ]);
   }
 
+  /** Esquemas já feitos (importados): linhas → ligações e desenho → símbolo da biblioteca. */
+  private convertBox(): HTMLElement | null {
+    const shapes = this.selShapes();
+    const texts = this.doc.texts.filter((t) => this.sel.has(t.id));
+    if (!shapes.length && !texts.length) return null;
+    const lines = shapes.filter((x) => isOrthoLine(x)).length;
+    return h(
+      "div",
+      { style: "border-top:1px solid var(--line);margin-top:6px;padding-top:6px" },
+      h("div", { style: "font-size:12px;color:var(--muted);margin-bottom:4px" }, "Tornar editável (esquema importado)"),
+      h(
+        "div",
+        { class: "btnrow" },
+        lines
+          ? h(
+              "button",
+              {
+                class: "btn",
+                title: `As ${lines} linha(s) horizontais/verticais passam a ligações (tipo de ligação escolhido em cima), com as pontas coladas e as derivações sobre a linha`,
+                onclick: () => {
+                  const r = shapesToWires(shapes, this.wireStyleId);
+                  const used = new Set(r.used);
+                  this.update((d) => {
+                    d.shapes = (d.shapes ?? []).filter((x) => !used.has(x.id));
+                    d.wires.push(...r.wires);
+                  });
+                  this.sel = new Set(r.wires.map((w) => w.id));
+                  toast(`${r.wires.length} ligação(ões) criadas a partir das linhas.`);
+                },
+              },
+              `Linhas → ligações (${lines})`,
+            )
+          : null,
+        h("button", { class: "btn", title: "Troca o desenho selecionado por um símbolo da biblioteca, no mesmo sítio; a identificação (K1, -Q3…) e a descrição vêm dos textos e as ligações ficam presas aos pinos", onclick: () => this.replaceDialog() }, "Substituir por símbolo…"),
+      ),
+    );
+  }
+
+  private replaceDialog() {
+    const ids = new Set(this.sel);
+    let q = "";
+    const list = h("div", { style: "max-height:55vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px;margin-top:6px" });
+    let close: () => void = () => {};
+    const draw = () => {
+      list.innerHTML = "";
+      const words = fold(q).split(/\s+/).filter(Boolean);
+      const found = SYMBOLS.filter((x) => !x.annot && x.pins.length && (words.length ? words.every((wd) => fold(`${x.name} ${x.keywords} ${x.group} ${x.prefix}`).includes(wd)) : x.disc === this.disc)).slice(0, 120);
+      for (const x of found)
+        list.append(
+          h(
+            "button",
+            {
+              class: "btn",
+              style: "text-align:left;white-space:normal;height:auto;padding:4px 6px",
+              onclick: () => {
+                let made: SchSymbol | null = null;
+                this.update((d) => (made = replaceWithSymbol(d, ids, x.id)));
+                if (made) {
+                  this.sel = new Set([(made as SchSymbol).id]);
+                  toast(`Substituído por ${(made as SchSymbol).tag} — ${x.name}.`);
+                }
+                close();
+                this.render();
+                this.renderLeft();
+              },
+            },
+            h("b", {}, x.name),
+            h("div", { style: "font-size:11px;color:var(--muted)" }, x.group),
+          ),
+        );
+      if (!found.length) list.append(msg("info", "Nenhum símbolo encontrado."));
+    };
+    const search = h("input", { type: "search", placeholder: "Procurar símbolo (ex.: contactor, disjuntor-motor, sonda)…", style: "width:100%", oninput: (e: Event) => ((q = (e.target as HTMLInputElement).value), draw()), onkeydown: (e: KeyboardEvent) => e.stopPropagation() });
+    draw();
+    close = modal("Substituir por símbolo", h("div", { style: "width:min(760px,90vw)" }, search, list), [{ label: "Cancelar" }]);
+    setTimeout(() => (search as HTMLInputElement).focus(), 50);
+  }
+
+  private derivedBox(d: SchematicDoc): HTMLElement {
+    const der = d.derived!;
+    const src = this.ctx.store.doc<SchematicDoc>(der.from);
+    const what = der.kind === "rail" ? "Disposição da calha" : "Lista de material";
+    return group(
+      "Folha gerada",
+      h("p", { style: "margin:0 0 6px;font-size:12px;color:var(--muted)" }, src ? `${what} de «${src.name}». ${der.frozen ? "Fixa: não muda quando o esquema muda." : "Atualiza-se sozinha quando o esquema muda; o que acrescentar noutras figuras fica."}` : `${what}: o esquema de origem já não existe no projeto.`),
+      src ? checkField("Atualizar sozinha", !der.frozen, (v) => this.update((x) => (x.derived = { ...x.derived!, frozen: !v || undefined }))) : null,
+      src
+        ? h(
+            "div",
+            { class: "btnrow" },
+            h("button", { class: "btn small", onclick: () => (this.syncDerived(true), toast("Folha atualizada.")) }, "Atualizar agora"),
+            h("button", { class: "btn small", onclick: () => this.ctx.store.silent((p) => (p.activeId = src.id)) }, "Abrir o esquema"),
+          )
+        : null,
+    );
+  }
+
   private printAll() {
+    this.ctx.store.silent((p) => p.docs.push(...refreshDerived(p.docs, rid).added));
     const docs = this.ctx.store.project.docs;
     const sheets = schematicSheets(docs);
     const w = window.open("", "_blank");
@@ -2546,6 +2661,7 @@ export class SchematicMode implements Mode {
   }
 
   private print() {
+    this.syncDerived();
     const d = this.doc;
     const [W, H] = SHEETS[d.sheet];
     const w = window.open("", "_blank");
@@ -2568,6 +2684,8 @@ export function symbolPreview(def: SymbolDef): SVGSVGElement {
   s.innerHTML = `<g stroke="currentColor" stroke-width="0.6" fill="none" stroke-linecap="round">${def.svg}</g>`;
   return s;
 }
+
+const rid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 
 function newSchematicLike(cur: SchematicDoc): SchematicDoc {
   return { id: uid("sch"), kind: "schematic", name: cur.name, sheet: cur.sheet, discipline: cur.discipline, symbols: [], wires: [], texts: [], bom: null, title: { ...cur.title } };

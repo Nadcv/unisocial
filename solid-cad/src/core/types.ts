@@ -731,6 +731,8 @@ export interface SchematicDoc {
   strips?: Record<string, SchStrip>;
   /** quadro elétrico: armário, calhas e disposição dos aparelhos */
   panel?: SchPanel;
+  /** folha gerada a partir de outro esquema (disposição da calha, lista de material) — atualiza-se sozinha */
+  derived?: { from: string; kind: "rail" | "bom"; page?: number; sig?: string; frozen?: boolean };
   title: {
     author: string;
     company: string;

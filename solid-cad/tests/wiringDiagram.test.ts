@@ -190,3 +190,60 @@ test("lista de material por referência: aparelhos, acessórios das réguas e fo
   assert.equal(pages.length, Math.ceil(rows.length / BOM_ROWS_PER_SHEET));
   assert.ok(pages[0].some((s) => s.kind === "text" && s.text === "Y2…Y4"));
 });
+
+test("folhas geradas atualizam-se quando o esquema muda (e guardam o que o utilizador acrescentou)", async () => {
+  const { makeDerived, refreshDerived, derivedSig } = await import("../src/schematic/derived.ts");
+  const { condensingGroupExample } = await import("../src/schematic/examplesWiring.ts");
+  const src = condensingGroupExample();
+  let n = 0;
+  const id = (p: string) => `${p}${n++}`;
+  const base = () => ({ ...structuredClone(src), id: id("sch"), symbols: [], wires: [], texts: [], shapes: [], bom: null, panel: undefined, strips: undefined });
+  const bom = makeDerived(src, "bom", base, id);
+  const rail = makeDerived(src, "rail", base, id);
+  assert.equal(bom[0].derived!.from, src.id);
+  assert.ok(bom[0].shapes!.every((s) => s.id.startsWith("auto_")));
+  bom[0].shapes!.push({ id: "mine", kind: "text", layer: "Notas", at: [10, 10], text: "nota minha", size: 3 });
+  const docs = [src, ...bom, ...rail];
+  assert.equal(refreshDerived(docs, id).updated, 0); // nada mudou
+  src.symbols.find((s) => s.tag === "Y3")!.value = "REF-NOVA";
+  assert.notEqual(derivedSig(src, "bom"), bom[0].derived!.sig);
+  const r = refreshDerived(docs, id);
+  assert.ok(r.updated >= 2);
+  assert.ok(bom[0].shapes!.some((s) => s.kind === "text" && s.text === "REF-NOVA"));
+  assert.ok(bom[0].shapes!.some((s) => s.id === "mine"));
+  // fixa: deixa de mudar
+  bom[0].derived!.frozen = true;
+  src.symbols.find((s) => s.tag === "Y3")!.value = "OUTRA";
+  refreshDerived(docs, id);
+  assert.ok(!bom[0].shapes!.some((s) => s.kind === "text" && s.text === "OUTRA"));
+});
+
+test("esquema importado: linhas → ligações e desenho → símbolo com a identificação dos textos", async () => {
+  const { shapesToWires, replaceWithSymbol, readTexts } = await import("../src/schematic/convertImport.ts");
+  const { newSchematic, nets, pinsOf } = await import("../src/schematic/model.ts");
+  const d = newSchematic("Importado");
+  d.shapes = [
+    // linha com uma ponta ligeiramente desalinhada e uma derivação a 0,3 mm do traço
+    { id: "l1", kind: "poly", layer: "PDF", pts: [[20, 50.2], [100, 50]] },
+    { id: "l2", kind: "poly", layer: "PDF", pts: [[60, 50.3], [60, 90]] },
+    { id: "box", kind: "poly", layer: "PDF", pts: [[55, 90], [65, 90], [65, 105], [55, 105]], closed: true },
+    { id: "t1", kind: "text", layer: "PDF", at: [67, 95], text: "-K1", size: 2.5 },
+    { id: "t2", kind: "text", layer: "PDF", at: [67, 99], text: "Relé de alarme", size: 2 },
+    { id: "t3", kind: "text", layer: "PDF", at: [56, 92], text: "A1", size: 1.5 },
+  ];
+  const r = shapesToWires(d.shapes, "cmd");
+  assert.deepEqual(r.used.sort(), ["l1", "l2"]);
+  d.shapes = d.shapes.filter((s) => !r.used.includes(s.id));
+  d.wires.push(...r.wires);
+  assert.ok(d.wires.every((w) => w.pts.every((p, i) => !i || p[0] === w.pts[i - 1][0] || p[1] === w.pts[i - 1][1])));
+  assert.deepEqual(readTexts(["-K1", "Relé de alarme", "A1", "13", "2 A"]), { tag: "K1", label: "Relé de alarme", value: "2 A" });
+  const s = replaceWithSymbol(d, new Set(["box", "t1", "t2", "t3"]), "e_coil")!;
+  assert.equal(s.tag, "K1");
+  assert.equal(s.label, "Relé de alarme");
+  assert.equal(d.shapes.length, 0);
+  // a ligação vertical ficou presa a um pino da bobina e liga à horizontal
+  const pins = pinsOf(s).map((p) => `${p.pos[0]},${p.pos[1]}`);
+  assert.ok(d.wires.some((w) => pins.includes(`${w.pts[w.pts.length - 1][0]},${w.pts[w.pts.length - 1][1]}`)));
+  const net = nets(d).nets.find((n) => n.pins.some((p) => p.startsWith("K1:")))!;
+  assert.ok(net.wires.length >= 2);
+});
