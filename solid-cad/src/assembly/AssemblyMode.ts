@@ -106,7 +106,7 @@ export class AssemblyMode implements Mode {
     let down: { x: number; y: number; b: number } | null = null;
     const pd = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY, b: e.button };
-      if (e.button === 0) this.grabStart(e);
+      if (e.button === 0 || e.button === 2) this.grabStart(e);
     };
     const pu = (e: PointerEvent) => {
       if (this.grab) {
@@ -131,7 +131,7 @@ export class AssemblyMode implements Mode {
       if (this.grabFixed) {
         if (!e.buttons) this.grabFixed = null;
         else if (Math.hypot(e.clientX - this.grabFixed.x, e.clientY - this.grabFixed.y) > 8) {
-          toast(`«${this.grabFixed.name}» está fixo e não se arrasta. Botão direito → Libertar (a vista roda em vez disso).`);
+          toast(`«${this.grabFixed.name}» está fixo e não se arrasta nem roda. Botão direito → Libertar (entretanto mexe-se a vista).`);
           this.grabFixed = null;
         }
       }
@@ -469,7 +469,8 @@ export class AssemblyMode implements Mode {
           [
             b("move", "Mover componente", () => this.startMove("translate"), { disabled: !one, active: this.moving?.mode === "translate" }),
             b("rotate", "Rodar componente", () => this.startMove("rotate"), { disabled: !one, active: this.moving?.mode === "rotate" }),
-            b("move", "Arrastar com o rato", () => ((this.dragOn = !this.dragOn), this.ctx.refreshRibbon()), { active: this.dragOn, title: "Arraste qualquer peça (não fixa) com o botão esquerdo; Shift = só no plano horizontal; Alt = só na vertical. Com várias selecionadas, movem-se juntas" }),
+            b("move", "Arrastar com o rato", () => ((this.dragOn = !this.dragOn), this.ctx.refreshRibbon()), { active: this.dragOn, title: "Arraste qualquer peça (não fixa) com o botão esquerdo para a mover e com o botão direito para a rodar; Shift = só no plano horizontal / só à volta da vertical; Alt = só na vertical / só à volta da horizontal. Com várias selecionadas, mexem-se juntas" }),
+            b("rotate", "Rodar com o rato", () => ((this.rotOn = !this.rotOn), (this.dragOn ||= this.rotOn), this.ctx.refreshRibbon()), { active: this.rotOn, title: "O botão esquerdo passa a rodar a peça em vez de a mover (útil no touchpad). O botão direito roda sempre a peça; Ctrl = passos de 15°" }),
           ],
           [
             b("copyBody", "Copiar", () => this.copySel(), { disabled: !this.sel.length, title: "Ctrl+C" }),
@@ -813,6 +814,8 @@ export class AssemblyMode implements Mode {
   // ------------------------------------------------------------ copiar, cortar, colar e arrastar
 
   private dragOn = true;
+  /** Botão esquerdo roda em vez de mover (o botão direito roda sempre). */
+  private rotOn = false;
   private grabFixed: { x: number; y: number; name: string } | null = null;
   private grab: null | {
     x: number;
@@ -824,6 +827,7 @@ export class AssemblyMode implements Mode {
     start: THREE.Vector3;
     mode: "free" | "horizontal" | "vertical";
     delta: Vec3;
+    rot?: { pivot: THREE.Vector3; right: THREE.Vector3; origRot: Map<string, Vec3>; ang: [number, number]; out: Map<string, Transform> };
   } = null;
 
   private copySel(silent = false) {
@@ -894,6 +898,17 @@ export class AssemblyMode implements Mode {
     if (c.fixed) return void (this.grabFixed = { x: e.clientX, y: e.clientY, name: c.name });
     const ids = (this.sel.includes(c.id) ? this.sel : [c.id]).filter((id) => this.asm.components.find((k) => k.id === id && !k.fixed));
     const mode = e.shiftKey ? "horizontal" : e.altKey ? "vertical" : "free";
+    const rotate = e.button === 2 || this.rotOn;
+    let rot: NonNullable<typeof this.grab>["rot"];
+    if (rotate) {
+      // roda em torno do centro do conjunto agarrado: horizontal = eixo vertical, vertical = eixo horizontal do ecrã
+      const bx = [...this.itemBoxes(ids).values()];
+      const pivot = bx.length
+        ? new THREE.Vector3(...[0, 1, 2].map((k) => (Math.min(...bx.map((b) => b.min[k])) + Math.max(...bx.map((b) => b.max[k]))) / 2))
+        : new THREE.Vector3(...c.transform.position);
+      const right = new THREE.Vector3().setFromMatrixColumn(vp.camera.matrixWorld, 0).normalize();
+      rot = { pivot, right, origRot: new Map(ids.map((id) => [id, [...this.asm.components.find((k) => k.id === id)!.transform.rotation] as Vec3])), ang: [0, 0], out: new Map() };
+    }
     const hit = new THREE.Vector3(...(p.point as Vec3));
     const n = new THREE.Vector3();
     if (mode === "horizontal") n.set(0, 1, 0);
@@ -911,6 +926,7 @@ export class AssemblyMode implements Mode {
       start: hit,
       mode,
       delta: [0, 0, 0],
+      rot,
     };
     vp.controls.enabled = false;
   }
@@ -925,6 +941,7 @@ export class AssemblyMode implements Mode {
       this.ctx.vp.el.style.cursor = "grabbing";
     }
     const vp = this.ctx.vp;
+    if (g.rot) return this.grabRotate(e, g, g.rot);
     const r = vp.el.getBoundingClientRect();
     const ray = vp.ray(e.clientX - r.left, e.clientY - r.top);
     const q = new THREE.Vector3();
@@ -942,6 +959,33 @@ export class AssemblyMode implements Mode {
     this.ctx.hint(`Arrastar: ΔX ${fmt(g.delta[0], 0)}  ΔY ${fmt(g.delta[1], 0)}  ΔZ ${fmt(g.delta[2], 0)} mm · Shift = horizontal · Alt = vertical · Ctrl = passos de 10 mm`);
   }
 
+  private grabRotate(e: PointerEvent, g: NonNullable<typeof this.grab>, R: NonNullable<NonNullable<typeof this.grab>["rot"]>) {
+    const st = e.ctrlKey ? 15 : 1;
+    let a = (e.clientX - g.x) * 0.5, b = (e.clientY - g.y) * 0.5;
+    if (g.mode === "horizontal") b = 0;
+    if (g.mode === "vertical") a = 0;
+    a = Math.round(a / st) * st;
+    b = Math.round(b / st) * st;
+    R.ang = [a, b];
+    const qd = new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * DEG)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(R.right, b * DEG));
+    const vp = this.ctx.vp;
+    for (const id of g.ids) {
+      const o = R.origRot.get(id)!;
+      const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(o[0] * DEG, o[1] * DEG, o[2] * DEG, "ZYX"));
+      const eu = new THREE.Euler().setFromQuaternion(qd.clone().multiply(q0), "ZYX");
+      const p = new THREE.Vector3(...g.orig.get(id)!).sub(R.pivot).applyQuaternion(qd).add(R.pivot);
+      const t: Transform = {
+        position: [p.x, p.y, p.z].map((v) => Math.round(v * 1e4) / 1e4) as Vec3,
+        rotation: [eu.x, eu.y, eu.z].map((v) => Math.round((v / DEG) * 1e3) / 1e3 + 0) as Vec3,
+      };
+      R.out.set(id, t);
+      vp.setBodyMatrix(id, matrixOf(t));
+    }
+    this.ctx.hint(`Rodar: ${fmt(a, 0)}° à volta da vertical · ${fmt(b, 0)}° à volta da horizontal do ecrã · Shift = só vertical · Alt = só horizontal · Ctrl = passos de 15°`);
+  }
+
   private grabEnd() {
     const g = this.grab!;
     this.grab = null;
@@ -950,11 +994,19 @@ export class AssemblyMode implements Mode {
     vp.el.style.cursor = "";
     if (!g.active) return;
     this.ctx.hint("");
-    if (Math.hypot(...g.delta) < 1e-9) return;
+    if (g.rot ? !g.rot.ang[0] && !g.rot.ang[1] : Math.hypot(...g.delta) < 1e-9) {
+      for (const id of g.ids) {
+        const c = this.asm.components.find((k) => k.id === id);
+        if (c) vp.setBodyMatrix(id, matrixOf(c.transform));
+      }
+      return;
+    }
     this.update((d) => {
       for (const id of g.ids) {
         const c = d.components.find((k) => k.id === id);
-        if (c) c.transform = { ...c.transform, position: add(g.orig.get(id)!, g.delta).map((v) => Math.round(v * 1e4) / 1e4) as Vec3 };
+        if (!c) continue;
+        if (g.rot) c.transform = structuredClone(g.rot.out.get(id) ?? c.transform);
+        else c.transform = { ...c.transform, position: add(g.orig.get(id)!, g.delta).map((v) => Math.round(v * 1e4) / 1e4) as Vec3 };
       }
       // as relações de posicionamento continuam a mandar
       if (d.mates.some((m) => g.ids.includes(m.a.componentId) || g.ids.includes(m.b.componentId)))
