@@ -16,7 +16,7 @@ const n = (p: Params, k: string) => Number(p[k]);
 /** anel de casquilho (reforço na ponta de uma união) de "at" para dentro, segundo "dir" */
 const sockRing = (ro: number, ri: number, at: Vec3, dir: Vec3, len: number): S => pipe(ro, ri, [at[0] - dir[0] * len, at[1] - dir[1] * len, at[2] - dir[2] * len], at);
 /** prisma sextavado (r = medida entre faces / 2) com início em "at", segundo "dir"; furo opcional */
-const hexAt = (flat: number, at: Vec3, dir: Vec3, h: number, hole = 0): S => {
+export const hexAt = (flat: number, at: Vec3, dir: Vec3, h: number, hole = 0): S => {
   let d: any = R.drawPolysides(flat / Math.cos(Math.PI / 6), 6);
   if (hole > 0) d = d.cut(R.drawCircle(hole));
   const hx = d.sketchOnPlane(plane(at, dir)).extrude(h) as S;

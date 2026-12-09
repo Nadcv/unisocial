@@ -6,6 +6,7 @@ import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { LIBRARY2 } from "./catalog2.ts";
+import { LIBRARY_PNEU } from "./catalogPneu.ts";
 
 export type Lang = "pt" | "en" | "es";
 export type T3 = Record<Lang, string>;
@@ -36,7 +37,7 @@ export interface LibPort extends Port {
   stub: number;
 }
 
-export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom" | "heating" | "insulation" | "threaded" | "create";
+export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom" | "heating" | "insulation" | "threaded" | "pneumatic" | "create";
 
 export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "units", name: t3("Grupos condensadores", "Condensing units", "Unidades condensadoras") },
@@ -55,6 +56,7 @@ export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "threaded", name: t3("Acessórios roscados e de compressão", "Threaded and compression fittings", "Accesorios roscados y de compresión") },
   { id: "heating", name: t3("Aquecimento central", "Central heating", "Calefacción") },
   { id: "insulation", name: t3("Isolamento de tubagens", "Pipe insulation", "Aislamiento de tuberías") },
+  { id: "pneumatic", name: t3("Pneumática", "Pneumatics", "Neumática") },
   { id: "create", name: t3("Criar (modelos)", "Create (models)", "Crear (modelos)") },
   { id: "telecom", name: t3("Telecomunicações e redes", "Telecom and networks", "Telecomunicaciones y redes") },
   { id: "structure", name: t3("Estrutura", "Structure", "Estructura") },
@@ -2251,6 +2253,7 @@ export const LIBRARY: LibDef[] = [
     mass: () => 0.9,
   },
   ...LIBRARY2,
+  ...LIBRARY_PNEU,
 ];
 
 export const libDef = (id: string) => LIBRARY.find((d) => d.id === id);

@@ -9,6 +9,7 @@ import { HV_SYMBOLS } from "./symbolsHV.ts";
 import { HEAT_SYMBOLS } from "./symbolsHeat.ts";
 import { CORE_COLORS, WIRING_SYMBOLS } from "./symbolsWiring.ts";
 import { REFRIG_SYMBOLS } from "./symbolsRefrig.ts";
+import { PNEU_SYMBOLS } from "./symbolsPneu.ts";
 
 export interface SymPin {
   id: string;
@@ -715,6 +716,7 @@ export const SYMBOLS: SymbolDef[] = [
   ...HEAT_SYMBOLS,
   ...WIRING_SYMBOLS,
   ...REFRIG_SYMBOLS,
+  ...PNEU_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);
@@ -767,6 +769,7 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "r_water", disc: "refr", name: "Água / glicol", color: "#00897b", width: 0.6 },
   { id: "r_capillary", disc: "refr", name: "Capilar / bolbo", color: "#555", width: 0.3, dash: "1 1" },
   { id: "m_pressure", disc: "mech", name: "Pressão / trabalho", color: "#111", width: 0.5 },
+  { id: "pn_air", disc: "mech", name: "Ar comprimido (pneumática)", color: "#0d47a1", width: 0.5 },
   { id: "m_pilot", disc: "mech", name: "Pilotagem", color: "#111", width: 0.35, dash: "3 1.5" },
   { id: "m_drain", disc: "mech", name: "Dreno / retorno", color: "#111", width: 0.35, dash: "1 1" },
   { id: "m_shaft", disc: "mech", name: "Ligação mecânica (veio)", color: "#444", width: 0.8 },
