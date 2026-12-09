@@ -1,4 +1,5 @@
 import "./style.css";
+import { tidyPanel } from "./ui/panelTidy.ts";
 import { getOutLang, OUT_LANGS, setOutLang, type OutLang } from "./ui/outLang.ts";
 import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
 import { CANCELLED, Kernel } from "./kernel/client.ts";
@@ -101,6 +102,7 @@ class App implements AppCtx {
       h("span", { class: "pill", title: "Sistema de unidades: milímetro, grama, segundo" }, "MMGS"),
     );
     this.root.append(this.titlebar, this.ribbonEl, h("div", { class: "main" }, this.left, this.center), status);
+    tidyPanel(this.root, this.left, this.center);
   }
 
   private renderTitlebar() {

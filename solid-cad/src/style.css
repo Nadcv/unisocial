@@ -2076,3 +2076,61 @@ textarea {
     display: none;
   }
 }
+
+/* ------------------------------------------------ arrumação do painel lateral */
+.group-title.grp-click { cursor: pointer; user-select: none; }
+.grp-tg {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  width: 22px;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #5b6570;
+  font-size: 12px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.grp-tg:hover { background: #e3e8ee; color: #1d232b; }
+.group.collapsed > .group-body,
+.group.collapsed > :not(.group-title) { display: none; }
+.group.collapsed > .group-title { border-bottom: 0; border-radius: 6px; }
+.ph-tools { margin-left: auto; display: flex; gap: 2px; flex-shrink: 0; }
+.ph-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  width: 24px;
+  height: 22px;
+  cursor: pointer;
+  color: #5b6570;
+  font-size: 14px;
+  line-height: 1;
+}
+.ph-btn:hover { background: #fff; border-color: var(--line); color: #1d232b; }
+.left-rail {
+  display: none;
+  position: absolute;
+  left: 6px;
+  top: 8px;
+  z-index: 7;
+  width: 28px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  font-size: 16px;
+  color: #3a4450;
+}
+.left-rail:hover { background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.15); }
+#app.left-collapsed .main { grid-template-columns: 0 1fr; }
+#app.left-collapsed .leftpanel { border-right: 0; visibility: hidden; }
+#app.left-collapsed .left-rail { display: block; }
+@media (max-width: 800px), (max-height: 500px) {
+  .ph-tools .ph-btn:last-child { display: none; }
+  #app.left-collapsed .main { grid-template-columns: minmax(0, 1fr); }
+  #app.left-collapsed .leftpanel { visibility: visible; }
+  #app.left-collapsed .left-rail { display: none; }
+}
