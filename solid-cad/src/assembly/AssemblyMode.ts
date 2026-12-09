@@ -297,6 +297,10 @@ export class AssemblyMode implements Mode {
       }
     }
     const p = vp.pick(x, y, "face");
+    if (this.noteMode && !this.pm) {
+      this.noteClick(x, y, p && p.kind === "face" ? { body: p.body, point: p.point as Vec3 } : null);
+      return;
+    }
     if (this.measurePts && !this.pm) {
       if (p && p.kind === "face") {
         if (this.measurePts.length >= 2) this.measurePts = [];
@@ -382,6 +386,11 @@ export class AssemblyMode implements Mode {
         return true;
       }
       return false;
+    }
+    if (e.key === "Escape" && this.noteMode) {
+      this.noteMode = false;
+      this.ctx.refreshRibbon();
+      return true;
     }
     if (e.key === "Escape" && this.measurePts) {
       this.measurePts = null;
@@ -1437,8 +1446,8 @@ export class AssemblyMode implements Mode {
     return [
       [
         { kind: "stack", items: [{ kind: "el", el: slider }, { kind: "el", el: pctTxt }] },
-        { kind: "stack", items: [axBtn("c", "Do centro"), axBtn("x", "Eixo X")] },
-        { kind: "stack", items: [axBtn("y", "Eixo Y"), axBtn("z", "Eixo Z")] },
+        { kind: "stack", items: [axBtn("c", "Centro"), axBtn("x", "X")] },
+        { kind: "stack", items: [axBtn("y", "Y"), axBtn("z", "Z")] },
       ],
       [
         b("isolate", "Isolar", () => this.vIsolate(), { title: "Mostra só a seleção" }),
@@ -1462,10 +1471,14 @@ export class AssemblyMode implements Mode {
       ],
       [
         b("section", "Secção", () => ((this.secSt.on = !this.secSt.on), this.secSt.on && this.centerSection(), this.applySection(), this.ctx.refreshRibbon()), { active: this.secSt.on }),
-        { kind: "stack", items: [secAx(0, "Corte X"), secAx(1, "Corte Y"), secAx(2, "Corte Z")] },
+        { kind: "stack", items: [secAx(0, "X"), secAx(1, "Y"), secAx(2, "Z")] },
         { kind: "stack", items: [{ kind: "el", el: secSlider }, b("redo", "Inverter lado", () => ((this.secSt.flip = !this.secSt.flip), this.applySection()), { small: true, disabled: !this.secSt.on })] },
       ],
-      [b("camera", "Imagem", () => this.vShot(), { title: "Guarda a vista atual em PNG" })],
+      [
+        b("note", "Anotação", () => this.vNotes(), { active: this.noteMode, title: "Notas presas a um ponto do modelo (acompanham o componente); clique numa nota para a mudar ou apagar" }),
+        b("eye", "Ver notas", () => ((this.showNotes = !this.showNotes), this.ctx.vp.requestRender(), this.ctx.refreshRibbon()), { active: this.showNotes && !!(this.asm.notes ?? []).length, disabled: !(this.asm.notes ?? []).length, title: "Mostrar / esconder as anotações" }),
+        b("camera", "Imagem", () => this.vShot(), { title: "Guarda a vista atual em PNG" }),
+      ],
     ];
   }
 
@@ -1649,7 +1662,102 @@ export class AssemblyMode implements Mode {
     this.ctx.refreshRibbon();
   }
 
+  // ------------------------------------------------------------ anotações
+
+  private noteMode = false;
+  private showNotes = true;
+  private lastExplode = new Map<string, Vec3>();
+
+  /** Ponto da anotação em coordenadas do mundo (com a explosão atual). */
+  private noteWorld(n: { comp?: string; pos: Vec3 }): Vec3 | null {
+    if (!n.comp) return n.pos;
+    const c = this.asm.components.find((k) => k.id === n.comp);
+    if (!c) return null;
+    const o = this.lastExplode.get(c.id) ?? [0, 0, 0];
+    return add(add(matMulVec(eulerToMat(c.transform.rotation), n.pos), c.transform.position), o);
+  }
+
+  private noteClick(x: number, y: number, hit: { body: string; point: Vec3 } | null) {
+    const vp = this.ctx.vp;
+    // perto de uma anotação existente: editar ou apagar
+    for (const n of this.asm.notes ?? []) {
+      const w = this.noteWorld(n);
+      if (!w) continue;
+      const s = vp.worldToScreen(w);
+      const lab = this.noteLabelPos(s);
+      if (Math.hypot(s[0] - x, s[1] - y) < 10 || (x >= lab[0] - 4 && x <= lab[0] + 220 && Math.abs(y - lab[1]) < 12)) {
+        const t = prompt("Texto da anotação (vazio = apagar):", n.text);
+        if (t === null) return;
+        this.update((d) => {
+          d.notes = (d.notes ?? []).flatMap((q) => (q.id !== n.id ? [q] : t.trim() ? [{ ...q, text: t.trim() }] : []));
+        });
+        return;
+      }
+    }
+    if (!hit) return toast("Clique sobre o modelo, no ponto a anotar.");
+    const t = prompt("Texto da anotação:", "");
+    if (!t || !t.trim()) return;
+    const comp = this.asm.components.find((c) => c.id === hit.body);
+    let pos = hit.point;
+    if (comp) {
+      const o = this.lastExplode.get(comp.id) ?? [0, 0, 0];
+      const R = eulerToMat(comp.transform.rotation);
+      const d: Vec3 = [0, 1, 2].map((k) => hit.point[k] - comp.transform.position[k] - o[k]) as Vec3;
+      // inversa da rotação = transposta
+      pos = [0, 1, 2].map((k) => R[0][k] * d[0] + R[1][k] * d[1] + R[2][k] * d[2]) as Vec3;
+    }
+    this.update((d) => (d.notes = [...(d.notes ?? []), { id: uid("n"), text: t.trim(), comp: comp?.id, pos }]));
+  }
+
+  private noteLabelPos(s: [number, number] | number[]): [number, number] {
+    return [s[0] + 28, s[1] - 26];
+  }
+
+  private drawNotes(g: CanvasRenderingContext2D) {
+    if (!this.showNotes) return;
+    const vp = this.ctx.vp;
+    g.save();
+    g.font = "12px system-ui, sans-serif";
+    (this.asm.notes ?? []).forEach((n, i) => {
+      if (n.comp && (this.view.hidden.has(n.comp) || this.asm.components.find((c) => c.id === n.comp)?.hidden)) return;
+      const w = this.noteWorld(n);
+      if (!w) return;
+      const s = vp.worldToScreen(w);
+      const [lx, ly] = this.noteLabelPos(s);
+      const txt = `${i + 1}. ${n.text}`;
+      const tw = Math.min(260, g.measureText(txt).width + 12);
+      g.strokeStyle = "#1565c0";
+      g.fillStyle = "#1565c0";
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(s[0], s[1]);
+      g.lineTo(lx, ly + 9);
+      g.stroke();
+      g.beginPath();
+      g.arc(s[0], s[1], 3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#fffbe6";
+      g.fillRect(lx, ly - 2, tw, 22);
+      g.strokeRect(lx, ly - 2, tw, 22);
+      g.fillStyle = "#222";
+      g.textBaseline = "middle";
+      g.fillText(txt, lx + 6, ly + 9, tw - 12);
+    });
+    g.restore();
+  }
+
+  private vNotes() {
+    this.noteMode = !this.noteMode;
+    if (this.noteMode) {
+      this.showNotes = true;
+      toast("Anotação: clique no modelo e escreva o texto; clique numa anotação para a mudar ou apagar (Esc termina).");
+    }
+    this.ctx.vp.requestRender();
+    this.ctx.refreshRibbon();
+  }
+
   private drawMeasure(g: CanvasRenderingContext2D) {
+    this.drawNotes(g);
     const pts = this.measurePts;
     if (!pts?.length) return;
     const vp = this.ctx.vp;
@@ -1733,6 +1841,7 @@ export class AssemblyMode implements Mode {
     if (this.qx.pct > 0)
       for (const [k, v] of quickExplode(this.itemBoxes(), this.qx.axis, this.qx.pct)) off.set(k, add(off.get(k) ?? [0, 0, 0], v));
     const gone = this.hideRemoved ? removedItems(steps, this.explodeT) : new Set<string>();
+    this.lastExplode = off;
     const vw = this.view;
     for (const c of asm.components) {
       if (!vp.bodyData(c.id)) continue;

@@ -20,6 +20,7 @@ import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG }
 import { LOC_DASH, locationBox, type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
+import { cloudPts, measureText, searchSheet, type MeasureMode } from "./tools2d.ts";
 import { panelModel } from "./panel3d.ts";
 import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type SimState } from "./sim.ts";
 import { labelsHtml, panelWiring, wiringOverlay } from "./panelWiring.ts";
@@ -43,9 +44,11 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "loc" | "circle" | "arc" | "wall" | "room";
-const DRAW_TOOLS: Tool[] = ["line", "rect", "loc", "circle", "arc", "wall", "room"];
+type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "loc" | "circle" | "arc" | "wall" | "room" | "measure" | "cloud";
+const DRAW_TOOLS: Tool[] = ["line", "rect", "loc", "circle", "arc", "wall", "room", "measure", "cloud"];
 /** ferramentas que desenham polilinhas ponto a ponto */
+const REV_LAYER = "Revisões";
+const REV_COLOR = "#d32f2f";
 const POLY_TOOLS: Tool[] = ["line", "wall", "room"];
 const SHEET_OPTS: [SheetSize, string][] = [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"], ["A1", "A1 (841×594)"], ["A0", "A0 (1189×841)"]];
 const KIND_NAME: Record<SchShape["kind"], string> = { poly: "Linha / polilinha", arc: "Arco", circle: "Círculo", text: "Texto do desenho" };
@@ -83,6 +86,8 @@ export class SchematicMode implements Mode {
   private drawPts: Vec2[] = [];
   private snapMark: Vec2 | null = null;
   private curLayer = "Desenho";
+  private measureMode: MeasureMode = "dist";
+  private measureDone: Vec2[] | null = null;
   private shapesCache: { key: string; html: string } | null = null;
   private snapCache: Float64Array | null = null;
   private showCheck = false;
@@ -261,6 +266,7 @@ export class SchematicMode implements Mode {
 
   private setTool(t: Tool) {
     this.tool = t;
+    this.measureDone = null;
     this.wirePts = [];
     this.drawPts = [];
     this.snapMark = null;
@@ -296,6 +302,13 @@ export class SchematicMode implements Mode {
       arc: "Arco: clique no início, num ponto do meio e no fim",
       wall: "Parede: clique nos cantos · Shift = ortogonal · duplo clique ou Enter termina · espessura e escala no separador Planta",
       room: "Compartimento: clique nos cantos · clique no 1.º ponto, duplo clique ou Enter fecha · a área aparece no meio",
+      measure:
+        this.measureMode === "dist"
+          ? "Medir distância: clique no 1.º e no 2.º ponto (agarra a pontas, meios e centros) · Shift = ortogonal · com escala da planta mostra o valor real"
+          : this.measureMode === "area"
+            ? "Medir área: clique nos cantos · clique no 1.º ponto, duplo clique ou Enter fecha"
+            : "Medir ângulo: clique num ponto do 1.º lado, no vértice e num ponto do 2.º lado",
+      cloud: "Nuvem de revisão: clique num canto e depois no canto oposto; depois escreva a nota da revisão (opcional)",
     };
     this.ctx.hint(t[this.tool]);
   }
@@ -422,7 +435,9 @@ export class SchematicMode implements Mode {
 
   private drawPreview(): SchShape[] {
     const pts = this.drawPts;
+    if (this.tool === "measure") return this.measurePreview();
     if (!pts.length) return [];
+    if (this.tool === "cloud") return [{ id: "", layer: REV_LAYER, kind: "poly", pts: cloudPts(pts[0], this.mouseSnap, this.cloudArc()), closed: true, color: REV_COLOR }];
     const m = this.mouseSnap;
     const base = { id: "", layer: this.curLayer };
     switch (this.tool) {
@@ -447,6 +462,27 @@ export class SchematicMode implements Mode {
 
   private drawClick(p: Vec2) {
     const pts = this.drawPts;
+    if (this.tool === "measure") {
+      if (this.measureDone) this.measureDone = null;
+      const mode = this.measureMode;
+      if (mode === "area" && pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 1e-6) return this.finishMeasure();
+      pts.push(p);
+      if ((mode === "dist" && pts.length === 2) || (mode === "angle" && pts.length === 3)) return this.finishMeasure();
+      this.renderOverlay();
+      return;
+    }
+    if (this.tool === "cloud") {
+      if (!pts.length) pts.push(p);
+      else if (Math.abs(p[0] - pts[0][0]) > 1 && Math.abs(p[1] - pts[0][1]) > 1) {
+        const a = pts[0];
+        const note = prompt("Nota da revisão (opcional, ex.: «Rev. B — mudado o disjuntor»):", "");
+        const list: SchShape[] = [{ id: uid("g"), kind: "poly", layer: REV_LAYER, pts: cloudPts(a, p, this.cloudArc()), closed: true, color: REV_COLOR, width: 0.35 }];
+        if (note && note.trim()) list.push({ id: uid("g"), kind: "text", layer: REV_LAYER, at: [Math.max(a[0], p[0]) + 2, Math.min(a[1], p[1]) - 1], text: note.trim(), size: 3, color: REV_COLOR });
+        this.addShapes(list, [{ name: REV_LAYER, color: REV_COLOR, visible: true }]);
+      }
+      this.renderOverlay();
+      return;
+    }
     if (POLY_TOOLS.includes(this.tool)) {
       if (pts.length >= 2 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 1e-6) return this.finishLine(true);
       if (pts.length && Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) < 1e-6) return this.finishLine(false);
@@ -473,6 +509,67 @@ export class SchematicMode implements Mode {
       else this.addShapes([{ id: uid("g"), kind: "arc", layer: this.curLayer, pts: [pts[0], pts[1], p] }]);
     }
     this.renderOverlay();
+  }
+
+  private cloudArc() {
+    return Math.max(3, Math.min(12, 18 / Math.max(0.5, this.zoom)));
+  }
+
+  private finishMeasure() {
+    this.measureDone = [...this.drawPts];
+    this.drawPts = [];
+    const t = measureText(this.measureMode, this.measureDone, this.doc.plan?.scale);
+    if (t) this.ctx.hint(`${t} — clique para nova medição · Esc termina`);
+    this.renderOverlay();
+  }
+
+  /** Linhas da medição e o resultado escrito (só no ecrã, nada fica na folha). */
+  private measurePreview(): SchShape[] {
+    const done = this.measureDone;
+    const pts = done ?? (this.drawPts.length ? [...this.drawPts, this.mouseSnap] : []);
+    if (!pts.length) return [];
+    const mode = this.measureMode;
+    const col = "#d9480f";
+    const fs = Math.max(1.6, 12 / this.zoom);
+    const out: SchShape[] = [{ id: "", layer: "", kind: "poly", pts, closed: mode === "area" && pts.length > 2, color: col, width: 0.3, dash: mode === "angle" ? undefined : "1.5 0.8" }];
+    for (const p of pts) out.push({ id: "", layer: "", kind: "circle", c: p, r: fs * 0.25, color: col, width: 0.25 });
+    const txt = measureText(mode, pts, this.doc.plan?.scale);
+    if (txt) {
+      const at: Vec2 = mode === "area" ? [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length] : mode === "angle" ? [pts[1][0] + fs, pts[1][1] - fs] : [(pts[pts.length - 2][0] + pts[pts.length - 1][0]) / 2 + fs * 0.4, (pts[pts.length - 2][1] + pts[pts.length - 1][1]) / 2 - fs * 0.6];
+      out.push({ id: "", layer: "", kind: "text", at, text: txt, size: fs, color: col });
+    }
+    return out;
+  }
+
+  private setMeasure(m: MeasureMode) {
+    this.measureMode = m;
+    this.setTool("measure");
+  }
+
+  /** Procurar texto na folha: identificações, descrições, valores, textos e textos importados. */
+  private findDialog() {
+    const list = h("div", { style: "max-height:50vh;overflow:auto;min-width:380px;margin-top:6px" });
+    let close = () => {};
+    const go = (id: string, at: Vec2) => {
+      this.sel = new Set([id]);
+      const r = this.wrap.getBoundingClientRect();
+      this.zoom = Math.max(this.zoom, 4);
+      this.pan = [r.width / 2 - at[0] * this.zoom, r.height / 2 - at[1] * this.zoom];
+      this.applyPanZoom();
+      this.renderLeft();
+      this.render();
+    };
+    const show = (q: string) => {
+      list.innerHTML = "";
+      const hits = searchSheet(this.doc, q);
+      if (q.trim()) list.append(h("div", { style: "font-size:12px;color:var(--muted);margin-bottom:4px" }, `${hits.length} resultado(s)`));
+      if (hits.length > 1) list.append(h("button", { class: "btn small", onclick: () => ((this.sel = new Set(hits.map((x) => x.id))), this.renderLeft(), this.render(), close()) }, `Selecionar os ${hits.length}`));
+      for (const x of hits.slice(0, 300))
+        list.append(h("div", { class: "tnode", onclick: () => (go(x.id, x.at), close()) }, icon(x.kind === "symbol" ? "component" : "note", 16), h("span", { class: "name" }, x.text)));
+    };
+    const inp = h("input", { type: "search", placeholder: "Texto, identificação (K1, -Q3…) ou referência", style: "width:100%", oninput: (e: Event) => show((e.target as HTMLInputElement).value), onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+    close = modal("Procurar texto na folha", h("div", {}, inp, list), [{ label: "Fechar" }]);
+    setTimeout(() => inp.focus(), 50);
   }
 
   private finishLine(closed: boolean) {
@@ -662,6 +759,7 @@ export class SchematicMode implements Mode {
   }
 
   private onDouble() {
+    if (this.tool === "measure" && this.measureMode === "area" && this.drawPts.length >= 3) return this.finishMeasure();
     if (this.tool === "wire" && this.wirePts.length >= 2) this.finishWire();
     if (POLY_TOOLS.includes(this.tool) && this.drawPts.length >= 2) this.finishLine(this.tool === "room");
   }
@@ -861,6 +959,10 @@ export class SchematicMode implements Mode {
       this.finishWire();
       return true;
     }
+    if (k === "enter" && this.tool === "measure" && this.measureMode === "area" && this.drawPts.length >= 3) {
+      this.finishMeasure();
+      return true;
+    }
     if (k === "enter" && POLY_TOOLS.includes(this.tool)) {
       this.finishLine(this.tool === "room");
       return true;
@@ -991,6 +1093,15 @@ export class SchematicMode implements Mode {
             b("rotate", "Rodar…", () => this.exactDialog("rotate"), false, "Rodar a seleção um ângulo qualquer"),
             b("fit", "Escalar…", () => this.exactDialog("scale")),
             b("mirror", "Espelhar (M)", () => this.mirrorSel()),
+          ],
+          [
+            b("measure", "Medir distância", () => this.setMeasure("dist"), this.tool === "measure" && this.measureMode === "dist", "Distância entre dois pontos, ΔX, ΔY e ângulo; real se a planta tiver escala"),
+            b("rect", "Medir área", () => this.setMeasure("area"), this.tool === "measure" && this.measureMode === "area", "Área e perímetro de um contorno"),
+            b("angle", "Medir ângulo", () => this.setMeasure("angle"), this.tool === "measure" && this.measureMode === "angle"),
+          ],
+          [
+            b("cloud", "Nuvem de revisão", () => this.setTool("cloud"), this.tool === "cloud", "Marca uma alteração com uma nuvem vermelha (camada «Revisões») e uma nota"),
+            b("find", "Procurar texto", () => this.findDialog(), false, "Procura identificações, descrições, referências e textos (também dos desenhos importados)"),
           ],
           [b("export", "Exportar DXF", () => this.exportDxf(), false, "Para abrir no AutoCAD, Revit, SolidWorks, etc. (folha inteira, com camadas)")],
         ],

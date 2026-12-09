@@ -399,6 +399,15 @@ export interface Mate {
   suppressed?: boolean;
 }
 
+export interface AsmNote {
+  id: string;
+  text: string;
+  /** componente onde está presa (acompanha-o se mudar de sítio ou explodir) */
+  comp?: string;
+  /** ponto: local do componente, ou da montagem se não houver componente */
+  pos: Vec3;
+}
+
 export interface AssemblyDoc {
   id: string;
   kind: "assembly";
@@ -410,6 +419,8 @@ export interface AssemblyDoc {
   spares?: SparePart[];
   /** vista explodida / sequência de desmontagem (não altera as posições reais) */
   explode?: ExplodeStep[];
+  /** anotações presas a um ponto do modelo (posição local do componente, ou da montagem) */
+  notes?: AsmNote[];
   /** cálculo frigorífico, carga de fluido, registo de fugas e orçamento */
   refrig?: RefrigDesign;
   quote?: QuoteData;

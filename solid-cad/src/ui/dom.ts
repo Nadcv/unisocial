@@ -44,6 +44,8 @@ export const ICONS = {
   cutExtrude: `${solid("M4 10l8-4 8 4v6l-8 4-8-4z", "#cfe0f3")}${solid("M9 10.5l3-1.5 3 1.5-3 1.5z", "#fff")}<path d="M9 10.5v4l3 1.5 3-1.5v-4"/>`,
   revolve: `${solid("M8 5h3v14H8z", "#7fa7d9")}<path d="M15 5c3 1 3 13 0 14M17 8l-2-3-2 3"/><path d="M5 3v18" stroke-dasharray="2 2"/>`,
   cutRevolve: `${solid("M4 6h16v12H4z", "#cfe0f3")}<path d="M9 9c2 0 2 6 0 6M15 9c-2 0-2 6 0 6" />`,
+  angle: `<path d="M4 19h16M4 19L16 5"/><path d="M11 19a7 7 0 0 0-2.3-5.2" stroke="#d9480f"/>`,
+  cloud: `<path d="M5 15a2.5 2.5 0 0 1 0-5 3 3 0 0 1 5-2.5 3 3 0 0 1 5 0 3 3 0 0 1 4 2.5 2.5 2.5 0 0 1 0 5 3 3 0 0 1-4 2.5 3 3 0 0 1-5 0 3 3 0 0 1-5-2.5z" stroke="#d32f2f" fill="#fff"/>`,
   isolate: `<rect x="3" y="3" width="18" height="18" stroke-dasharray="2 2"/>${solid("M8 9.5l4-2 4 2v5l-4 2-4-2z", "#7fa7d9")}`,
   restore: `<path d="M5 12a7 7 0 1 0 2-5"/><path d="M4 4v4h4"/>${solid("M10 10.5l2-1 2 1v3l-2 1-2-1z", "#cfe0f3")}`,
   color: `<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z" fill="#fff"/><circle cx="7.5" cy="11" r="1.4" fill="#e53935"/><circle cx="10" cy="7" r="1.4" fill="#fb8c00"/><circle cx="14.5" cy="7" r="1.4" fill="#43a047"/><circle cx="17" cy="11" r="1.4" fill="#1e88e5"/>`,

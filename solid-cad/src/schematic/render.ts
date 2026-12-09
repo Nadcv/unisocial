@@ -161,7 +161,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
 /** Elementos provisórios do editor (forma a desenhar, ponto agarrado, janela de seleção): redesenham-se sozinhos. */
 export function overlaySVG(o: Pick<RenderOpts, "drawPreview" | "snapMark" | "marquee">): string {
   const out: string[] = [];
-  for (const s of o.drawPreview ?? []) out.push(shapeSVG(s, SEL, 0.3, ' opacity="0.8" pointer-events="none"'));
+  for (const s of o.drawPreview ?? []) out.push(shapeSVG(s, s.color ?? SEL, s.kind === "text" ? 0 : 0.3, ' opacity="0.8" pointer-events="none"'));
   if (o.snapMark) out.push(`<rect x="${o.snapMark[0] - 1.2}" y="${o.snapMark[1] - 1.2}" width="2.4" height="2.4" fill="none" stroke="#e07000" stroke-width="0.35" pointer-events="none"/>`);
   if (o.marquee) {
     const [a, b, c, e] = o.marquee;
