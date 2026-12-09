@@ -4,7 +4,51 @@ import type { MeshData } from "../kernel/protocol.ts";
 import type { PlaneFrame, Vec2, Vec3 } from "../core/types.ts";
 import { toLocal, toWorld, yDirOf } from "../core/planes.ts";
 
-export type DisplayMode = "shadedEdges" | "shaded" | "hiddenRemoved" | "wireframe";
+export type DisplayMode = "shadedEdges" | "shaded" | "hiddenRemoved" | "wireframe" | "realistic";
+
+/** estúdio fotográfico para os reflexos: chão escuro, horizonte cinzento, céu claro e painéis de luz */
+function studioScene(): THREE.Scene {
+  const sc = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(50, 48, 24);
+  const pos = geo.getAttribute("position");
+  const cols = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / 50; // -1 … 1
+    if (y < -0.05) c.setRGB(0.26, 0.26, 0.27);
+    else if (y < 0.15) c.setRGB(0.26 + (y + 0.05) * 1.3, 0.26 + (y + 0.05) * 1.3, 0.27 + (y + 0.05) * 1.4);
+    else c.setRGB(0.5 + y * 0.35, 0.52 + y * 0.35, 0.56 + y * 0.35);
+    cols.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  sc.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  // painéis de luz (softbox) por cima, à esquerda e atrás
+  const panel = (w: number, h: number, p: [number, number, number], k: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
+    m.position.set(...p);
+    m.lookAt(0, 0, 0);
+    sc.add(m);
+  };
+  panel(40, 14, [0, 40, 10], 4);
+  panel(10, 30, [-38, 12, 18], 2.6);
+  panel(10, 30, [36, 10, -20], 1.8);
+  panel(30, 6, [0, 8, -45], 1.4);
+  return sc;
+}
+
+/** cor "metálica" (cobre, latão, aço, inox, alumínio) para o modo realista */
+export function isMetalColor(c: THREE.Color): boolean {
+  return metalKind(c) > 0;
+}
+/** 0 = não metal, 1 = cobre/latão (polido), 2 = aço/inox/galvanizado (escovado) */
+export function metalKind(c: THREE.Color): number {
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl, THREE.SRGBColorSpace);
+  const hue = hsl.h * 360;
+  if (hsl.l < 0.22 || hsl.l > 0.88) return 0; // plástico preto, etiquetas brancas, caixas claras
+  if (hsl.s < 0.16) return 2; // aço, inox, galvanizado, alumínio
+  return hue >= 15 && hue <= 58 && hsl.s < 0.8 ? 1 : 0; // cobre, latão, bronze
+}
 
 export interface PickFace {
   kind: "face";
@@ -54,6 +98,10 @@ export class Viewport3D {
   private triadScene = new THREE.Scene();
   private triadCam = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, -10, 10);
   displayMode: DisplayMode = "shadedEdges";
+  /** 0 = materiais normais, 1 = realista (metal com reflexos) */
+  private realU = { value: 0 };
+  private envMap: THREE.Texture | null = null;
+  private hemi!: THREE.HemisphereLight;
   private clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
   private sectionOn = false;
   private hover: { body: string; face?: number; edge?: number } | null = null;
@@ -88,7 +136,8 @@ export class Viewport3D {
     this.controls.addEventListener("change", () => this.requestRender());
 
     // luzes
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6470, 1.6));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x5a6470, 1.6);
+    this.scene.add(this.hemi);
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(1, 2, 3);
     this.camera.add(key);
@@ -361,6 +410,16 @@ export class Viewport3D {
       transparent: opacity < 1,
       opacity,
     });
+    geo.setAttribute("metal", new THREE.BufferAttribute(new Float32Array(data.vertices.length / 3), 1));
+    const realU = this.realU;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uReal = realU;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float metal;\nvarying float vMetal;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvMetal = metal;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vMetal;\nuniform float uReal;")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, vMetal < 0.5 ? 0.45 : (vMetal < 1.5 ? 0.4 : 0.42), uReal);")
+        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, vMetal < 0.5 ? 0.0 : (vMetal < 1.5 ? 1.0 : 0.85), uReal);");
+    };
     const mesh = new THREE.Mesh(geo, mat);
     const lgeo = new THREE.BufferGeometry();
     lgeo.setAttribute("position", new THREE.BufferAttribute(data.lines, 3));
@@ -420,6 +479,17 @@ export class Viewport3D {
 
   setDisplayMode(m: DisplayMode) {
     this.displayMode = m;
+    const real = m === "realistic";
+    if (real && !this.envMap) {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.envMap = pm.fromScene(studioScene(), 0.02).texture;
+      pm.dispose();
+    }
+    this.scene.environment = real ? this.envMap : null;
+    this.realU.value = real ? 1 : 0;
+    this.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = real ? 0.9 : 1;
+    this.hemi.intensity = real ? 0.35 : 1.6;
     for (const b of this.bodies.values()) {
       this.applyDisplay(b);
       this.recolor(b);
@@ -430,7 +500,7 @@ export class Viewport3D {
   private applyDisplay(b: Body) {
     const m = this.displayMode;
     b.mesh.visible = m !== "wireframe";
-    b.lines.visible = m !== "shaded";
+    b.lines.visible = m !== "shaded" && m !== "realistic";
     const mat = b.mesh.material as THREE.MeshStandardMaterial;
     mat.clippingPlanes = this.sectionOn ? [this.clipPlane] : [];
     (b.lines.material as THREE.LineBasicMaterial).clippingPlanes = this.sectionOn ? [this.clipPlane] : [];
@@ -478,6 +548,18 @@ export class Viewport3D {
       b.data.faceTint.forEach((c, f) => {
         if (c) paintFace(f, new THREE.Color(c));
       });
+    // metal por vértice (modo realista): cor base da peça ou cor própria da face
+    const mAttr = b.mesh.geometry.getAttribute("metal") as THREE.BufferAttribute | undefined;
+    if (mAttr) {
+      const marr = mAttr.array as Float32Array;
+      marr.fill(metalKind(b.color));
+      b.data.faceTint?.forEach((c, f) => {
+        if (!c) return;
+        const v = metalKind(new THREE.Color(c));
+        for (const i of b.faceVerts.get(f) ?? []) marr[i] = v;
+      });
+      mAttr.needsUpdate = true;
+    }
     const lcol = b.lines.geometry.getAttribute("color") as THREE.BufferAttribute;
     const larr = lcol.array as Float32Array;
     const edgeBase = this.displayMode === "wireframe" ? new THREE.Color("#2a2f36") : EDGE_COL;

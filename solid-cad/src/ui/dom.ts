@@ -88,6 +88,7 @@ export const ICONS = {
   shaded: `${solid("M4 8l8-4 8 4v8l-8 4-8-4z", "#7fa7d9")}`,
   shadedEdges: `${solid("M4 8l8-4 8 4v8l-8 4-8-4z", "#7fa7d9")}<path d="M4 8l8 4 8-4M12 12v8" stroke-width="2"/>`,
   hiddenRemoved: `<path d="M4 8l8-4 8 4v8l-8 4-8-4z" fill="#fff"/><path d="M4 8l8 4 8-4M12 12v8"/>`,
+  realistic: `<defs><radialGradient id="rg" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#e2a35a"/><stop offset="1" stop-color="#7a4a1c"/></radialGradient></defs><circle cx="12" cy="12" r="8" fill="url(#rg)"/>`,
   wireframe: `<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/><path d="M4 16l8-4 8 4M12 4v8" stroke-dasharray="2 2"/>`,
   origin: `<path d="M12 12h8M12 12V4" /><circle cx="12" cy="12" r="2" fill="#d23c3c" stroke="#d23c3c"/>`,
   material: `<path d="M4 18l8-12 8 12z" fill="#c7ccd1"/><path d="M8 12h8"/>`,

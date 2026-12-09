@@ -59,6 +59,7 @@ export function makeHud(vp: Viewport3D, extra: { normalTo?: () => void; section?
       ["shaded", "Sombreado", () => setMode("shaded")],
       ["hiddenRemoved", "Linhas ocultas removidas", () => setMode("hiddenRemoved")],
       ["wireframe", "Estrutura de arame", () => setMode("wireframe")],
+      ["realistic", "Realista (metal com reflexos, luz de estúdio)", () => setMode("realistic")],
     ]),
     extra.section ? h("button", { title: "Vista em corte", onclick: extra.section }, icon("section")) : "",
   );

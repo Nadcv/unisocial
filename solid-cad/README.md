@@ -97,6 +97,7 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 - **Regulador de pressão em cobre** (cárter/arranque, evaporação, condensação, by-pass de gás quente): entrada lateral, saída em baixo com redução, cabeça com etiqueta e tampa de latão.
 - **Válvula de retenção de mola** com rosca fêmea (1/8"–4") nos acessórios roscados.
 - Válvula de esfera com o pipo no tubo de cobre e tampa serrilhada, pontas alargadas e tampas vermelhas; válvula de expansão termostática com prato largo, capilar em espiral, bolbo de inox e tampas brancas.
+- **Modo de visualização Realista** (botão do estilo de visualização, no 3D): materiais reconhecidos pela cor — cobre e latão polidos/acetinados, aço, inox e galvanizado escovados, plásticos e etiquetas mates —, reflexos de um estúdio fotográfico (chão, horizonte, painéis de luz), tons de cinema e sem arestas desenhadas.
 - **Cores por peça no 3D**: um componente da biblioteca pode ter partes com outra cor (o tubo de cobre dentro da manga, o cobre nos acessórios de compressão).
 - **Aquecimento central**:
   - Peças: caldeira mural, bomba de calor ar-água, radiadores de painel (tipos 11/21/22/33, com potência a ΔT 50 K), radiador de elementos, toalheiro, válvula termostática e detentor, coletor e circuito de piso radiante (serpentina com o passo escolhido), depósito de inércia, acumulador de AQS com serpentina, coletor solar, termóstato e conduta concêntrica.
