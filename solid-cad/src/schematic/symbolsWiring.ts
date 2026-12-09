@@ -54,6 +54,44 @@ function cableMark(n: number): SymbolDef {
   };
 }
 
+
+/** n.º de pinos das fichas circulares (vista de frente) */
+export const CCONN_SIZES = [3, 4, 5, 7, 8, 12];
+
+/**
+ * Ficha circular vista de frente (M12, M16, M23, 7/8"…): os fios chegam por cima, a 5 mm, e descem até
+ * ao pino dentro do círculo; o n.º de cada pino está junto ao furo.
+ */
+function circConnector(n: number): SymbolDef {
+  const x0 = -Math.floor((n - 1) / 2) * 5;
+  const xs = Array.from({ length: n }, (_, i) => x0 + i * 5);
+  const cx = (xs[0] + xs[n - 1]) / 2, R0 = Math.max(6.5, n * 1.05), cy = 5 + R0;
+  const inner = n > 6 ? (n > 9 ? 3 : 1) : n === 5 ? 1 : 0; // pinos no centro
+  const outer = n - inner;
+  let svg = C(cx, cy, R0) + C(cx, cy, R0 - 1.2, ` stroke-width="0.2"`) + P(`M${cx - 1.5} ${cy - R0}v-1.2h3v1.2`); // chaveta
+  const pos: [number, number][] = [];
+  for (let i = 0; i < outer; i++) {
+    const a = -Math.PI / 2 - Math.PI / outer + (2 * Math.PI * i) / outer;
+    pos.push([cx + (R0 - 3) * Math.cos(a), cy + (R0 - 3) * Math.sin(a)]);
+  }
+  for (let i = 0; i < inner; i++) {
+    const a = (2 * Math.PI * i) / Math.max(1, inner);
+    pos.push(inner === 1 ? [cx, cy] : [cx + 2.2 * Math.cos(a), cy + 2.2 * Math.sin(a)]);
+  }
+  // pinos numerados da esquerda para a direita (os fios descem sem se cruzar)
+  pos.sort((a, b) => Math.round(a[0] - b[0]) || (a[0] < cx ? b[1] - a[1] : a[1] - b[1]));
+  pos.forEach(([px, py], i) => {
+    svg += C(px, py, 0.9);
+    svg += P(`M${xs[i]} -5V${Math.min(0, py - R0)}L${px} ${py - 0.9}`, ` stroke-width="0.25"`);
+    svg += T(px + (px >= cx ? 2 : -2), py, String(i + 1), 1.5, "bold");
+  });
+  return {
+    id: `e_cconn${n}`, disc: "elec", group: G_CONN, name: `Ficha circular ${n} pinos (vista de frente)`, prefix: "CN",
+    keywords: `ficha circular conector circular m12 m16 m23 7/8 ${n} pinos vista de frente luminaria iluminacao circular connector face view ${KW}`,
+    svg, pins: xs.map((x, i) => pin(String(i + 1), x, -5)), box: [Math.min(xs[0], cx - R0) - 1, -5, Math.max(xs[n - 1], cx + R0) + 1, cy + R0 + 1],
+  };
+}
+
 // referência para outra folha / outro esquema: seta com o destino escrito à direita
 const refOut = F("M0 -1.6L4 0L0 1.6z") + P("M-5 0H0");
 const refIn = F("M4 -1.6L0 0L4 1.6z") + P("M-5 0H0");
@@ -64,6 +102,7 @@ const tempArrow = (sign: string) => `${P("M-4 4.5L3.5 -4.5h1.5")}${T(-2.6, -6.2,
 export const WIRING_SYMBOLS: SymbolDef[] = [
   ...CONN_SIZES.map(connector),
   ...CABLE_MARK_SIZES.map(cableMark),
+  ...CCONN_SIZES.map(circConnector),
   {
     id: "e_ref_out", disc: "elec", group: G_CONN, name: "Referência — continua noutra folha (saída)", prefix: "→",
     keywords: `referencia cruzada seta continua folha destino off page connector cross reference saida borne x4 ${KW}`,

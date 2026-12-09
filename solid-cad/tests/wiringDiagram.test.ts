@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SYMBOLS, symbolDef, wireStyle } from "../src/schematic/symbols.ts";
-import { CABLE_MARK_SIZES, CONN_SIZES, CORE_COLORS, WIRING_SYMBOLS } from "../src/schematic/symbolsWiring.ts";
-import { ventilationExample, wiringExample } from "../src/schematic/examplesWiring.ts";
+import { CABLE_MARK_SIZES, CCONN_SIZES, CONN_SIZES, CORE_COLORS, WIRING_SYMBOLS } from "../src/schematic/symbolsWiring.ts";
+import { lightingExample, ventilationExample, wiringExample } from "../src/schematic/examplesWiring.ts";
 import { schematicExamples } from "../src/schematic/examples.ts";
 import { junctions, key, pinsOf, schBom, uprightTexts } from "../src/schematic/model.ts";
 import { wireCaption } from "../src/schematic/cables.ts";
@@ -87,4 +87,20 @@ test("interface de ventilação: ventiladores EC, derivações com bolinha e pon
   assert.equal(symbolDef("e_ec_fan")!.pins.map((p) => p.id).join(","), "L,N,PE,E1,GND,10V,A1");
   assert.ok(find("ventilador ec 0-10v").some((s) => s.id === "e_ec_fan"));
   assert.ok(find("potenciometro").some((s) => s.id === "e_pot"));
+});
+
+test("fichas circulares (vista de frente) e interface de iluminação", () => {
+  for (const n of CCONN_SIZES) {
+    const def = symbolDef(`e_cconn${n}`)!;
+    assert.deepEqual(def.pins.map((p) => p.id), Array.from({ length: n }, (_, i) => String(i + 1)));
+  }
+  assert.ok(find("ficha circular 5 pinos").some((s) => s.id === "e_cconn5"));
+  const d = lightingExample();
+  const pins = new Set(d.symbols.flatMap((s) => pinsOf(s).map((p) => key(p.pos))));
+  const ends = new Map<string, number>();
+  for (const w of d.wires) for (const p of [w.pts[0], w.pts[w.pts.length - 1]]) ends.set(key(p), (ends.get(key(p)) ?? 0) + 1);
+  for (const [k, n] of ends) assert.ok(pins.has(k) || n >= 2, `ponta solta ${k}`);
+  const tags = schBom(d).flatMap((r) => r.tags);
+  for (let i = 200; i <= 211; i++) assert.ok(tags.includes(`CN${i}`), `CN${i}`);
+  assert.equal(junctions(d).length, 5 * 11);
 });

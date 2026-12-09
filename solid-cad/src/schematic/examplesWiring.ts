@@ -156,3 +156,41 @@ export function ventilationExample(): SchematicDoc {
   });
   return d;
 }
+
+/**
+ * Interface de iluminação: 12 luminárias com ficha circular de 5 pinos (L, N, PE, −, +), cada uma com o seu
+ * cabo 5x0,75, derivadas de cinco barramentos que vêm dos bornes do quadro; câmara esquerda e direita
+ * em caixas de localização e legenda das cores dos condutores.
+ */
+export function lightingExample(): SchematicDoc {
+  const d = newSchematic("Interface de iluminação — 12 luminárias", "elec");
+  d.sheet = "A3";
+  Object.assign(d.title, { drawingNo: "LIG-03", project: "Unidade climática (exemplo)", location: "+CC" });
+  d.layers = [{ name: "Localização", color: "#000000", visible: true }];
+  d.shapes = [...locationBox([12, 118], [187, 170], "+CÂMARA ESQ.", "Localização", uid, "bottom"), ...locationBox([192, 118], [372, 170], "+CÂMARA DIR.", "Localização", uid, "bottom")];
+  txt(d, 25, 30, "ILUMINAÇÃO DAS CÂMARAS — FICHAS CIRCULARES DE 5 PINOS", 3);
+  const cores = ["c_bn", "c_bu", "c_gnye", "c_bk", "c_gy"];
+  const ys = [50, 55, 60, 65, 70];
+  const rs = ["X6-1 / 30-1", "X6-2 / 30-1", "X6-PE / 30-2", "X6-3 / 30-2", "X6-4 / 30-3"].map((v, i) => place(d, "e_ref_out", 380, ys[i], { value: v }));
+  const xs = Array.from({ length: 12 }, (_, i) => 30 + i * 30 - (i >= 6 ? 0 : 5));
+  const cns = xs.map((x, i) => place(d, "e_cconn5", x, 135, { tag: `CN${200 + i}`, value: "luminária" }));
+  xs.forEach((x, i) => place(d, "e_cablemark5", x + 10, 105, { tag: `W${200 + i}`, rot: 90 }));
+  // barramentos: do borne para a esquerda, com uma derivação por luminária (bolinha)
+  for (let k = 0; k < 5; k++) {
+    let at = pinPos(rs[k], "a");
+    for (let i = 11; i >= 0; i--) {
+      const p = pinPos(cns[i], String(k + 1));
+      const drop: Vec2 = [p[0], ys[k]];
+      connect(d, at, drop, cores[k]);
+      connect(d, drop, p, cores[k], { hFirst: false, label: " " });
+      at = drop;
+    }
+  }
+  // legenda das cores
+  txt(d, 25, 205, "Cores dos condutores — cabos W200…W211: 5x0,75 mm²", 2.8);
+  [["castanho", "1 (L)", "#7b4a1e"], ["azul", "2 (N)", "#1f5fbf"], ["verde-amarelo", "3 (PE)", "#2f9e44"], ["preto", "4 (−)", "#111111"], ["cinzento", "5 (+)", "#7a7a7a"]].forEach(([n, f, c], i) => {
+    d.shapes!.push({ id: uid("g"), kind: "poly", layer: "Localização", pts: [[25, 211 + i * 5], [40, 211 + i * 5]], color: c, width: 0.5, dash: i === 2 ? "3 1" : undefined });
+    txt(d, 43, 212 + i * 5, `${n} — pino ${f}`, 2.4);
+  });
+  return d;
+}
