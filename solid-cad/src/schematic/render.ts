@@ -113,7 +113,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${svg}</g>`);
     // identificação, descrição e referência (sempre direitas)
     const tx = x1 + 1.5;
-    const lines = [def.hideTag ? "" : s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
+    const lines = s.noText ? [] : [def.hideTag ? "" : s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
     lines.forEach((t, i) =>
       out.push(`<text x="${tx}" y="${y0 + 2.6 + i * 2.9}" font-size="${i ? 2.1 : 2.6}" ${i ? "" : 'font-weight="bold"'} fill="${i ? "#333" : color}" ${FONT} pointer-events="none">${esc(t)}</text>`),
     );

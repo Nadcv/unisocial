@@ -18,6 +18,7 @@ import { writeDxf } from "./dxf.ts";
 import { panelModel } from "./panel3d.ts";
 import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type SimState } from "./sim.ts";
 import { labelsHtml, panelWiring, wiringOverlay } from "./panelWiring.ts";
+import { railSheetShapes } from "./railLayout.ts";
 import { DEFAULT_PANEL, DEPTHS, ENCLOSURES, deviceLib, fitEnclosure, layoutPanel, libKey, panelSvg, saveDeviceLib, type PanelDev } from "./panel.ts";
 import { MOUNTS, panelQuote, panelThermal } from "./panelCalc.ts";
 import { DEDICATED_DEF, houseCircuits, houseProject, unifilarFromCircuits } from "./house.ts";
@@ -1833,6 +1834,20 @@ export class SchematicMode implements Mode {
           const L = layoutPanel(this.doc);
           const { shapes, layers } = readSvg(panelSvg(L));
           this.applyImport(`${this.doc.name} - quadro.svg`, { shapes, layers, warnings: [], summary: "", realSize: true }, "new", L.cfg.W * 2 > 700 ? "A2" : "A3", "fit");
+        },
+      },
+      {
+        label: "Disposição da calha (1:1)",
+        action: () => {
+          const R = railSheetShapes(this.doc, (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`);
+          const target: SchematicDoc = { ...newSchematicLike(this.doc), name: `${this.doc.name} — disposição da calha`, sheet: "A3" };
+          target.shapes = R.shapes;
+          target.layers = R.layers;
+          this.ctx.store.update((p) => {
+            p.docs.push(target);
+            p.activeId = target.id;
+          });
+          toast(`Disposição da calha numa folha nova (calha de ${R.rail} mm, escala ${R.scale === 1 ? "1:1" : "reduzida"}).`);
         },
       },
       { label: "Ver em 3D", action: () => this.openPanel3d(0) },

@@ -199,10 +199,18 @@ export function lightingExample(): SchematicDoc {
  * Barramentos horizontais que vêm de setas de referência à direita: cada linha desce (derivação com bolinha)
  * até aos pinos indicados, da direita para a esquerda; a última derivação é um canto.
  */
-function busRows(d: SchematicDoc, xRef: number, rows: { y: number; ref: string; style: string; label?: string; drops: { to: Vec2; label?: string; via?: Vec2[] }[] }[]) {
+type RowTerm = { tag: string; value: string; x: number; sym?: string; color?: string };
+function busRows(d: SchematicDoc, xRef: number, rows: { y: number; ref: string; style: string; label?: string; term?: RowTerm; drops: { to: Vec2; label?: string; via?: Vec2[] }[] }[]) {
   for (const r of rows) {
     const ref = place(d, "e_ref_out", xRef + 5, r.y, { value: r.ref });
     let at = pinPos(ref, "a");
+    if (r.term) {
+      // borne da régua de entrada, deitado na linha (o n.º fica por cima)
+      const t = place(d, r.term.sym ?? "e_terminal", r.term.x, r.y, { tag: r.term.tag, value: r.term.value, rot: 90, noText: true, ...(r.term.color ? { color: r.term.color } : {}) });
+      connect(d, at, pinPos(t, "1"), r.style, { label: " " });
+      at = pinPos(t, "2");
+      txt(d, r.term.x - 1.2, r.y - 1.6, r.term.value, 1.6);
+    }
     const drops = [...r.drops].sort((a, b) => b.to[0] - a.to[0]);
     drops.forEach((dr, i) => {
       const x = dr.via?.length ? dr.via[0][0] : dr.to[0];
@@ -297,6 +305,7 @@ export function condensingGroupExample(): SchematicDoc {
 
   // ------------------------------------------------ válvulas solenoides
   const k11 = place(d, "e_no", 210, 135, { tag: "K11" });
+  const k11c = place(d, "e_coil", 170, 165, { tag: "K11" });
   const ys = [["Y3", 210, "bypass / desc."], ["Y4", 230, "descongelação"], ["Y2", 250, "arref. comp."]] as const;
   const coils = ys.map(([t, x]) => place(d, "e_solenoid_coil", x, 175, { tag: t }));
   ys.forEach(([, x, desc], i) => txt(d, x - 6, 205 + i * 4, `${ys[i][0]}: ${desc}`, 2));
@@ -304,6 +313,8 @@ export function condensingGroupExample(): SchematicDoc {
   // retorno de neutro das bobinas e das cargas do controlador
   const nLine = 195;
   coils.forEach((c) => connect(d, pinPos(c, "2"), [pinPos(c, "2")[0], nLine], "e_power"));
+  connect(d, pinPos(k11c, "A2"), [170, nLine], "e_power");
+  connect(d, [170, nLine], [210, nLine], "e_power");
   connect(d, [210, nLine], [230, nLine], "e_power");
   connect(d, [230, nLine], [250, nLine], "e_power");
   connect(d, [250, nLine], [270, nLine], "e_power");
@@ -320,7 +331,15 @@ export function condensingGroupExample(): SchematicDoc {
     return s;
   });
   const nb = 255;
-  connect(d, [270, nLine], [270, nb], "e_power");
+  // bornes internos de distribuição X0.4 (neutros e terra)
+  const xN1 = place(d, "e_terminal_n", 270, 150, { tag: "X0.4", value: "N1", noText: true });
+  const xN2 = place(d, "e_terminal_n", 270, 225, { tag: "X0.4", value: "N2", noText: true });
+  const xE = place(d, "e_terminal_pe", 120, 170, { tag: "X0.4", value: "E", noText: true });
+  for (const [t, xx, yy] of [[xN1, 274, 151], [xN2, 274, 226], [xE, 124, 171]] as const) txt(d, xx, yy, `X0.4:${t.value}`, 1.6);
+  connect(d, pinPos(xN1, "2"), [270, nLine], "e_power");
+  connect(d, [270, nLine], pinPos(xN2, "1"), "e_power");
+  connect(d, pinPos(xN2, "2"), [270, nb], "e_power");
+  connect(d, pinPos(xE, "2"), pinPos(f11, "PE"), "c_gnye", { hFirst: false, label: " " });
   let at: Vec2 = [270, nb];
   loads.forEach((s, i) => {
     const p = pinPos(s, outs[i][4]);
@@ -349,26 +368,30 @@ export function condensingGroupExample(): SchematicDoc {
 
   // ------------------------------------------------ barramentos a partir dos bornes do quadro
   const L = (s: typeof q3, p: string) => pinPos(s, p);
+  const X6 = (value: string, o: Partial<RowTerm> = {}): RowTerm => ({ tag: "X6", value, x: 500, ...o });
+  const X = (value: string, o: Partial<RowTerm> = {}): RowTerm => ({ tag: "X", value, x: 500, ...o });
   busRows(d, 545, [
-    { y: 40, ref: "X1-179 / 49-2", style: "c_bn", label: "BN", drops: [{ to: L(q3, "1"), label: "600" }] },
-    { y: 45, ref: "X1-180 / 49-3", style: "c_bk", label: "BK", drops: [{ to: L(q3, "3"), label: "601" }] },
-    { y: 50, ref: "X1-181 / 49-3", style: "c_gy", label: "GY", drops: [{ to: L(q3, "5"), label: "602" }, { to: L(f1, "1"), label: "603" }] },
-    { y: 55, ref: "X1-182 / 49-3", style: "c_bu", label: "BU", drops: [{ to: L(f11, "N") }] },
-    { y: 60, ref: "PE / 49-4", style: "c_gnye", label: "GNYE", drops: [{ to: L(c1, "PE") }, { to: L(f11, "PE") }] },
-    { y: 75, ref: "X1.122 / 49-5", style: "e_power", label: "1", drops: [{ to: L(k11, "13"), label: "700" }] },
-    { y: 80, ref: "X1.123 / 49-5", style: "e_power", label: "2", drops: [{ to: L(coils[1], "1"), label: "701" }] },
-    { y: 85, ref: "X1.124 / 49-5", style: "e_power", label: "3", drops: [{ to: L(coils[2], "1"), label: "702" }] },
-    { y: 90, ref: "X1.N~ / 49-6", style: "e_power", label: "4", drops: [{ to: L(uc, "N"), label: "705" }, { to: [270, nLine] }] },
-    { y: 95, ref: "X1.125 / 49-6", style: "e_power", label: "5", drops: [{ to: L(uc, "L"), label: "703" }, { to: L(uc, "C") }, { to: L(vdr, "1") }] },
-    { y: 100, ref: "X1.126 / 49-6", style: "e_power", label: "6", drops: [{ to: L(uc, "DI1"), label: "706" }] },
-    { y: 105, ref: "X1.127 / 49-6", style: "e_power", label: "7", drops: [{ to: L(uc, "DI1'"), label: "707" }] },
-    { y: 110, ref: "X1.128 / 49-7", style: "e_power", label: "8", drops: [{ to: L(uc, "11"), label: "708" }] },
-    { y: 115, ref: "X1.129 / 49-7", style: "e_power", label: "9", drops: [{ to: L(uc, "14"), label: "709" }] },
+    { y: 40, ref: "X1-179 / 49-2", style: "c_bn", label: "BN", term: X6("600"), drops: [{ to: L(q3, "1") }] },
+    { y: 45, ref: "X1-180 / 49-3", style: "c_bk", label: "BK", term: X6("601"), drops: [{ to: L(q3, "3") }] },
+    { y: 50, ref: "X1-181 / 49-3", style: "c_gy", label: "GY", term: X6("602"), drops: [{ to: L(q3, "5") }, { to: L(f1, "1") }] },
+    { y: 55, ref: "X1-182 / 49-3", style: "c_bu", label: "BU", term: X6("603", { color: "blue" }), drops: [{ to: L(f11, "N") }] },
+    { y: 60, ref: "PE / 49-4", style: "c_gnye", label: "GNYE", term: X6("PE", { sym: "e_terminal_pe" }), drops: [{ to: L(c1, "PE") }, { to: L(xE, "1") }] },
+    { y: 75, ref: "X1.122 / 49-5", style: "e_power", label: "1", term: X("700"), drops: [{ to: L(k11, "13") }] },
+    { y: 80, ref: "X1.123 / 49-5", style: "e_power", label: "2", term: X("701"), drops: [{ to: L(coils[1], "1") }, { to: L(k11c, "A1") }] },
+    { y: 85, ref: "X1.124 / 49-5", style: "e_power", label: "3", term: X("702"), drops: [{ to: L(coils[2], "1") }] },
+    { y: 90, ref: "X1.N~ / 49-6", style: "e_power", label: "4", term: X("705", { color: "blue" }), drops: [{ to: L(uc, "N") }, { to: L(xN1, "1") }] },
+    { y: 95, ref: "X1.125 / 49-6", style: "e_power", label: "5", term: X("703"), drops: [{ to: L(uc, "L") }, { to: L(uc, "C") }, { to: L(vdr, "1") }] },
+    { y: 100, ref: "X1.126 / 49-6", style: "e_power", label: "6", term: X("706"), drops: [{ to: L(uc, "DI1") }] },
+    { y: 105, ref: "X1.127 / 49-6", style: "e_power", label: "7", term: X("707"), drops: [{ to: L(uc, "DI1'") }] },
+    { y: 110, ref: "X1.128 / 49-7", style: "e_power", label: "8", term: X("708"), drops: [{ to: L(uc, "11") }] },
+    { y: 115, ref: "X1.129 / 49-7", style: "e_power", label: "9", term: X("709"), drops: [{ to: L(uc, "14") }] },
     { y: 125, ref: "UC1–UC4 A+ / 42-2", style: "c_wh", drops: [{ to: L(uc, "A+") }] },
     { y: 130, ref: "UC1–UC4 B− / 42-2", style: "c_bn", drops: [{ to: L(uc, "B-") }] },
     { y: 135, ref: "UC1–UC4 GND / 42-2", style: "c_gnye", drops: [{ to: L(uc, "GND") }] },
   ]);
   connect(d, pinPos(f11, "PE"), pinPos(m2, "PE"), "c_gnye", { hFirst: false, label: " " });
+  txt(d, 497, 35, "X6", 2.6);
+  txt(d, 498, 70, "X", 2.6);
   place(d, "e_cablemark5", 520, 40, { tag: "W9", value: "5G2,5" });
   place(d, "e_cablemark9", 520, 75, { tag: "W10", value: "12G1" });
   place(d, "e_cablemark3", 520, 125, { tag: "W2", value: "2x2x0,5 blindado" });
@@ -376,6 +399,11 @@ export function condensingGroupExample(): SchematicDoc {
   // nota
   place(d, "e_info", 40, 300);
   txt(d, 48, 299, "GRUPO CONDENSADOR ARREFECIDO A ÁGUA: RETIRAR O =OP60 (VENTILADOR DO CONDENSADOR).", 3.2);
-  txt(d, 48, 305, "K11 e K20: relés auxiliares (bobina do K11 noutra folha). R1: resistência de cárter comandada pela saída CCH.", 2.4);
+  txt(d, 48, 305, "K11 e K20: relés auxiliares (blocos de 9 mm junto ao disjuntor-motor). R1: resistência de cárter comandada pela saída CCH.", 2.4);
+  txt(d, 48, 311, "Disposição da calha: Quadro → «Disposição da calha (1:1)».", 2.4);
+  // quadro: uma só calha, pela ordem da folha de montagem
+  d.panel = { W: 600, H: 400, D: 250, duct: 40, material: "metal", reserve: 0, tagPrefix: "=OP51", order: ["X", "X0.4", "F1", "Q3", "K20", "K11", "KM3", "X6"], dev: { K20: { w: 9, h: 85, ref: "aux. 2NA" }, K11: { w: 9, h: 85, ref: "aux. 1NA+1NF" }, F1: { ref: "5×20 3 A" } } };
+  const strip = (S: number) => ({ S, conn: "push" as const, rail: "35x7.5" as const, spare: 0, ferrule: "din" as const, groupMarker: true });
+  d.strips = { X: strip(1.5), X6: strip(2.5), "X0.4": strip(2.5) };
   return d;
 }

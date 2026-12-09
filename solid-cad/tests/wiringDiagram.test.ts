@@ -130,3 +130,24 @@ test("parede de ventiladores e grupo condensador: símbolos novos, exemplos liga
   assert.ok(cg.symbols.some((s) => s.sym === "e_cu_ctrl" && s.tag === "UC4"));
   assert.ok(cg.texts.some((t) => /RETIRAR O =OP60/.test(t.text)));
 });
+
+test("disposição da calha: réguas e aparelhos do grupo condensador numa só calha, 1:1", async () => {
+  const { condensingGroupExample } = await import("../src/schematic/examplesWiring.ts");
+  const { buildStrips } = await import("../src/schematic/terminals.ts");
+  const { railDrawing, railSheetShapes } = await import("../src/schematic/railLayout.ts");
+  const d = condensingGroupExample();
+  const st = buildStrips(d);
+  assert.deepEqual(st.map((s) => s.tag), ["X", "X0.4", "X6"]);
+  assert.deepEqual(st.find((s) => s.tag === "X6")!.terms.map((t) => t.name), ["600", "601", "602", "603", "PE"]);
+  assert.ok(st.find((s) => s.tag === "X0.4")!.bridges.length >= 1, "N1–N2 em ponte");
+  let n = 0;
+  const R = railDrawing(d, (p) => `${p}${n++}`);
+  assert.deepEqual(R.items.map((i) => i.tag), ["X", "X0.4", "F1", "Q3", "K20", "K11", "KM3", "X6"]);
+  for (let i = 1; i < R.items.length; i++) assert.ok(Math.abs(R.items[i].x - (R.items[i - 1].x + R.items[i - 1].w)) < 1e-6, "encostados");
+  assert.equal(R.items.find((i) => i.tag === "K20")!.w, 9);
+  assert.ok(R.rail >= R.used + 20 && R.rail % 5 === 0);
+  const texts = R.shapes.filter((s) => s.kind === "text").map((s) => (s as { text: string }).text);
+  for (const t of ["=OP51-Q3", "=OP51-KM3", "=OP51-X6", "600", "PE", "705"]) assert.ok(texts.includes(t), t);
+  const S = railSheetShapes(d, (p) => `${p}${n++}`);
+  assert.equal(S.scale, 1);
+});

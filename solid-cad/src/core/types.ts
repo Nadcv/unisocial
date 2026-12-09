@@ -545,6 +545,8 @@ export interface SchSymbol {
   load?: CircuitLoad;
   /** cor do aparelho (bornes: cinzento, azul, verde-amarelo "ge", vermelho…) */
   color?: string;
+  /** não escrever identificação, descrição nem referência junto ao símbolo */
+  noText?: boolean;
 }
 
 export type LoadKind = "luz" | "tomadas" | "motor" | "aquecimento" | "outro";
@@ -592,6 +594,8 @@ export interface SchPanel {
   /** largura da calha ranhurada (mm) */
   duct: number;
   /** ordem manual dos aparelhos (identificações) */
+  /** prefixo das identificações na disposição da calha (ex.: "=OP51" → «=OP51-Q3») */
+  tagPrefix?: string;
   order?: string[];
   /** fila manual de cada aparelho (1 = de cima) */
   row?: Record<string, number>;
