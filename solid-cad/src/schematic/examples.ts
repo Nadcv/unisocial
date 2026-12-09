@@ -3,6 +3,7 @@
 
 import type { SchematicDoc, Vec2 } from "../core/types.ts";
 import { connect, newSchematic, pinPos, place } from "./model.ts";
+import { refrigGroupExample } from "./examplesRefrig.ts";
 import { condensingGroupExample, fanWallExample, lightingExample, ventilationExample, wiringExample } from "./examplesWiring.ts";
 
 const txt = (d: SchematicDoc, x: number, y: number, text: string, size = 3.5) => d.texts.push({ id: `t_${Math.random().toString(36).slice(2, 9)}`, x, y, text, size });
@@ -235,5 +236,6 @@ export const schematicExamples = () => [
   { name: "Interface de iluminação", desc: "12 luminárias com ficha circular de 5 pinos, cabos 5x0,75, barramentos L/N/PE/−/+ e legenda de cores", make: lightingExample },
   { name: "Parede de ventiladores", desc: "3 ventiladores EC com ficha de potência e de comando, alimentação por disjuntor, 0–10 V comum e estado para os bornes X2", make: fanWallExample },
   { name: "Grupo condensador (água)", desc: "Compressor, ventilador com filtro de rede, solenoides, controlador com transdutores Pc/Ps, sondas, pressostato, varistor e RS-485", make: condensingGroupExample },
+  { name: "Grupo condensador — frigorífico", desc: "Compressor, regulador de arranque com by-pass de 3 vias, by-pass de gás quente, injeção, condensador a ar ou a água, recipiente com válvula de segurança, filtro, visor e solenoide", make: refrigGroupExample },
   { name: "Subestação 60/15 kV", desc: "Unifilar AT/MT: linhas, barramentos, 2 transformadores de 20 MVA e saídas", make: substationExample },
 ];

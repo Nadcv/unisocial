@@ -151,3 +151,21 @@ test("disposição da calha: réguas e aparelhos do grupo condensador numa só c
   const S = railSheetShapes(d, (p) => `${p}${n++}`);
   assert.equal(S.scale, 1);
 });
+
+test("esquema frigorífico do grupo condensador: símbolos novos e circuito ligado", async () => {
+  const { symbolDef } = await import("../src/schematic/symbols.ts");
+  const { refrigGroupExample } = await import("../src/schematic/examplesRefrig.ts");
+  const { pinsOf, schBom } = await import("../src/schematic/model.ts");
+  for (const id of ["r_ball_port", "r_kvc", "r_3way", "r_relief", "r_water_valve", "r_strainer", "r_pipe_sensor", "r_pipe_size"]) assert.equal(symbolDef(id)?.disc, "refr", id);
+  assert.ok(symbolDef("r_pipe_size")!.annot);
+  const d = refrigGroupExample();
+  const ends = new Set(d.wires.flatMap((w) => [w.pts[0], w.pts[w.pts.length - 1]].map((p) => `${p[0]},${p[1]}`)));
+  const pinCount = new Map<string, number>();
+  for (const s of d.symbols) for (const p of pinsOf(s)) pinCount.set(`${p.pos[0]},${p.pos[1]}`, (pinCount.get(`${p.pos[0]},${p.pos[1]}`) ?? 0) + 1);
+  for (const s of d.symbols) for (const p of pinsOf(s)) { const k = `${p.pos[0]},${p.pos[1]}`; assert.ok(ends.has(k) || pinCount.get(k)! > 1, `${s.tag}.${p.id}`); }
+  const tags = new Set(d.symbols.map((s) => s.tag));
+  for (const t of ["C1", "CD1", "HE1", "DL1", "RELF1", "FR1", "VI1", "Y2", "Y3", "Y4", "KVC1", "KVC2", "VM5", "VEX2", "VP1", "FA1", "NRV1", "TP1", "TP2", "TP3", "HPS1", "S2", "S3", "S4"]) assert.ok(tags.has(t), t);
+  assert.ok(!schBom(d).some((r) => /diâmetro/.test(r.name)));
+  const styles = new Set(d.wires.map((w) => w.style));
+  for (const st of ["r_suction", "r_discharge", "r_liquid", "r_water", "r_capillary"]) assert.ok(styles.has(st), st);
+});
