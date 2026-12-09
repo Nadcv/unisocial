@@ -7,7 +7,7 @@ import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { bendEnds, bendR, bsp, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
-import { box, cyl, pipe, plane, stubs, tint, tubeSolid, vesselY } from "./library.ts";
+import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
 type S = R.Shape3D;
 type Builder = (p: Params, ports: LibPort[]) => S[];
@@ -38,6 +38,49 @@ const hexAt = (flat: number, at: Vec3, dir: Vec3, h: number, hole = 0): S => {
 const COPPER = "#c27a3e", STEEL = "#9aa0a6";
 const ball = (ro: number, ri: number, at: Vec3 = [0, 0, 0]): S => (R.makeSphere(ro).cut(R.makeSphere(ri)) as S).translate(at) as S;
 const along = (at: Vec3, dir: Vec3, k: number): Vec3 => [at[0] + dir[0] * k, at[1] + dir[1] * k, at[2] + dir[2] * k];
+
+/** válvula de expansão termostática flare: corpo forjado, porcas, elemento, capilar e bolbo */
+function txvFlare(p: Params, ports: LibPort[]): S[] {
+  const out: S[] = [];
+  const STEEL_EL = "#c9ced3";
+  const straight = p.body === "straight";
+  // corpo forjado: bloco central com cantos boleados (interseção de caixa com cilindro) e ressaltos
+  const core = box([-15, -20, -13], [15, 18, 13]).intersect(cyl(19, [0, -21, 0], [0, 19, 0])) as S;
+  out.push(core);
+  // ligação flare macho + porca sextavada + tubo de cobre a sair
+  const flare = (q: LibPort, nutFlat: number, len: number) => {
+    const od = q.od, base = along(q.pos, q.dir, -len);
+    out.push(cyl(od / 2 + 4, along(base, q.dir, -6), base)); // ressalto do corpo
+    out.push(pipe(od / 2 + 2.2, od / 2 - 0.3, base, along(base, q.dir, len * 0.4))); // rosca macho
+    out.push(hexAt(nutFlat / 2, along(base, q.dir, len * 0.3), q.dir, len * 0.7, od / 2 + 0.3)); // porca flare
+    out.push(tint(pipe(od / 2, od / 2 - 0.8, along(q.pos, q.dir, -4), along(q.pos, q.dir, 12)), COPPER));
+  };
+  const pp = (id: string) => ports.find((q) => q.id === id);
+  flare(pp("in")!, 22, 28);
+  flare(pp("out")!, 24, straight ? 28 : 28);
+  const eq = pp("eq");
+  if (eq) {
+    // equalização: flare macho 1/4" (sem porca) com tampão de proteção
+    out.push(cyl(8, [0, -6, 12], [0, -6, 20]), hexAt(7, [0, -6, 20], [0, 0, 1], 5, 2.5), pipe(3.9, 2.5, [0, -6, 25], [0, -6, 34]));
+  }
+  // parafuso de regulação do sobreaquecimento com tampa sextavada
+  const adj: [Vec3, Vec3] = straight ? [[0, -20, 0], [0, -1, 0]] : [[15, 0, 0], [1, 0, 0]];
+  out.push(cyl(9, adj[0], along(adj[0], adj[1], 8)), hexAt(9, along(adj[0], adj[1], 8), adj[1], 12, 0));
+  // elemento termostático: pescoço, prato com rebordo e cúpula
+  out.push(tint(cyl(8, [0, 18, 0], [0, 25, 0]), STEEL_EL));
+  out.push(tint(revolveY([[0, 25], [20, 25], [21.5, 27], [21.5, 29.5], [20, 30.5], [15, 33], { mid: [8, 36.2], arc: [0, 37] }]), STEEL_EL));
+  // capilar de 1,5 m (enrolado) e bolbo com abraçadeira
+  const cap: Vec3[] = [[0, 37, 0], [0, 50, 0], [18, 58, 0], [36, 50, 0], [36, 40, 12], [18, 46, 22], [0, 56, 14], [10, 66, 0], [60, 66, 0], [72, 66, 0]];
+  try {
+    out.push(tint(tubeSolid(cap, 6, 1.1, 0.4), COPPER));
+  } catch {
+    for (let i = 0; i + 1 < cap.length; i++) out.push(tint(cyl(1.1, cap[i], cap[i + 1]), COPPER));
+  }
+  out.push(tint(cyl(6.5, [72, 66, 0], [150, 66, 0]), COPPER), tint(revolveX([[150, 0], [150, 6.5], [154, 3], [155, 0]]).translate([0, 66, 0]) as S, COPPER));
+  out.push(tint(pipe(8, 6.6, [96, 66, 0], [108, 66, 0]), STEEL_EL), tint(box([100, 72, -4], [104, 80, 4]), STEEL_EL));
+  void n;
+  return out;
+}
 
 /** acessório roscado (rosca gás BSP): bocas fêmea com cordão, pontas macho, sextavados */
 function threaded(type: string, size: string, size2: string, ports: LibPort[]): S[] {
@@ -407,6 +450,7 @@ export const BUILDERS2: Record<string, Builder> = {
   },
   cr_part: (p) => createSolids(String(p.model), String(p.part), n(p, "L")),
   // ---------------------------------------------------------- isolamento
+  txv_flare: (p, ports) => txvFlare(p, ports),
   thr_fitting: (p, ports) => threaded(String(p.type), String(p.size), String(p.size2), ports),
   comp_fitting: (p, ports) => compression(String(p.type), String(p.size), String(p.thread), ports),
   insul_tee: (p) => {

@@ -139,6 +139,18 @@ export function compPorts(type: string, size: string, thread: string): LibPort[]
   }
 }
 
+/** n.º de orifício e capacidade nominal indicativa (kW, R407C, -10 °C / +38 °C) */
+export const TXV_ORIF: [string, number][] = [["0X", 0.5], ["00", 1.0], ["01", 1.9], ["02", 3.2], ["03", 5.0], ["04", 7.5], ["05", 9.8], ["06", 11.8]];
+/** ligações da válvula de expansão: entrada 3/8", saída 1/2", equalização 1/4" */
+export function txvPorts(p: Params): LibPort[] {
+  const out: LibPort[] = [
+    port("in", "Entrada (líquido) flare 3/8\"", [-46, 0, 0], [-1, 0, 0], '3/8"', 25),
+    p.body === "straight" ? port("out", "Saída flare 1/2\"", [46, 0, 0], [1, 0, 0], '1/2"', 25) : port("out", "Saída flare 1/2\"", [0, -48, 0], [0, -1, 0], '1/2"', 25),
+  ];
+  if (p.eq !== "int") out.push(port("eq", "Equalização externa flare 1/4\"", [0, -6, 34], [0, 0, 1], '1/4"', 20));
+  return out;
+}
+
 /** diâmetro do tubo a isolar: medida escolhida (cobre, aço roscado) ou o valor livre */
 export const PIPE_PICK: [string, T3][] = [
   ["custom", t3("Diâmetro livre (abaixo)", "Custom diameter (below)", "Diámetro libre")],
@@ -790,6 +802,25 @@ export const LIBRARY2: LibDef[] = [
     ports: () => [],
     color: "#1e1f21",
     colorOf: (p) => insulation(String(p.type)).color,
+  },
+  // ---------------------------------------------------------- refrigeração: válvula de expansão termostática detalhada
+  {
+    id: "txv_flare",
+    cat: "valves",
+    name: t3("Válvula de expansão termostática flare (orifício intercambiável)", "Thermostatic expansion valve, flare (interchangeable orifice)", "Válvula de expansión termostática flare (orificio intercambiable)"),
+    desc: t3("Corpo em latão forjado, entrada flare 3/8\" com porca, saída flare 1/2\" (em ângulo ou direita), equalização externa flare 1/4\", parafuso de regulação do sobreaquecimento com tampa, elemento termostático com capilar de 1,5 m e bolbo com abraçadeira. Fluido e n.º de orifício à escolha (capacidade indicativa: confirmar na tabela do fabricante).", "Forged brass body, 3/8\" flare inlet with nut, 1/2\" flare outlet (angle or straight), 1/4\" flare external equaliser, superheat spindle with cap, power element with 1.5 m capillary and bulb with strap. Refrigerant and orifice selectable (indicative capacity).", "Cuerpo de latón, entrada flare 3/8\", salida flare 1/2\", igualación externa 1/4\", elemento termostático con capilar y bulbo."),
+    keywords: "valvula expansao termostatica txv tev vet flare orificio intercambiavel equalizacao externa igualacao bolbo capilar sobreaquecimento superheat r407c r404a r134a r22 r410a r290 r449a r448a tez tez2 te2 068z3501 thermostatic expansion valve valvula de expansion",
+    web: t3("válvula de expansão termostática flare orifício", "thermostatic expansion valve flare orifice", "válvula de expansión termostática orificio"),
+    params: [
+      P.select("ref", t3("Fluido", "Refrigerant", "Refrigerante"), "R407C", ["R407C", "R404A", "R134a", "R22", "R410A", "R449A", "R448A", "R290", "R507A"].map((k): [string, T3] => [k, t3(k, k, k)])),
+      P.select("orif", t3("Orifício", "Orifice", "Orificio"), "02", TXV_ORIF.map(([k, kw]): [string, T3] => [k, t3(`${k} (≈ ${kw} kW)`, `${k} (≈ ${kw} kW)`, `${k} (≈ ${kw} kW)`)])),
+      P.select("body", t3("Corpo", "Body", "Cuerpo"), "angle", [["angle", t3("Em ângulo (saída para baixo)", "Angle (outlet down)", "Angular")], ["straight", t3("Direita (saída em linha)", "Straight", "Recta")]]),
+      P.select("eq", t3("Equalização", "Equaliser", "Igualación"), "ext", [["ext", t3("Externa (flare 1/4\")", "External (1/4\" flare)", "Externa")], ["int", t3("Interna", "Internal", "Interna")]]),
+      P.num("sh", t3("Sobreaquecimento estático", "Static superheat", "Recalentamiento estático"), 4, "K", 2, 12, 0.5),
+    ],
+    ports: (p) => txvPorts(p),
+    color: "#c8a23c",
+    mass: () => 0.35,
   },
   // ---------------------------------------------------------- canalização: acessórios roscados em todas as polegadas
   {
