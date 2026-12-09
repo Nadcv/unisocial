@@ -5,7 +5,7 @@ import opencascade from "replicad-opencascadejs";
 import * as R from "replicad";
 import { buildPart } from "../src/kernel/build.ts";
 import { defaultParams, libDef, libPorts, searchLibrary, type Params } from "../src/library/catalog.ts";
-import { radPower, ufhLength, ufhPath } from "../src/library/catalog2.ts";
+import { bsp, pickedOd, radPower, thrPorts, ufhLength, ufhPath } from "../src/library/catalog2.ts";
 import type { PartDoc } from "../src/core/types.ts";
 
 const require = createRequire(import.meta.url);
@@ -37,7 +37,10 @@ const VARIANTS: [string, Params[]][] = [
   ["radiator_panel", ["11", "21", "33"].map((type) => ({ type, H: "300" }))],
   ["ufh_loop", [{ W: 3500, L: 1200, pitch: "100" }, { W: 400, L: 400, pitch: "250" }]],
   ["ufh_manifold", [{ n: 2 }, { n: 12 }]],
-  ["insul_sleeve", [{ slit: "yes", type: "wool", t: 50, od: 114 }]],
+  ["insul_sleeve", [{ slit: "yes", type: "wool", t: 50, pipe: "custom", od: 114 }, { pipe: "bsp:2\"", t: 19 }, { pipe: "15x1" }]],
+  ["insul_tee", [{ pipe: "bsp:4\"", t: 32 }]],
+  ["thr_fitting", ["elbow90", "elbow90mf", "elbow45", "bend90", "wall", "tee", "tee_red", "cross", "socket", "socket_red", "union", "union_mf", "nipple", "bush", "plug", "cap", "backnut"].flatMap((type) => ['1/8"', '1"', '4"'].map((size) => ({ type, size, size2: size === '1/8"' ? '1/8"' : '3/4"', mat: "galv" })))],
+  ["comp_fitting", ["straight", "elbow", "tee", "male", "female", "wall"].flatMap((type) => [{ type, size: '1/4"', thread: '1/4"' }, { type, size: "54x2", thread: '1-1/2"' }, { type, size: "15x1", thread: '1/2"' }])],
   ["insul_elbow", [{ angle: "45" }]],
 ];
 for (const [lib, list] of VARIANTS) test(`variantes: ${lib}`, async () => { for (const v of list) await check(lib, v); });
@@ -64,4 +67,16 @@ test("radiador: potência cresce com o tipo", () => {
 test("pesquisa das peças novas", () => {
   for (const [q, id] of [["curva 45", "elbow45"], ["lira", "expansion_loop"], ["multicamada", "multilayer_pipe"], ["radiador", "radiator_panel"], ["caldeira", "boiler_wall"], ["coquilha", "insul_sleeve"], ["piso radiante", "ufh_loop"], ["ppr", "pipe_any"]] as const)
     assert.ok(searchLibrary(q).some((d) => d.id === id), q);
+});
+
+test("acessórios roscados: todas as polegadas e medida certa nas ligações", () => {
+  const sizes = ['1/8"', '1/4"', '3/8"', '1/2"', '3/4"', '1"', '1-1/4"', '1-1/2"', '2"', '2-1/2"', '3"', '4"'];
+  for (const s of sizes) assert.ok(bsp(s)[0] > 0);
+  const [a, b, c] = thrPorts("tee_red", '1"', '1/2"');
+  assert.equal(a.od, 33.7); assert.equal(b.od, 33.7); assert.equal(c.od, 21.3);
+  assert.equal(pickedOd({ pipe: 'bsp:1/2"', od: 99 }), 21.3);
+  assert.equal(pickedOd({ pipe: "custom", od: 99 }), 99);
+  assert.ok(searchLibrary("joelho").some((d) => d.id === "thr_fitting"));
+  assert.ok(searchLibrary("uniao").some((d) => d.id === "thr_fitting"));
+  assert.ok(searchLibrary("armaflex").some((d) => d.id === "insul_sleeve"));
 });

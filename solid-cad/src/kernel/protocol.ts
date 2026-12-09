@@ -11,6 +11,8 @@ export interface MeshData {
   edgeGroups: { start: number; count: number; edge: number }[];
   faces: (FaceGeom & { area: number })[];
   edges: EdgeInfo[];
+  /** cor própria de cada face (null = cor da peça) */
+  faceTint?: (string | null)[];
 }
 
 export interface MassProps {

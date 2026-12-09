@@ -5,9 +5,9 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { bendEnds, bendR, crossoverPath, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { bendEnds, bendR, bsp, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
-import { box, cyl, pipe, plane, stubs, tubeSolid, vesselY } from "./library.ts";
+import { box, cyl, pipe, plane, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
 type S = R.Shape3D;
 type Builder = (p: Params, ports: LibPort[]) => S[];
@@ -15,6 +15,170 @@ const n = (p: Params, k: string) => Number(p[k]);
 
 /** anel de casquilho (reforço na ponta de uma união) de "at" para dentro, segundo "dir" */
 const sockRing = (ro: number, ri: number, at: Vec3, dir: Vec3, len: number): S => pipe(ro, ri, [at[0] - dir[0] * len, at[1] - dir[1] * len, at[2] - dir[2] * len], at);
+/** prisma sextavado (r = medida entre faces / 2) com início em "at", segundo "dir"; furo opcional */
+const hexAt = (flat: number, at: Vec3, dir: Vec3, h: number, hole = 0): S => {
+  let d: any = R.drawPolysides(flat / Math.cos(Math.PI / 6), 6);
+  if (hole > 0) d = d.cut(R.drawCircle(hole));
+  const hx = d.sketchOnPlane(plane(at, dir)).extrude(h) as S;
+  // aresta exterior chanfrada a 30° como nas porcas reais: interseção com um cilindro de cantos cortados
+  const rc = flat / Math.cos(Math.PI / 6), c = Math.min(h * 0.22, (rc - flat) * 1.6);
+  try {
+    const prof = R.draw([0, Math.max(hole, 0.01)]).lineTo([0, rc - c]).lineTo([c, rc]).lineTo([h - c, rc]).lineTo([h, rc - c]).lineTo([h, Math.max(hole, 0.01)]).close();
+    const body = prof.sketchOnPlane("XY").revolve([1, 0, 0]) as S;
+    const n = Math.hypot(dir[0], dir[1], dir[2]) || 1, u: Vec3 = [dir[0] / n, dir[1] / n, dir[2] / n];
+    const ax: Vec3 = [0, -u[2], u[1]]; // X × dir: eixo de rotação X → dir
+    const ang = (Math.acos(Math.max(-1, Math.min(1, u[0]))) * 180) / Math.PI;
+    let oriented = body;
+    if (ang > 1e-6) oriented = body.rotate(ang, [0, 0, 0], Math.hypot(...ax) > 1e-9 ? ax : [0, 0, 1]) as S;
+    return hx.intersect(oriented.translate(at) as S) as S;
+  } catch {
+    return hx;
+  }
+};
+const COPPER = "#c27a3e", STEEL = "#9aa0a6";
+const ball = (ro: number, ri: number, at: Vec3 = [0, 0, 0]): S => (R.makeSphere(ro).cut(R.makeSphere(ri)) as S).translate(at) as S;
+const along = (at: Vec3, dir: Vec3, k: number): Vec3 => [at[0] + dir[0] * k, at[1] + dir[1] * k, at[2] + dir[2] * k];
+
+/** acessório roscado (rosca gás BSP): bocas fêmea com cordão, pontas macho, sextavados */
+function threaded(type: string, size: string, size2: string, ports: LibPort[]): S[] {
+  const [D, Lt, , H] = bsp(size), [D2, Lt2, , H2] = bsp(size2);
+  const wall = (d: number) => Math.max(2.5, d * 0.11);
+  const t = wall(D), ro = D / 2 + t, ri = D / 2 - 1;
+  const bw = Math.max(1.2, D * 0.045), bl = Math.max(3, D * 0.16);
+  const O: Vec3 = [0, 0, 0];
+  const out: S[] = [];
+  // braço fêmea do centro até à boca, com cordão de reforço
+  const fem = (pos: Vec3, dir: Vec3, d = D, from: Vec3 = O) => {
+    const r = d / 2 + wall(d);
+    out.push(pipe(r, d / 2 - 1, from, pos), sockRing(r + bw, d / 2 - 1, pos, dir, bl));
+    // filetes da rosca interior visíveis na boca
+    const pitch = Math.max(1.4, Lt / 7);
+    for (let k = 1.2; k < Math.min(Lt, 6 * pitch); k += pitch) out.push(pipe(d / 2 - 0.9, d / 2 - 1.6, along(pos, dir, -k - 0.45), along(pos, dir, -k + 0.45)));
+  };
+  // ponta macho com filetes (anéis finos)
+  const male = (from: Vec3, pos: Vec3, dir: Vec3, d = D, len = Lt) => {
+    out.push(pipe(d / 2, d / 2 - wall(d), from, pos));
+    const pitch = Math.max(1.4, len / 7);
+    for (let k = pitch; k < len - 0.5; k += pitch) out.push(pipe(d / 2 + 0.35, d / 2 - 0.5, along(pos, dir, -k - 0.5), along(pos, dir, -k + 0.5)));
+  };
+  const pp = (id: string) => ports.find((q) => q.id === id)!;
+  switch (type) {
+    case "elbow90mf": {
+      const a = pp("a"), b = pp("b"), mid = b.pos[1] - Lt;
+      fem(a.pos, a.dir); out.push(pipe(ro, ri, O, [0, mid, 0]), ball(ro, ri)); male([0, mid, 0], b.pos, b.dir);
+      break;
+    }
+    case "bend90": {
+      const a = pp("a"), b = pp("b");
+      out.push(tubeSolid([a.pos, O, b.pos], 1.5 * D, ro, ri), sockRing(ro + bw, ri, a.pos, a.dir, bl), sockRing(ro + bw, ri, b.pos, b.dir, bl));
+      break;
+    }
+    case "tee_red": {
+      const a = pp("a"), b = pp("b"), c = pp("c");
+      fem(a.pos, a.dir); fem(b.pos, b.dir); fem(c.pos, c.dir, D2); out.push(ball(ro, ri));
+      break;
+    }
+    case "socket": {
+      const a = pp("a"), b = pp("b");
+      fem(a.pos, a.dir); fem(b.pos, b.dir);
+      break;
+    }
+    case "socket_red": {
+      const a = pp("a"), b = pp("b");
+      fem(a.pos, a.dir); fem(b.pos, b.dir, D2); out.push(pipe(ro, D2 / 2 - 1, [-1, 0, 0], [3, 0, 0]));
+      break;
+    }
+    case "union":
+    case "union_mf": {
+      const a = pp("a"), b = pp("b"), half = D * 0.45;
+      fem(a.pos, a.dir, D, [-half, 0, 0]);
+      out.push(hexAt(H * 0.62, [-half, 0, 0], [1, 0, 0], half * 1.15, ro - 0.5)); // porca
+      out.push(pipe(ro + 0.5, ri, [-half - 2, 0, 0], [half, 0, 0])); // assento
+      out.push(hexAt(H / 2, [half, 0, 0], [1, 0, 0], 4, ri)); // sextavado da caixa
+      if (type === "union") fem(b.pos, b.dir, D, [half + 4, 0, 0]);
+      else male([half + 4, 0, 0], b.pos, b.dir);
+      break;
+    }
+    case "nipple": {
+      const a = pp("a"), b = pp("b");
+      out.push(hexAt(H / 2, [-6, 0, 0], [1, 0, 0], 12, D / 2 - wall(D)));
+      male([-6, 0, 0], a.pos, a.dir); male([6, 0, 0], b.pos, b.dir);
+      break;
+    }
+    case "bush": {
+      const a = pp("a");
+      out.push(hexAt(H / 2, O, [1, 0, 0], 8, D2 / 2 - 1));
+      male(O, a.pos, a.dir);
+      break;
+    }
+    case "plug": {
+      const a = pp("a");
+      out.push(hexAt(Math.max(H * 0.42, D * 0.4), O, [1, 0, 0], Math.max(5, D * 0.25)));
+      male(O, a.pos, a.dir);
+      out.push(cyl(D / 2 - wall(D), [-2, 0, 0], [0, 0, 0]));
+      break;
+    }
+    case "cap": {
+      const a = pp("a");
+      fem(a.pos, a.dir, D, [t, 0, 0]);
+      break;
+    }
+    case "backnut":
+      out.push(hexAt(H / 2, O, [1, 0, 0], Math.max(4, D * 0.22), D / 2));
+      break;
+    default: {
+      // joelhos, curva 45°, tê, cruzeta, joelho de fixação
+      for (const q of ports) fem(q.pos, q.dir);
+      out.push(ball(ro, ri));
+      if (type === "wall") {
+        const x0 = -(ro + 16), z0 = -ro;
+        let plate = box([x0, -ro * 0.8, z0], [ro * 0.8, ro * 0.8, z0 + 4]) as S;
+        plate = plate.cut(cyl(2.6, [x0 + 7, 0, z0 - 1], [x0 + 7, 0, z0 + 5])) as S;
+        out.push(plate, box([-ro, -ro * 0.8, z0], [ro * 0.8, ro * 0.8, z0 + 4]));
+      }
+    }
+  }
+  void Lt2; void H2;
+  return out;
+}
+
+/** acessório de compressão em latão: corpo, porcas sextavadas e roscas */
+function compression(type: string, size: string, thread: string, ports: LibPort[]): S[] {
+  const o = odOf(size), nut = o * 0.55 + 14;
+  const [Dt, Lt, , Ht] = bsp(thread);
+  const ro = o / 2 + Math.max(3, o * 0.15), ri = o / 2 - 1, nf = o / 2 + Math.max(4, o * 0.22);
+  const out: S[] = [];
+  const O: Vec3 = [0, 0, 0];
+  const arm = (q: LibPort) => {
+    const s = along(q.pos, q.dir, -nut);
+    out.push(pipe(ro, ri, O, s), hexAt(nf, s, q.dir, nut, o / 2 + 0.2));
+    // tubo de cobre a entrar na porca (vê-se a ponta)
+    out.push(tint(pipe(o / 2, o / 2 - Math.max(0.8, o * 0.05), along(q.pos, q.dir, -nut * 0.8), along(q.pos, q.dir, Math.max(12, o * 0.8))), COPPER));
+  };
+  const tubeSide = ports.filter((q) => !q.name.startsWith("Rosca"));
+  tubeSide.forEach(arm);
+  if (type === "elbow" || type === "tee" || type === "wall") out.push(ball(ro, ri));
+  if (type === "straight") out.push(hexAt(nf * 0.95, [-nut * 0.35, 0, 0], [1, 0, 0], nut * 0.7, ri));
+  if (type === "male") {
+    const h = Dt * 0.35 + 8;
+    out.push(hexAt(Math.max(Ht, o + 8) / 2, O, [1, 0, 0], h, Math.min(ri, Dt / 2 - 3)));
+    out.push(pipe(Dt / 2, Dt / 2 - 2.5, [h, 0, 0], [h + Lt, 0, 0]));
+  } else if (type === "female") {
+    out.push(hexAt(Math.max(Ht, Dt + 8) / 2, O, [1, 0, 0], Lt + 8, Dt / 2 - 1));
+  } else if (type === "wall") {
+    const rt = Dt / 2 + 3;
+    out.push(pipe(rt, Dt / 2 - 1, O, [0, 0, Lt + 8]));
+    let plate = box([-(rt + 16), -rt, -ro - 4], [rt + 16, rt, -ro]) as S;
+    for (const x of [-(rt + 9), rt + 9]) plate = plate.cut(cyl(2.6, [x, 0, -ro - 5], [x, 0, -ro + 1])) as S;
+    out.push(plate, box([-ro, -ro, -ro - 1], [ro, ro, 0]));
+  }
+  return out;
+}
+
+/** tubo mostrado dentro do isolamento: cobre por defeito, aço nas medidas em polegadas de rosca */
+const innerColor = (p: Params) => (String(p.pipe ?? "").startsWith("bsp:") ? STEEL : COPPER);
+const innerWall = (od: number) => Math.max(0.8, Math.min(4, od * 0.05));
+
 const hexX = (r: number, x0: number, h: number, hole: number): S => R.drawPolysides(r, 6).cut(R.drawCircle(hole)).sketchOnPlane(plane([x0, 0, 0], [1, 0, 0])).extrude(h) as S;
 
 /** tubo de cobre/união: parede da união (brasar) ou do próprio tubo (dobra) */
@@ -243,16 +407,35 @@ export const BUILDERS2: Record<string, Builder> = {
   },
   cr_part: (p) => createSolids(String(p.model), String(p.part), n(p, "L")),
   // ---------------------------------------------------------- isolamento
+  thr_fitting: (p, ports) => threaded(String(p.type), String(p.size), String(p.size2), ports),
+  comp_fitting: (p, ports) => compression(String(p.type), String(p.size), String(p.thread), ports),
+  insul_tee: (p) => {
+    const od = pickedOd(p), t = n(p, "t"), Ro = od / 2 + t, Lr = Ro + 50, ex = Lr + 40;
+    const out = [pipe(Ro, od / 2, [-Lr, 0, 0], [Lr, 0, 0]), pipe(Ro, od / 2, [0, Ro * 0.6, 0], [0, Lr, 0])];
+    if (p.inner !== "no") {
+      const c = innerColor(p), w = innerWall(od);
+      out.push(tint(pipe(od / 2, od / 2 - w, [-ex, 0, 0], [ex, 0, 0]), c), tint(pipe(od / 2, od / 2 - w, [0, od / 2 - w, 0], [0, ex, 0]), c));
+    }
+    return out;
+  },
   insul_sleeve: (p) => {
-    const od = n(p, "od"), t = n(p, "t"), Lm = n(p, "L");
+    const od = pickedOd(p), t = n(p, "t"), Lm = n(p, "L");
     let s = pipe(od / 2 + t, od / 2, [0, 0, 0], [Lm, 0, 0]);
     if (p.slit === "yes") s = s.cut(box([-1, -1.5, 0], [Lm + 1, 1.5, od / 2 + t + 1])) as S;
-    return [s];
+    const out = [s];
+    // tubo (cobre ou aço) a sair 40 mm de cada lado, como na obra
+    if (p.inner !== "no") out.push(tint(pipe(od / 2, od / 2 - innerWall(od), [-40, 0, 0], [Lm + 40, 0, 0]), innerColor(p)));
+    return out;
   },
   insul_elbow: (p) => {
-    const od = n(p, "od"), t = n(p, "t"), th = Number(p.angle) || 90;
+    const od = pickedOd(p), t = n(p, "t"), th = Number(p.angle) || 90;
     const Rb = od / 2 + t + 5, Lr = Rb * Math.tan((th * Math.PI) / 360) + 20, r = (th * Math.PI) / 180;
-    return [tubeSolid([[Lr, 0, 0], [0, 0, 0], [-Math.cos(r) * Lr, Math.sin(r) * Lr, 0]], Rb, od / 2 + t, od / 2)];
+    const out = [tubeSolid([[Lr, 0, 0], [0, 0, 0], [-Math.cos(r) * Lr, Math.sin(r) * Lr, 0]], Rb, od / 2 + t, od / 2)];
+    if (p.inner !== "no") {
+      const e = Lr + 40;
+      out.push(tint(tubeSolid([[e, 0, 0], [0, 0, 0], [-Math.cos(r) * e, Math.sin(r) * e, 0]], Rb, od / 2, od / 2 - innerWall(od)), innerColor(p)));
+    }
+    return out;
   },
 };
 

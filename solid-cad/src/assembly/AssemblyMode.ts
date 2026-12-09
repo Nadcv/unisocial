@@ -14,7 +14,7 @@ import { checkField, group, msg, numField, pmHeader, selBox, selectField, textFi
 import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
 import { mateError, solveMates } from "./mates.ts";
-import { CABLE_SIZES, INSULATIONS, MATERIAL_OPTIONS, TUBE_LINES, TUBE_SIZES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, sizeForOd, sizesOfMaterial, tubeSize } from "../piping/catalog.ts";
+import { CABLE_SIZES, INSULATIONS, MATERIAL_OPTIONS, TUBE_LINES, TUBE_SIZES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, recommendedInsulation, sizeForOd, sizesOfMaterial, sleeveSpec, tubeSize } from "../piping/catalog.ts";
 import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransform, worldPort, type Box } from "../piping/route.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
@@ -2125,7 +2125,17 @@ export class AssemblyMode implements Mode {
           ch();
         }),
         cable || !d.insulation ? null : selectField("Espessura do isolamento", String(d.insulation), [...new Set([...ins.thick, d.insulation])].sort((a, b) => a - b).map((t) => [String(t), `${t} mm`] as [string, string]), (v) => ((d.insulation = Number(v)), ch())),
-        cable || !d.insulation ? null : msg("info", `${ins.use} · λ ${String(ins.lambda).replace(".", ",")} W/(m·K) · ${ins.tmin} a +${ins.tmax} °C${ins.outdoor ? " · exterior" : ""}`),
+        cable || !d.insulation ? null : msg("info", `${sleeveSpec(d.od, d.insulation, ins.id).label} · ${ins.use} · λ ${String(ins.lambda).replace(".", ",")} W/(m·K) · ${ins.tmin} a +${ins.tmax} °C${ins.outdoor ? " · exterior" : ""}`),
+        (() => {
+          const rec = cable ? null : recommendedInsulation(d.line ?? "", d.od);
+          if (!rec || (d.insulation && insulationOf(d.insulationType).id === rec.type && d.insulation >= rec.thick)) return null;
+          return h(
+            "div",
+            { class: "msg info" },
+            `Recomendado: ${insulationOf(rec.type).name} ${rec.thick} mm. ${rec.why} `,
+            h("button", { class: "btn small", onclick: () => ((d.insulationType = rec.type), (d.insulation = rec.thick), ch()) }, "Aplicar"),
+          );
+        })(),
         numField("Saída reta nas ligações (0 = automática)", d.lead ?? 0, (v) => ((d.lead = v), ch()), { unit: "mm", min: 0 }),
       ),
       group(

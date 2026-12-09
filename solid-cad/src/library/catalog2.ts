@@ -8,7 +8,7 @@
 import type { Vec3 } from "../core/types.ts";
 import type { LibDef, LibPort, ParamDef, Params, T3 } from "./catalog.ts";
 import { CREATE_MODELS, createModel } from "../create/models.ts";
-import { INSULATIONS, PIPE_MATERIALS, insulation, pipeMaterial, tubeSize } from "../piping/catalog.ts";
+import { INSULATIONS, PIPE_MATERIALS, TUBE_SIZES, insulation, pipeMaterial, tubeSize } from "../piping/catalog.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 const num = (p: Params, k: string) => Number(p[k]);
@@ -18,6 +18,139 @@ const wport = (id: string, name: string, pos: Vec3, dir: Vec3, od: number, stub:
 const eport = (id: string, name: string, pos: Vec3, dir: Vec3, stub = 15, cableOd = 10): LibPort => ({ id, name, pos, dir, od: cableOd, stub, kind: "elec" });
 export const DN2: Record<string, number> = { "15": 21.3, "20": 26.9, "25": 33.7, "32": 42.4, "40": 48.3, "50": 60.3 };
 const dn = (k: string | number) => DN2[String(k)] ?? 21.3;
+
+// ------------------------------------------------------------ rosca gás (BSP / ISO 7-1, EN 10226) e acessórios roscados
+/** medida: [diâmetro exterior do tubo, comprimento de rosca útil, centro-face do joelho 90° (EN 10242 A1), sextavado] */
+export const BSP: Record<string, [number, number, number, number]> = {
+  '1/8"': [10.2, 7, 19, 14],
+  '1/4"': [13.5, 10, 21, 17],
+  '3/8"': [17.2, 10, 25, 21],
+  '1/2"': [21.3, 13, 28, 26],
+  '3/4"': [26.9, 15, 33, 32],
+  '1"': [33.7, 17, 38, 39],
+  '1-1/4"': [42.4, 19, 45, 48],
+  '1-1/2"': [48.3, 19, 50, 54],
+  '2"': [60.3, 24, 58, 67],
+  '2-1/2"': [76.1, 27, 69, 85],
+  '3"': [88.9, 30, 78, 98],
+  '4"': [114.3, 36, 96, 125],
+};
+export const bsp = (k: string | number) => BSP[String(k)] ?? BSP['1/2"'];
+const BSP_OPTS: [string, T3][] = Object.keys(BSP).map((k) => [k, t3(k, k, k)]);
+export const THR_TYPES: [string, string][] = [
+  ["elbow90", "Joelho 90° F-F"],
+  ["elbow90mf", "Joelho 90° M-F"],
+  ["elbow45", "Joelho 45° F-F"],
+  ["bend90", "Curva 90° de raio largo F-F"],
+  ["wall", "Joelho de fixação (com abas) F-F"],
+  ["tee", "Tê igual F-F-F"],
+  ["tee_red", "Tê reduzido (derivação na medida 2)"],
+  ["cross", "Cruzeta F"],
+  ["socket", "Luva (união F-F)"],
+  ["socket_red", "Luva de redução (medida → medida 2)"],
+  ["union", "União de 3 peças F-F (assento plano)"],
+  ["union_mf", "União de 3 peças M-F"],
+  ["nipple", "Casquilho duplo / niple M-M"],
+  ["bush", "Casquilho de redução M-F (medida → medida 2)"],
+  ["plug", "Bujão macho"],
+  ["cap", "Tampão fêmea"],
+  ["backnut", "Contraporca"],
+];
+export const THR_MATS: [string, string, string][] = [
+  ["galv", "Ferro maleável galvanizado (EN 10242)", "#a8adb2"],
+  ["black", "Ferro maleável preto", "#33363a"],
+  ["brass", "Latão", "#c8a23c"],
+  ["chrome", "Latão cromado", "#dfe3e6"],
+  ["inox", "Aço inox 316", "#c9ced3"],
+  ["pvc", "PVC roscado", "#8c8f93"],
+];
+/** ligações dos acessórios roscados (posição na boca / ponta, para fora) */
+export function thrPorts(type: string, size: string, size2: string): LibPort[] {
+  const [D, Lt, A] = bsp(size), [D2, Lt2, A2] = bsp(size2);
+  const w = (id: string, name: string, pos: Vec3, dir: Vec3, od: number) => wport(id, name, pos, dir, od, 0);
+  const c = Math.SQRT1_2;
+  switch (type) {
+    case "elbow90mf":
+      return [w("a", "Fêmea", [A, 0, 0], [1, 0, 0], D), w("b", "Macho", [0, A + Lt, 0], [0, 1, 0], D)];
+    case "elbow45": {
+      const a45 = A * 0.72;
+      return [w("a", "A", [a45, 0, 0], [1, 0, 0], D), w("b", "B", [-c * a45, c * a45, 0], [-c, c, 0], D)];
+    }
+    case "bend90": {
+      const e = 1.5 * D + Lt + 4;
+      return [w("a", "A", [e, 0, 0], [1, 0, 0], D), w("b", "B", [0, e, 0], [0, 1, 0], D)];
+    }
+    case "tee":
+      return [w("a", "Passagem A", [-A, 0, 0], [-1, 0, 0], D), w("b", "Passagem B", [A, 0, 0], [1, 0, 0], D), w("c", "Derivação", [0, A, 0], [0, 1, 0], D)];
+    case "tee_red":
+      return [w("a", "Passagem A", [-A, 0, 0], [-1, 0, 0], D), w("b", "Passagem B", [A, 0, 0], [1, 0, 0], D), w("c", `Derivação ${size2}`, [0, Math.max(A2, A * 0.9), 0], [0, 1, 0], D2)];
+    case "cross":
+      return [w("a", "A", [-A, 0, 0], [-1, 0, 0], D), w("b", "B", [A, 0, 0], [1, 0, 0], D), w("c", "C", [0, A, 0], [0, 1, 0], D), w("d", "D", [0, -A, 0], [0, -1, 0], D)];
+    case "socket":
+      return [w("a", "A", [-(Lt + 2), 0, 0], [-1, 0, 0], D), w("b", "B", [Lt + 2, 0, 0], [1, 0, 0], D)];
+    case "socket_red":
+      return [w("a", size, [-(Lt + 2), 0, 0], [-1, 0, 0], D), w("b", size2, [Lt2 + 4, 0, 0], [1, 0, 0], D2)];
+    case "union":
+      return [w("a", "A", [-(Lt + D * 0.45 + 4), 0, 0], [-1, 0, 0], D), w("b", "B", [Lt + D * 0.45 + 4, 0, 0], [1, 0, 0], D)];
+    case "union_mf":
+      return [w("a", "Fêmea", [-(Lt + D * 0.45 + 4), 0, 0], [-1, 0, 0], D), w("b", "Macho", [D * 0.45 + 4 + Lt, 0, 0], [1, 0, 0], D)];
+    case "nipple":
+      return [w("a", "A", [-(Lt + 6), 0, 0], [-1, 0, 0], D), w("b", "B", [Lt + 6, 0, 0], [1, 0, 0], D)];
+    case "bush":
+      return [w("a", `Macho ${size}`, [-Lt, 0, 0], [-1, 0, 0], D), w("b", `Fêmea ${size2}`, [8, 0, 0], [1, 0, 0], D2)];
+    case "plug":
+      return [w("a", "Macho", [-Lt, 0, 0], [-1, 0, 0], D)];
+    case "cap":
+      return [w("a", "Fêmea", [-(Lt + 3), 0, 0], [-1, 0, 0], D)];
+    case "backnut":
+      return [];
+    default:
+      // joelho 90° e joelho de fixação
+      return [w("a", "A", [A, 0, 0], [1, 0, 0], D), w("b", "B", [0, A, 0], [0, 1, 0], D)];
+  }
+}
+
+/** acessórios de compressão (tubo de cobre / multicamada): medidas e roscas */
+export const COMP_TYPES: [string, string][] = [
+  ["straight", "União direita (compressão × compressão)"],
+  ["elbow", "Joelho 90° (compressão)"],
+  ["tee", "Tê (compressão)"],
+  ["male", "Adaptador macho (compressão × rosca macho)"],
+  ["female", "Adaptador fêmea (compressão × rosca fêmea)"],
+  ["wall", "Joelho de parede (compressão × rosca fêmea)"],
+];
+export function compPorts(type: string, size: string, thread: string): LibPort[] {
+  const o = odOf(size), nut = o * 0.55 + 14, e = o * 0.6 + 10 + nut;
+  const [Dt, Lt] = bsp(thread);
+  const w = (id: string, name: string, pos: Vec3, dir: Vec3, od: number) => wport(id, name, pos, dir, od, 0);
+  switch (type) {
+    case "elbow":
+      return [w("a", "A", [e, 0, 0], [1, 0, 0], o), w("b", "B", [0, e, 0], [0, 1, 0], o)];
+    case "tee":
+      return [w("a", "A", [-e, 0, 0], [-1, 0, 0], o), w("b", "B", [e, 0, 0], [1, 0, 0], o), w("c", "C", [0, e, 0], [0, 1, 0], o)];
+    case "male":
+      return [w("a", "Tubo", [-e, 0, 0], [-1, 0, 0], o), w("b", `Rosca macho ${thread}`, [Dt * 0.35 + 8 + Lt, 0, 0], [1, 0, 0], Dt)];
+    case "female":
+      return [w("a", "Tubo", [-e, 0, 0], [-1, 0, 0], o), w("b", `Rosca fêmea ${thread}`, [Lt + 8, 0, 0], [1, 0, 0], Dt)];
+    case "wall":
+      return [w("a", "Tubo", [0, -e, 0], [0, -1, 0], o), w("b", `Rosca fêmea ${thread}`, [0, 0, Lt + 8], [0, 0, 1], Dt)];
+    default:
+      return [w("a", "A", [-e, 0, 0], [-1, 0, 0], o), w("b", "B", [e, 0, 0], [1, 0, 0], o)];
+  }
+}
+
+/** diâmetro do tubo a isolar: medida escolhida (cobre, aço roscado) ou o valor livre */
+export const PIPE_PICK: [string, T3][] = [
+  ["custom", t3("Diâmetro livre (abaixo)", "Custom diameter (below)", "Diámetro libre")],
+  ...TUBE_SIZES.map((z): [string, T3] => [z.key, t3(`Cobre ${z.label}`, `Copper ${z.label}`, `Cobre ${z.label}`)]),
+  ...Object.keys(BSP).map((k): [string, T3] => [`bsp:${k}`, t3(`Aço ${k} (Ø${BSP[k][0]})`, `Steel ${k}`, `Acero ${k}`)]),
+];
+export const pickedOd = (p: Params) => {
+  const k = String(p.pipe ?? "custom");
+  if (k === "custom") return Number(p.od);
+  if (k.startsWith("bsp:")) return bsp(k.slice(4))[0];
+  return odOf(k);
+};
 
 const P = {
   size: (key: string, label: T3, def: string): ParamDef => ({ key, label, kind: "tube", def }),
@@ -626,10 +759,10 @@ export const LIBRARY2: LibDef[] = [
     id: "insul_sleeve",
     cat: "insulation",
     name: t3("Manga / coquilha de isolamento", "Insulation sleeve / section", "Coquilla aislante"),
-    desc: t3("Elastomérica, polietileno, lã de rocha, lã de vidro, PIR, com forra de alumínio ou PVC, aerogel…", "Elastomeric, PE, rock wool, glass wool, PIR, aluminium or PVC jacket, aerogel…", "Elastomérica, polietileno, lana de roca, PIR…"),
-    keywords: "isolamento manga coquilha elastomerica polietileno la de rocha vidro pir aerogel aluminio insulation sleeve armaflex coquilla aislamiento",
+    desc: t3("Para tubo de cobre (frio, ar condicionado, água quente: 1/4\" a 2-1/8\" e Ø6 a Ø54), aço e outros. Elastomérica (barra de 2 m), polietileno, lã de rocha, lã de vidro, PIR, com forra de alumínio ou PVC, aerogel…", "Elastomeric, PE, rock wool, glass wool, PIR, aluminium or PVC jacket, aerogel…", "Elastomérica, polietileno, lana de roca, PIR…"),
+    keywords: "isolamento manga isolante tubo cobre frio ar condicionado refrigeracao coquilha elastomerica polietileno la de rocha vidro pir aerogel aluminio insulation sleeve armaflex coquilla aislamiento",
     web: t3("manga isolamento tubo", "pipe insulation", "coquilla aislante"),
-    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.num("od", t3("Diâmetro do tubo", "Pipe OD", "Diámetro del tubo"), 22, "mm", 6, 400, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 100, 1), P.num("L", L.Len, 1000, "mm", 50, 2000, 50), P.select("slit", t3("Fenda", "Slit", "Ranura"), "no", [["no", t3("Fechada", "Closed", "Cerrada")], ["yes", t3("Aberta (com fenda)", "Slit", "Ranurada")]])],
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.select("pipe", t3("Tubo a isolar", "Pipe to insulate", "Tubo a aislar"), '7/8"', PIPE_PICK), P.select("inner", t3("Mostrar o tubo dentro", "Show the pipe inside", "Mostrar el tubo"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]), P.num("od", t3("Diâmetro do tubo (livre)", "Pipe OD (custom)", "Diámetro del tubo (libre)"), 22, "mm", 6, 400, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 100, 1), P.num("L", t3("Comprimento (barra de 2 m)", "Length (2 m bar)", "Longitud (barra de 2 m)"), 2000, "mm", 50, 2000, 50), P.select("slit", t3("Fenda", "Slit", "Ranura"), "no", [["no", t3("Fechada", "Closed", "Cerrada")], ["yes", t3("Aberta (com fenda)", "Slit", "Ranurada")]])],
     ports: () => [],
     color: "#1e1f21",
     colorOf: (p) => insulation(String(p.type)).color,
@@ -639,12 +772,62 @@ export const LIBRARY2: LibDef[] = [
     cat: "insulation",
     name: t3("Curva de isolamento pré-formada", "Preformed insulation elbow", "Codo aislante preformado"),
     desc: t3("Curva de 90° ou 45° em isolamento para cobrir curvas.", "90° or 45° insulation elbow for pipe bends.", "Codo de aislamiento."),
-    keywords: "curva isolamento pre formada elbow insulation codo aislante",
+    keywords: "curva isolamento manga cobre pre formada elbow insulation codo aislante",
     web: t3("curva isolamento", "insulation elbow", "codo aislante"),
-    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.num("od", t3("Diâmetro do tubo", "Pipe OD", "Diámetro del tubo"), 22, "mm", 6, 200, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 60, 1), P.select("angle", t3("Ângulo", "Angle", "Ángulo"), "90", [["90", t3("90°", "90°", "90°")], ["45", t3("45°", "45°", "45°")]])],
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.select("pipe", t3("Tubo a isolar", "Pipe to insulate", "Tubo a aislar"), '7/8"', PIPE_PICK), P.select("inner", t3("Mostrar o tubo dentro", "Show the pipe inside", "Mostrar el tubo"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]), P.num("od", t3("Diâmetro do tubo (livre)", "Pipe OD (custom)", "Diámetro del tubo (libre)"), 22, "mm", 6, 200, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 60, 1), P.select("angle", t3("Ângulo", "Angle", "Ángulo"), "90", [["90", t3("90°", "90°", "90°")], ["45", t3("45°", "45°", "45°")]])],
     ports: () => [],
     color: "#1e1f21",
     colorOf: (p) => insulation(String(p.type)).color,
+  },
+  {
+    id: "insul_tee",
+    cat: "insulation",
+    name: t3("Tê de isolamento (manga)", "Insulation tee", "Te aislante"),
+    desc: t3("Tê feito com manga elastomérica para cobrir derivações.", "Tee made of elastomeric sleeve for branches.", "Te de coquilla para derivaciones."),
+    keywords: "te isolamento manga derivacao elastomerica armaflex insulation tee te aislante",
+    web: t3("tê isolamento", "insulation tee", "te aislante"),
+    params: [P.select("type", t3("Tipo", "Type", "Tipo"), "elast", INS_OPTS), P.select("pipe", t3("Tubo a isolar", "Pipe to insulate", "Tubo a aislar"), '7/8"', PIPE_PICK), P.select("inner", t3("Mostrar o tubo dentro", "Show the pipe inside", "Mostrar el tubo"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]), P.num("od", t3("Diâmetro do tubo (livre)", "Pipe OD (custom)", "Diámetro del tubo (libre)"), 22, "mm", 6, 200, 1), P.num("t", t3("Espessura", "Thickness", "Espesor"), 13, "mm", 3, 60, 1)],
+    ports: () => [],
+    color: "#1e1f21",
+    colorOf: (p) => insulation(String(p.type)).color,
+  },
+  // ---------------------------------------------------------- canalização: acessórios roscados em todas as polegadas
+  {
+    id: "thr_fitting",
+    cat: "threaded",
+    name: t3("Acessório roscado (joelho, tê, luva, união…)", "Threaded fitting (elbow, tee, socket, union…)", "Accesorio roscado (codo, te, manguito, enlace…)"),
+    desc: t3("Rosca gás BSP de 1/8\" a 4\": joelhos 90°/45° F-F e M-F, curva, joelho de fixação, tês, cruzeta, luvas, uniões de 3 peças, casquilhos, niples, bujão, tampão e contraporca, em ferro maleável galvanizado ou preto, latão, latão cromado, inox ou PVC.", "BSP thread 1/8\" to 4\": elbows, bends, tees, crosses, sockets, unions, nipples, bushes, plugs, caps and backnuts in galvanised/black malleable iron, brass, chrome, stainless or PVC.", "Rosca gas BSP de 1/8\" a 4\": codos, tes, manguitos, enlaces, machones, reducciones, tapones."),
+    keywords: "joelho cotovelo curva te tee cruzeta luva uniao casquilho niple bujao tampao contraporca reducao rosca roscado bsp polegadas galvanizado ferro maleavel latao inox gas agua elbow socket union nipple bush plug cap codo manguito enlace machon tapon",
+    web: t3("acessórios roscados ferro maleável galvanizado", "malleable iron threaded fittings", "accesorios fundición maleable"),
+    params: [
+      P.select("type", t3("Acessório", "Fitting", "Accesorio"), "elbow90", THR_TYPES.map(([k, n]) => [k, t3(n, n, n)])),
+      P.select("size", t3("Medida (polegadas)", "Size (inch)", "Medida (pulgadas)"), '1/2"', BSP_OPTS),
+      P.select("size2", t3("Medida 2 (reduções)", "Size 2 (reducers)", "Medida 2 (reducciones)"), '3/8"', BSP_OPTS),
+      P.select("mat", L.mat, "galv", THR_MATS.map(([k, n]) => [k, t3(n, n, n)])),
+    ],
+    ports: (p) => thrPorts(String(p.type), String(p.size), String(p.size2)),
+    color: "#a8adb2",
+    colorOf: (p) => THR_MATS.find(([k]) => k === p.mat)?.[2] ?? "#a8adb2",
+    mass: (p) => {
+      const D = bsp(String(p.size))[0];
+      const k: Record<string, number> = { elbow90: 1, elbow90mf: 0.9, elbow45: 0.8, bend90: 1.3, wall: 1.3, tee: 1.35, tee_red: 1.25, cross: 1.7, socket: 0.6, socket_red: 0.6, union: 1.4, union_mf: 1.3, nipple: 0.5, bush: 0.4, plug: 0.3, cap: 0.45, backnut: 0.3 };
+      return Math.round((D / 21.3) ** 2.4 * 0.09 * (k[String(p.type)] ?? 1) * (p.mat === "pvc" ? 0.18 : p.mat === "brass" || p.mat === "chrome" ? 1.1 : 1) * 1000) / 1000;
+    },
+  },
+  {
+    id: "comp_fitting",
+    cat: "threaded",
+    name: t3("Acessório de compressão (porca e anilha)", "Compression fitting", "Accesorio de compresión"),
+    desc: t3("Para tubo de cobre (polegadas e mm) e multicamada: união direita, joelho, tê e adaptadores macho/fêmea com rosca BSP, em latão.", "For copper (inch and mm) and multilayer tube: straight, elbow, tee, male/female BSP adaptors, brass.", "Para tubo de cobre: recto, codo, te, adaptadores macho/hembra."),
+    keywords: "compressao porca anilha oliva bicone uniao joelho te adaptador macho femea latao cobre compression fitting olive compresion",
+    web: t3("acessórios de compressão latão", "brass compression fittings", "racores de compresión latón"),
+    params: [
+      P.select("type", t3("Acessório", "Fitting", "Accesorio"), "elbow", COMP_TYPES.map(([k, n]) => [k, t3(n, n, n)])),
+      P.size("size", L.size, "15x1"),
+      P.select("thread", t3("Rosca (adaptadores)", "Thread (adaptors)", "Rosca (adaptadores)"), '1/2"', BSP_OPTS.slice(1, 8)),
+    ],
+    ports: (p) => compPorts(String(p.type), String(p.size), String(p.thread)),
+    color: BRASS,
   },
   // ---------------------------------------------------------- área Criar
   {

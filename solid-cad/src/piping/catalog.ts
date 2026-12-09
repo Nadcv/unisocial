@@ -248,3 +248,63 @@ export const INSULATIONS: Insulation[] = [
 ];
 
 export const insulation = (id?: string) => INSULATIONS.find((i) => i.id === id) ?? INSULATIONS[0];
+
+// ------------------------------------------------------------ mangas de isolamento: medidas comerciais e acessórios
+
+/** forma comercial: manga flexível em barras de 2 m, coquilha rígida de 1 m, manta/rolo ou fita */
+export type InsulationForm = "sleeve" | "section" | "roll" | "tape";
+export const insulationForm = (id: string): InsulationForm =>
+  id.startsWith("elast") || id.startsWith("pe") || id === "jacket_pvc" ? "sleeve" : id === "aerogel" ? "roll" : id === "tape" ? "tape" : "section";
+
+/** diâmetros interiores comerciais das mangas (mm): série para tubo de cobre e série para tubo de aço roscado */
+export const SLEEVE_IDS = [6, 8, 10, 12, 15, 18, 20, 22, 25, 28, 32, 35, 42, 48, 54, 57, 60, 64, 70, 76, 80, 89, 102, 108, 114, 125, 133, 140, 160];
+
+export interface SleeveSpec {
+  /** diâmetro interior da manga */
+  id: number;
+  thick: number;
+  /** comprimento de cada barra / coquilha (m) */
+  barM: number;
+  form: InsulationForm;
+  label: string;
+}
+
+/** manga comercial para um tubo de diâmetro exterior "od" (a medida interior imediatamente acima) */
+export function sleeveSpec(od: number, thick: number, typeId: string): SleeveSpec {
+  const form = insulationForm(typeId);
+  const id = SLEEVE_IDS.find((d) => d >= od - 0.6) ?? Math.ceil(od);
+  const barM = form === "sleeve" ? 2 : form === "section" ? 1 : form === "roll" ? 10 : 15;
+  const what = form === "sleeve" ? "Manga" : form === "section" ? "Coquilha" : form === "roll" ? "Manta" : "Fita";
+  return { id, thick, barM, form, label: form === "roll" || form === "tape" ? `${what} ${thick} mm` : `${what} Ø${id} × ${thick} mm` };
+}
+
+/** cola de contacto (L) e rolos de fita (15 m) para colar e rematar as mangas elastoméricas */
+export function sleeveAccessories(meters: number, od: number, thick: number): { glueL: number; tapeRolls: number } {
+  const Dext = od + 2 * thick;
+  const glueL = Math.max(0.25, Math.round(((meters * Dext) / 1500) * 4) / 4);
+  const joints = Math.ceil(meters / 2) + 1;
+  const tapeRolls = Math.max(1, Math.ceil((joints * Math.PI * Dext * 1.2) / 1000 / 15));
+  return { glueL, tapeRolls };
+}
+
+/** isolamento recomendado conforme a linha (evitar condensação no frio, perdas no quente) */
+export function recommendedInsulation(line: string, od: number): { type: string; thick: number; why: string } | null {
+  const big = od > 35;
+  switch (line) {
+    case "suction":
+      return { type: "elast", thick: big ? 19 : 13, why: "Aspiração (ar condicionado / refrigeração positiva): 13 mm até Ø35, 19 mm acima; câmaras de congelados 19–25 mm." };
+    case "liquid":
+      return { type: "elast", thick: 9, why: "Líquido: 9 mm quando passa por zonas quentes ou ao sol (evita flash-gas)." };
+    case "discharge":
+      return null;
+    case "condensate":
+      return { type: "elast", thick: 9, why: "Condensados: 9 mm para não pingar por condensação." };
+    case "cold_water":
+      return { type: "pe_blue", thick: 6, why: "Água fria: 6–9 mm anticondensação (polietileno ou elastomérica)." };
+    case "hot_water":
+    case "hot_return":
+      return { type: big ? "elast_ht" : "pe", thick: od <= 35 ? 20 : 30, why: "Água quente sanitária: espessura mínima ≈ 20 mm até Ø35 e 30 mm acima (λ 0,040), em interior." };
+    default:
+      return null;
+  }
+}

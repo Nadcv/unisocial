@@ -100,6 +100,13 @@ const bar = (a: Vec3, b: Vec3, w: number, t: number): S => {
   return box([0, -w / 2, -t / 2], [L0, w / 2, t / 2]).rotate(ang, [0, 0, 0], [0, 0, 1]).translate(a) as S;
 };
 
+/** cores por sólido (tubo de cobre dentro da manga, porcas, vedantes…): hash da face → cor; limpo a cada peça */
+export const FACE_TINT = new Map<number, string>();
+/** marca um sólido para ser pintado com outra cor que não a da peça */
+export const tint = (s: S, color: string): S => {
+  (s as any).__tint = color;
+  return s;
+};
 const compound = (list: S[]): S => (list.length === 1 ? list[0] : (R.makeCompound(list) as unknown as S));
 
 /** Roda (graus, em torno de Y) e desloca uma lista de sólidos. */
@@ -1022,5 +1029,9 @@ export function buildLibrary(lib: string, params: Params): S {
   if (!def || !fn) throw new Error(`Componente desconhecido na biblioteca: ${lib}`);
   const p = { ...Object.fromEntries(def.params.map((k) => [k.key, k.def])), ...params };
   const list = fn(p, def.ports(p));
+  for (const s of list) {
+    const c = (s as any).__tint as string | undefined;
+    if (c) for (const f of s.faces) FACE_TINT.set(f.hashCode, c);
+  }
   return compound(list);
 }

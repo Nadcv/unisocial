@@ -3,7 +3,7 @@
 
 import type { AnyDoc, AssemblyDoc, PartDoc, Tube, TubeFeature, Vec3 } from "../core/types.ts";
 import type { PlacedPart } from "../kernel/protocol.ts";
-import { CABLE_COLOR, COPPER_COLOR, COPPER_DENSITY, LINE_COLOR, TUBE_LINES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, tubeSize } from "./catalog.ts";
+import { CABLE_COLOR, COPPER_COLOR, COPPER_DENSITY, LINE_COLOR, TUBE_LINES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, sleeveAccessories, sleeveSpec, tubeSize } from "./catalog.ts";
 import { tubeGeometry, tubeMass, tubePolyline, type TubeGeometry } from "./route.ts";
 import { CATEGORIES, libDef, type CategoryId } from "../library/catalog.ts";
 import { libFeatureOf, partMassKg } from "../library/parts.ts";
@@ -170,10 +170,27 @@ export function bomRows(asm: AssemblyDoc, get: DocGetter, volumes: (partId: stri
   }
   const dobras = bends - [...fit.values()].reduce((a, b) => a + b, 0);
   if (dobras > 0) rows.push({ n: 0, name: "Curvas (dobradas na curvadora)", detail: "Contagem das dobras dos tubos (cobre e tubos flexíveis)", discipline: "refrigeration", qty: dobras, unit: "dobras", massKg: null });
+  let glue = 0, tape = 0;
+  let glueDisc: Discipline = "refrigeration";
   for (const [k, m] of ins) {
     const [size, th, it] = k.split("|");
     const i = insulationOf(it);
-    rows.push({ n: 0, name: `Isolamento ${i.name} ${th} mm para ${tubeSize(size)?.label ?? size}`, detail: `λ ${String(i.lambda).replace(".", ",")} W/(m·K), ${i.tmin} a +${i.tmax} °C · ${i.use}`, discipline: pipeMaterial(materialOfKey(size))?.discipline ?? "refrigeration", qty: round(m * 1.1, 1), unit: "m (+10 %)", massKg: null });
+    const od = tubeSize(size)?.od ?? 10;
+    const sp = sleeveSpec(od, Number(th), i.id);
+    const disc = pipeMaterial(materialOfKey(size))?.discipline ?? "refrigeration";
+    const mm = m * 1.1;
+    const n = sp.form === "roll" || sp.form === "tape" ? Math.max(1, Math.ceil((mm * Math.PI * (od + 2 * Number(th)) * 1.3) / 1000 / sp.barM)) : Math.ceil(mm / sp.barM);
+    rows.push({ n: 0, name: `${sp.label} — ${i.name}`, detail: `Para ${tubeSize(size)?.label ?? size} · ${round(mm, 1)} m (+10 %) · λ ${String(i.lambda).replace(".", ",")} W/(m·K), ${i.tmin} a +${i.tmax} °C · ${i.use}`, discipline: disc, qty: n, unit: sp.form === "sleeve" ? "barras de 2 m" : sp.form === "section" ? "coquilhas de 1 m" : sp.form === "roll" ? "rolos de 10 m" : "rolos de 15 m", massKg: null });
+    if (i.id.startsWith("elast")) {
+      const a = sleeveAccessories(mm, od, Number(th));
+      glue += a.glueL;
+      tape += a.tapeRolls;
+      glueDisc = disc;
+    }
+  }
+  if (glue > 0) {
+    rows.push({ n: 0, name: "Cola de contacto para isolamento elastomérico", detail: "Colar as juntas longitudinais (mangas abertas) e topo a topo · estimativa", discipline: glueDisc, qty: round(glue, 2), unit: "L", massKg: null });
+    rows.push({ n: 0, name: "Fita elastomérica autoadesiva 3 × 50 mm", detail: "Remate das juntas, curvas e uniões · estimativa", discipline: glueDisc, qty: tape, unit: "rolos de 15 m", massKg: null });
   }
   for (const [k, m] of cab) {
     const c = cableSize(k);

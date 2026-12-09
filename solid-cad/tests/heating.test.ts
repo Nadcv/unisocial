@@ -23,7 +23,7 @@ for (const source of ["boiler", "heat_pump"] as const)
     assert.equal(totalW, rows.reduce((a, r) => a + r.need, 0));
     const bom = bomRows(asm, get, () => undefined);
     assert.ok(bom.some((r) => r.name.includes("Multicamada")));
-    assert.ok(bom.some((r) => r.name.startsWith("Isolamento") && r.name.includes("vermelha")));
+    assert.ok(bom.some((r) => r.name.startsWith("Manga Ø") && r.name.includes("vermelha")));
     // dois sistemas no mesmo projeto não colidem nos ids
     const b = heatingSystem({ source });
     assert.ok(!b.docs.some((x) => docs.some((y) => y.id === x.id)));

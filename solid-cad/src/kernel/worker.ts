@@ -6,6 +6,7 @@ import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import * as R from "replicad";
 import { buildPart, edgeInfo, faceGeom, splitStep } from "./build.ts";
+import { FACE_TINT } from "./library.ts";
 import { splitTree } from "./stepSplit.ts";
 import { importStepCached, installFastTopology, meshTolerance } from "./topo.ts";
 import { CAMERAS } from "./cameras.ts";
@@ -35,6 +36,7 @@ async function getPart(part: PartDoc): Promise<{ shape: R.Shape3D | null; reply:
   const hit = cache.get(part.id);
   if (hit && hit.key === key) return hit;
   const t0 = performance.now();
+  FACE_TINT.clear();
   const res = await buildPart(part);
   const reply: BuildReply = {
     partId: part.id,
@@ -86,6 +88,7 @@ function meshOf(shape: R.Shape3D): MeshData {
     edgeGroups: em.edgeGroups.map((g) => ({ start: g.start, count: g.count, edge: eIndex.get(g.edgeId) ?? -1 })),
     faces: faces.map((f) => ({ ...faceGeom(oc, f), area: R.measureArea(f) })),
     edges: edges.map((e) => edgeInfo(oc, e)),
+    faceTint: FACE_TINT.size ? faces.map((f) => FACE_TINT.get(f.hashCode) ?? null) : undefined,
   };
 }
 

@@ -474,6 +474,10 @@ export class Viewport3D {
         arr[v * 3 + 2] = c.b;
       }
     };
+    if (b.data.faceTint && this.displayMode !== "hiddenRemoved")
+      b.data.faceTint.forEach((c, f) => {
+        if (c) paintFace(f, new THREE.Color(c));
+      });
     const lcol = b.lines.geometry.getAttribute("color") as THREE.BufferAttribute;
     const larr = lcol.array as Float32Array;
     const edgeBase = this.displayMode === "wireframe" ? new THREE.Color("#2a2f36") : EDGE_COL;
