@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { bendEnds, bendR, bsp, bvBody, bvHalf, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
+import { bendEnds, bendR, bsp, bvBody, bvHalf, eevBlock, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -451,6 +451,41 @@ export const BUILDERS2: Record<string, Builder> = {
   cr_part: (p) => createSolids(String(p.model), String(p.part), n(p, "L")),
   // ---------------------------------------------------------- isolamento
   txv_flare: (p, ports) => txvFlare(p, ports),
+  eev: (p, ports) => {
+    const k = String(p.model), B = eevBlock(k), H = B * 1.6 + 30, top = B * 0.4;
+    const out: S[] = [];
+    // corpo de latão boleado
+    out.push(box([-B / 2, -B * 0.6, -B / 2], [B / 2, top, B / 2]).intersect(cyl(B * 0.62, [0, -B * 0.6 - 1, 0], [0, top + 1, 0])) as S);
+    // ligações de cobre ODF a sair do corpo (com ressalto)
+    for (const id of ["in", "out"]) {
+      const q = ports.find((x) => x.id === id)!, base = along(q.pos, q.dir, -40);
+      out.push(cyl(q.od / 2 + 3, along(base, q.dir, -4), along(base, q.dir, 8)));
+      out.push(tint(pipe(q.od / 2, q.od / 2 - Math.max(0.8, q.od * 0.06), along(base, q.dir, -6), q.pos), COPPER));
+    }
+    // tubo do rotor em inox e estator (preto) com ficha e cabo
+    const rr = B * 0.28, rs = B * 0.45 + 12;
+    out.push(tint(cyl(rr, [0, top, 0], [0, top + H + 6, 0]), "#c9ced3"), tint(revolveY([[0, top + H + 6], [rr, top + H + 6], [rr * 0.6, top + H + 10], [0, top + H + 11]]), "#c9ced3"));
+    out.push(tint(cyl(rs, [0, top + 8, 0], [0, top + H - 4, 0]).cut(cyl(rr + 0.5, [0, top + 7, 0], [0, top + H - 3, 0])) as S, "#1d1f22"));
+    out.push(tint(box([rs - 4, top + H * 0.5 - 12, -10], [rs + 14, top + H * 0.5 + 12, 10]), "#1d1f22"));
+    out.push(tint(cyl(4, [rs + 14, top + H * 0.5, 0], [rs + 30, top + H * 0.5, 0]), "#2b2e33"));
+    // anel de fixação do estator
+    out.push(tint(pipe(rr + 3, rr + 0.5, [0, top + H - 4, 0], [0, top + H, 0]), "#9aa0a6"));
+    return out;
+  },
+  eev_driver: (p) => {
+    const W = p.ups === "yes" ? 105 : 70;
+    const out: S[] = [box([-W / 2, -45, 0], [W / 2, 45, 45]), box([-W / 2 + 8, -30, 45], [W / 2 - 8, 30, 58])];
+    // visor, LEDs e bornes
+    out.push(tint(box([-14, 6, 58], [14, 20, 59]), "#1b2a3a"));
+    for (let i = 0; i < 3; i++) out.push(tint(cyl(1.6, [-10 + i * 6, -6, 58], [-10 + i * 6, -6, 59.5]), ["#2ecc71", "#f1c40f", "#e74c3c"][i]));
+    // fichas de bornes verdes destacáveis em cima e em baixo, com os parafusos
+    for (const [y0, y1] of [[-50, -45], [45, 50]]) {
+      out.push(tint(box([-W / 2 + 4, y0, 22], [W / 2 - 4, y1, 38]), "#2e7d4f"));
+      for (let x = -W / 2 + 8; x < W / 2 - 6; x += 6) out.push(tint(cyl(1.4, [x, (y0 + y1) / 2, 38], [x, (y0 + y1) / 2, 39.5]), "#9aa0a6"));
+    }
+    out.push(tint(box([-W / 2, -17.5, -6], [W / 2, 17.5, 0]), "#9aa0a6")); // calha DIN
+    return out;
+  },
   ball_valve_odf: (p) => {
     const o = odOf(String(p.size)), rb = bvBody(o), hb = o * 1.1 + 22, half = bvHalf(o), w = Math.max(0.8, o * 0.06);
     const out: S[] = [];

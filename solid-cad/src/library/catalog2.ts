@@ -158,6 +158,28 @@ export function txvPorts(p: Params): LibPort[] {
   return out;
 }
 
+/** válvula eletrónica: tamanho, entrada, saída, capacidade indicativa (kW, R410A) */
+export const EEV_SIZES: [string, string, string, number][] = [
+  ["2", '3/8"', '3/8"', 4],
+  ["3", '1/2"', '5/8"', 18],
+  ["4", '5/8"', '7/8"', 45],
+  ["5", '7/8"', '1-1/8"', 90],
+  ["6", '1-1/8"', '1-3/8"', 160],
+  ["7", '1-3/8"', '1-5/8"', 260],
+];
+export const eevSize = (k: string) => EEV_SIZES.find((e) => e[0] === k) ?? EEV_SIZES[1];
+/** corpo da válvula eletrónica: lado do bloco (mm) */
+export const eevBlock = (k: string) => Math.max(28, odOf(eevSize(k)[2]) * 1.5 + 14);
+export function eevPorts(p: Params): LibPort[] {
+  const [, i, o] = eevSize(String(p.model)), B = eevBlock(String(p.model));
+  const H = B * 1.6 + 30;
+  return [
+    port("in", `Entrada ${i} ODF`, [-(B / 2 + 40), 0, 0], [-1, 0, 0], i, 0),
+    p.body === "straight" ? port("out", `Saída ${o} ODF`, [B / 2 + 40, 0, 0], [1, 0, 0], o, 0) : port("out", `Saída ${o} ODF`, [0, -(B * 0.6 + 40), 0], [0, -1, 0], o, 0),
+    eport("motor", "Ficha do motor (4 fios)", [B * 0.45 + 42, B * 0.4 + H * 0.5, 0], [1, 0, 0], 15, 6),
+  ];
+}
+
 /** válvula de esfera ODF: meia-largura até ao fim das pontas de cobre e raio do corpo */
 export const bvBody = (o: number) => o * 0.75 + 10;
 export const bvHalf = (o: number) => o * 1.1 + 22 + Math.max(30, o * 2.2);
@@ -854,6 +876,37 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#c8a23c",
     mass: (p) => Math.round((0.15 + (odOf(String(p.size)) / 16) ** 2 * 0.25) * 100) / 100,
+  },
+  {
+    id: "eev",
+    cat: "valves",
+    name: t3("Válvula de expansão eletrónica (motor passo-a-passo)", "Electronic expansion valve (stepper motor)", "Válvula de expansión electrónica (motor paso a paso)"),
+    desc: t3("Corpo em latão com ligações de cobre para soldar (ODF), estator do motor passo-a-passo bipolar com ficha de 4 fios, tubo do rotor em inox. Tamanhos 2 a 7 (capacidade indicativa: confirmar na tabela do fabricante). Ligação em ângulo ou em linha. Comanda-se com o controlador de válvula eletrónica (sonda de temperatura + transdutor de pressão na aspiração).", "Brass body with copper ODF solder connections, bipolar stepper motor stator with 4-wire plug, stainless rotor tube. Sizes 2 to 7 (indicative capacity). Angle or in-line. Driven by the EEV controller.", "Cuerpo de latón con conexiones de cobre para soldar, estator paso a paso, tamaños 2 a 7, ángulo o en línea."),
+    keywords: "valvula expansao eletronica electronica eev exv motor passo a passo stepper bipolar estator sobreaquecimento superheat e2v e3v e4v e5v e6v e7v electronic expansion valve valvula de expansion electronica",
+    web: t3("válvula de expansão eletrónica", "electronic expansion valve", "válvula de expansión electrónica"),
+    params: [
+      P.select("model", t3("Tamanho", "Size", "Tamaño"), "3", EEV_SIZES.map(([k, i, o, kw]): [string, T3] => [k, t3(`${k} — ${i} × ${o} (≈ ${kw} kW)`, `${k} — ${i} × ${o} (≈ ${kw} kW)`, `${k} — ${i} × ${o} (≈ ${kw} kW)`)])),
+      P.select("body", t3("Ligações", "Connections", "Conexiones"), "angle", [["angle", t3("Em ângulo (entrada lateral, saída em baixo)", "Angle (side in, bottom out)", "Ángulo")], ["straight", t3("Em linha", "In-line", "En línea")]]),
+      P.select("ref", t3("Fluido", "Refrigerant", "Refrigerante"), "R410A", ["R410A", "R32", "R407C", "R404A", "R452A", "R134a", "R513A", "R448A", "R449A", "R290", "R744 (CO2)"].map((k): [string, T3] => [k, t3(k, k, k)])),
+    ],
+    ports: (p) => eevPorts(p),
+    color: "#c8a23c",
+    mass: (p) => 0.35 + Number(eevSize(String(p.model))[0]) * 0.12,
+  },
+  {
+    id: "eev_driver",
+    cat: "controls",
+    name: t3("Controlador de válvula de expansão eletrónica", "Electronic expansion valve controller", "Controlador de válvula electrónica"),
+    desc: t3("Módulo para calha DIN: controlo do sobreaquecimento com sonda de temperatura e transdutor de pressão na saída do evaporador, saída para motor passo-a-passo bipolar, alimentação 24 V, comunicação RS485, bateria/ultracondensador de fecho em falha de energia (opcional).", "DIN-rail module: superheat control from suction temperature probe and pressure transducer, bipolar stepper output, 24 V supply, RS485, optional ultracap closing on power failure.", "Módulo carril DIN: control de recalentamiento, salida paso a paso, 24 V, RS485."),
+    keywords: "controlador driver valvula expansao eletronica eev exv sobreaquecimento transdutor pressao sonda temperatura rs485 din electronic expansion valve controller driver evd",
+    web: t3("controlador válvula expansão eletrónica", "electronic expansion valve driver", "driver válvula expansión electrónica"),
+    params: [P.select("ups", t3("Fecho em falha de energia", "Closing on power failure", "Cierre por fallo de energía"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Com módulo de energia de reserva", "With backup module", "Con módulo de reserva")]])],
+    ports: (p) => {
+      const W = p.ups === "yes" ? 105 : 70;
+      return [eport("pwr", "Alimentação 24 V", [-W / 2 + 10, 50, 30], [0, 1, 0], 15, 7), eport("motor", "Motor da válvula (4 fios)", [W / 2 - 12, 50, 30], [0, 1, 0], 15, 7), eport("sensors", "Sonda e transdutor", [-W / 2 + 10, -50, 30], [0, -1, 0], 15, 7), eport("bus", "RS485", [W / 2 - 12, -50, 30], [0, -1, 0], 15, 6)];
+    },
+    color: "#e8e9eb",
+    mass: () => 0.3,
   },
   // ---------------------------------------------------------- canalização: acessórios roscados em todas as polegadas
   {

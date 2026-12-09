@@ -40,6 +40,8 @@ const VARIANTS: [string, Params[]][] = [
   ["insul_sleeve", [{ slit: "yes", type: "wool", t: 50, pipe: "custom", od: 114 }, { pipe: "bsp:2\"", t: 19 }, { pipe: "15x1" }]],
   ["txv_flare", [{ body: "straight" }, { eq: "int", ref: "R404A", orif: "06" }, { ref: "R452A", range: "N", mop: "yes" }]],
   ["ball_valve_odf", [{ size: '1/4"', access: "yes" }, { size: '2-1/8"' }, { size: "22x1", access: "yes" }]],
+  ["eev", ["2", "3", "4", "5", "6", "7"].flatMap((model) => [{ model }, { model, body: "straight" }])],
+  ["eev_driver", [{ ups: "yes" }]],
   ["insul_tee", [{ pipe: "bsp:4\"", t: 32 }]],
   ["thr_fitting", ["elbow90", "elbow90mf", "elbow45", "bend90", "wall", "tee", "tee_red", "cross", "socket", "socket_red", "union", "union_mf", "nipple", "bush", "plug", "cap", "backnut"].flatMap((type) => ['1/8"', '1"', '4"'].map((size) => ({ type, size, size2: size === '1/8"' ? '1/8"' : '3/4"', mat: "galv" })))],
   ["comp_fitting", ["straight", "elbow", "tee", "male", "female", "wall"].flatMap((type) => [{ type, size: '1/4"', thread: '1/4"' }, { type, size: "54x2", thread: '1-1/2"' }, { type, size: "15x1", thread: '1/2"' }])],
@@ -83,5 +85,6 @@ test("acessórios roscados: todas as polegadas e medida certa nas ligações", (
   assert.ok(searchLibrary("068Z3501").some((d) => d.id === "txv_flare"));
   assert.ok(searchLibrary("009L7053").some((d) => d.id === "ball_valve_odf"));
   assert.ok(searchLibrary("068Z3809").some((d) => d.id === "txv_flare"));
+  for (const m of ["E2V", "E5V", "E7V"]) assert.ok(searchLibrary(m).some((d) => d.id === "eev"));
   assert.ok(searchLibrary("armaflex").some((d) => d.id === "insul_sleeve"));
 });
