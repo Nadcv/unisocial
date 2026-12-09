@@ -65,6 +65,11 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
+.tb-main,
+.tb-end {
+  display: contents;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -1910,22 +1915,72 @@ textarea {
   font-size: 18px;
   line-height: 1;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-height: 500px) {
   #app {
     height: 100dvh;
   }
   .panel-toggle {
     display: inline-flex;
   }
+  /* barra de cima em duas filas: ações (desliza) + documentos abertos (desliza) */
   .titlebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "main end" "tabs tabs";
+    gap: 0 4px;
+    padding: 2px 4px;
+  }
+  .tb-main {
+    grid-area: main;
+    display: flex;
+    align-items: center;
+    gap: 2px;
     overflow-x: auto;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
   }
-  .titlebar > * {
+  .tb-main::-webkit-scrollbar,
+  .doctabs::-webkit-scrollbar,
+  .ribbon-tabs::-webkit-scrollbar,
+  .ribbon-body::-webkit-scrollbar {
+    display: none;
+  }
+  .tb-main > * {
     flex-shrink: 0;
+  }
+  .tb-end {
+    grid-area: end;
+    display: flex;
+    align-items: center;
+  }
+  .titlebar .doctabs {
+    grid-area: tabs;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0;
+    min-width: 0;
+    border-top: 1px solid var(--line);
+  }
+  .titlebar .doctabs > * {
+    flex-shrink: 0;
+  }
+  .brand {
+    margin-right: 2px;
+  }
+  .brand {
+    font-size: 0;
   }
   .brand small {
     display: none;
+  }
+  .lib-btn span {
+    display: none;
+  }
+  .qlang {
+    margin: 0 2px;
+    font-size: 11px;
   }
   .ribbon-tabs {
     overflow-x: auto;
@@ -1933,6 +1988,20 @@ textarea {
   }
   .ribbon-tab {
     flex-shrink: 0;
+    padding: 3px 9px;
+  }
+  .ribbon-body {
+    scrollbar-width: none;
+  }
+  .rbtn {
+    min-width: 50px;
+    max-width: 64px;
+    font-size: 10px;
+    line-height: 1.1;
+  }
+  .rbtn .ico svg {
+    width: 19px;
+    height: 19px;
   }
   .main {
     grid-template-columns: minmax(0, 1fr);
@@ -1943,7 +2012,7 @@ textarea {
     left: 0;
     top: 0;
     bottom: 0;
-    width: min(86vw, 320px);
+    width: min(86vw, 340px);
     z-index: 30;
     transform: translateX(-102%);
     transition: transform 0.18s ease;
@@ -1959,5 +2028,51 @@ textarea {
   .qbtn,
   .ribbon-tab {
     min-height: 34px;
+  }
+  /* a dica deixa de tapar o meio da folha */
+  .hint {
+    top: 6px;
+    bottom: auto;
+    max-width: 94%;
+    font-size: 11px;
+    padding: 3px 8px;
+    background: rgba(29, 35, 43, 0.66);
+  }
+  .modal {
+    max-width: 96vw !important;
+    max-height: 92dvh;
+  }
+}
+
+/* telemóvel deitado: pouca altura — fitas só com ícone e texto de uma linha */
+@media (max-height: 500px) {
+  .titlebar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "main tabs end";
+  }
+  .titlebar .doctabs {
+    border-top: 0;
+    max-width: 40vw;
+  }
+  .ribbon-body {
+    padding: 1px 4px;
+  }
+  .rbtn {
+    flex-direction: row;
+    max-width: none;
+    white-space: nowrap;
+    gap: 3px;
+    padding: 2px 5px;
+  }
+  .rbtn .ico svg {
+    width: 17px;
+    height: 17px;
+  }
+  .qbtn,
+  .ribbon-tab {
+    min-height: 30px;
+  }
+  .statusbar {
+    display: none;
   }
 }

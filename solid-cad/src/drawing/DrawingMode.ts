@@ -1,5 +1,6 @@
 // Modo Desenho: folha com vistas projetadas (linhas visíveis/ocultas), cotas e legenda.
 
+import { attachTouchZoom } from "../ui/touchZoom.ts";
 import { writePrint } from "../ui/outLang.ts";
 import type { AssemblyDoc, DrawingDim, DrawingDoc, DrawingTable, PartDoc, DrawingView, SheetSize, Vec2, ViewDir } from "../core/types.ts";
 import { projectPoint } from "../kernel/cameras.ts";
@@ -83,6 +84,18 @@ export class DrawingMode implements Mode {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     });
+    this.disposers.push(
+      attachTouchZoom(
+        w,
+        () => ({ zoom: this.zoom, pan: this.pan as [number, number] }),
+        (v) => ((this.zoom = v.zoom), (this.pan = v.pan), this.applyPanZoom()),
+        () => {
+          this.drag = null;
+          this.wrap.classList.remove("panning");
+        },
+        [0.3, 20],
+      ),
+    );
     this.placeSource = this.ctx.store.project.docs.find((d) => d.kind === "part" || d.kind === "assembly")?.id ?? "";
     requestAnimationFrame(() => this.fitSheet());
     this.renderLeft();
@@ -646,6 +659,10 @@ export class DrawingMode implements Mode {
       const v = this.viewAt(p);
       this.sel = v?.id ?? null;
       if (v) this.drag = { kind: "view", id: v.id, start: p, orig: [v.x, v.y], moved: false };
+      else if (e.pointerType === "touch") {
+        this.drag = { kind: "pan", id: "", start: [e.clientX, e.clientY], orig: [...this.pan] as Vec2, moved: false };
+        this.wrap.classList.add("panning");
+      }
     }
     this.renderLeft();
     this.render();

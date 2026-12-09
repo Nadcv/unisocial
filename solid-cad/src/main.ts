@@ -109,7 +109,8 @@ class App implements AppCtx {
     tb.innerHTML = "";
     const q = (ic: string, title: string, fn: () => void, disabled = false) =>
       h("button", { class: "qbtn", title, onclick: fn, disabled }, icon(ic, 18));
-    tb.append(
+    const main = h("div", { class: "tb-main" });
+    main.append(
       h(
         "button",
         {
@@ -204,7 +205,9 @@ class App implements AppCtx {
       { class: "qlang", title: "Idioma dos PDF e impressões (todos os documentos)", onchange: (e: Event) => (setOutLang((e.target as HTMLSelectElement).value as OutLang), toast(`PDF e impressões em ${OUT_LANGS.find((x) => x[0] === getOutLang())![1]}.`)) },
       ...OUT_LANGS.map(([k, n]) => h("option", { value: k, selected: k === getOutLang(), title: n }, `PDF ${k.toUpperCase()}`)),
     );
-    tb.append(tabs, langSel, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18)));
+    tb.append(main, tabs, h("div", { class: "tb-end" }, langSel, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18))));
+    // no telemóvel, o documento aberto fica à vista na fila dos separadores
+    requestAnimationFrame(() => tabs.querySelector(".doctab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }
 
   // ------------------------------------------------------------ friso
@@ -261,8 +264,12 @@ class App implements AppCtx {
     this.statusText.textContent = text;
   }
 
+  private hintTimer = 0;
   hint(text: string) {
     this.hintEl.textContent = text;
+    // no telemóvel a dica some ao fim de uns segundos para não tapar a folha
+    clearTimeout(this.hintTimer);
+    if (text && matchMedia("(pointer: coarse)").matches) this.hintTimer = window.setTimeout(() => this.hintEl.textContent === text && (this.hintEl.textContent = ""), 4000);
   }
 
   sketchStatus(s: { status: string; dof: number } | null) {

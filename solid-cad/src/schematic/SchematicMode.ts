@@ -13,6 +13,7 @@ import { checkField, group, msg, numField, selectField, textField } from "../ui/
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
 import { derivedSig, makeDerived, refreshDerived } from "./derived.ts";
+import { attachTouchZoom } from "../ui/touchZoom.ts";
 import { isOrthoLine, replaceWithSymbol, shapesToWires } from "./convertImport.ts";
 import { BOM_FULL_HEAD, bomFullCsv, schBomFull } from "./bomSheet.ts";
 import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG } from "./render.ts";
@@ -130,6 +131,18 @@ export class SchematicMode implements Mode {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     });
+    this.disposers.push(
+      attachTouchZoom(
+        w,
+        () => ({ zoom: this.zoom, pan: this.pan as [number, number] }),
+        (v) => ((this.zoom = v.zoom), (this.pan = v.pan), this.applyPanZoom()),
+        () => {
+          this.drag = null;
+          this.wrap.classList.remove("panning");
+          this.render();
+        },
+      ),
+    );
     requestAnimationFrame(() => this.fitSheet());
     this.renderLeft();
     this.render();
@@ -558,7 +571,11 @@ export class SchematicMode implements Mode {
       this.drag = { kind: "move", start: p, last: [snap(p[0]), snap(p[1])], moved: false };
     } else {
       if (!(e.ctrlKey || e.metaKey || e.shiftKey)) this.sel.clear();
-      this.drag = { kind: "marquee", start: p, end: p, add: e.ctrlKey || e.metaKey || e.shiftKey };
+      // no telemóvel, arrastar com um dedo no vazio desloca a folha
+      if (e.pointerType === "touch") {
+        this.drag = { kind: "pan", start: [e.clientX, e.clientY], orig: [...this.pan] };
+        this.wrap.classList.add("panning");
+      } else this.drag = { kind: "marquee", start: p, end: p, add: e.ctrlKey || e.metaKey || e.shiftKey };
     }
     this.renderLeft();
     this.render();
