@@ -467,8 +467,12 @@ export const BUILDERS2: Record<string, Builder> = {
     out.push(box([-3, rb - 4, -ns - 6], [3, rb + 3, -ns - 1]));
     if (p.access === "yes") {
       const z0 = rb - 2;
-      out.push(cyl(6, [0, 0, z0], [0, 0, z0 + 8]), hexAt(7, [0, 0, z0 + 8], [0, 0, 1], 5, 0), pipe(3.9, 1.5, [0, 0, z0 + 13], [0, 0, z0 + 22]));
-      out.push(tint(cyl(5.5, [0, 0, z0 + 17], [0, 0, z0 + 22]), "#1d1f22")); // tampão plástico
+      // pipo: ressalto no corpo, sextavado, rosca 7/16"-20 UNF (1/4" flare) com filetes, obus e tampa
+      out.push(cyl(6.5, [0, 0, z0], [0, 0, z0 + 7]), hexAt(7, [0, 0, z0 + 7], [0, 0, 1], 5, 0));
+      out.push(pipe(5.55, 2.2, [0, 0, z0 + 12], [0, 0, z0 + 21]));
+      for (let k = z0 + 13; k < z0 + 20; k += 1.3) out.push(pipe(5.75, 5.0, [0, 0, k], [0, 0, k + 0.5]));
+      out.push(tint(cyl(1.0, [0, 0, z0 + 14], [0, 0, z0 + 20.5]), "#9aa0a6")); // obus (pino da válvula)
+      out.push(tint(pipe(7.2, 5.8, [0, 0, z0 + 15], [0, 0, z0 + 22]), "#1d1f22"), tint(cyl(7.2, [0, 0, z0 + 22], [0, 0, z0 + 24]), "#1d1f22")); // tampa
     }
     return out;
   },

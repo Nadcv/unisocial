@@ -840,16 +840,16 @@ export const LIBRARY2: LibDef[] = [
     cat: "valves",
     name: t3("Válvula de esfera de corte para refrigeração (soldar ODF)", "Refrigeration ball valve, shut-off (ODF solder)", "Válvula de bola de corte para refrigeración (soldar ODF)"),
     desc: t3("Passagem total, bidirecional, para vários fluidos (HCFC/HFC/HFO/HC). Corpo em latão forjado, pontas de cobre prolongadas para soldar (ODF), veio com tampa de proteção vedante e tomada de acesso opcional (válvula de agulha 1/4\" flare). Pressão máx. de serviço (MWP) típica 45 bar.", "Full bore, bi-flow, multi-refrigerant. Forged brass body, extended copper ODF solder ends, spindle with sealing cap and optional 1/4\" flare access port. Typical MWP 45 bar.", "Paso total, bidireccional, multirrefrigerante, extremos de cobre para soldar, tapa de protección y toma de acceso opcional."),
-    keywords: "valvula esfera corte bola fecho servico shut off ball valve odf soldar solda cobre refrigeracao refrigerante multiplo mwp 45 bar tomada acesso schrader gbc gbc16s 009l7053 valvula de bola",
+    keywords: "valvula esfera corte bola fecho servico shut off ball valve odf soldar solda cobre refrigeracao refrigerante multiplo mwp 45 bar tomada acesso pipo obus schrader gbc gbc16s 009l7053 valvula de bola",
     web: t3("válvula de esfera refrigeração ODF", "refrigeration ball valve ODF", "válvula de bola refrigeración ODF"),
     params: [
       P.size("size", L.size, '5/8"'),
-      P.select("access", t3("Tomada de acesso", "Access port", "Toma de acceso"), "no", [["no", t3("Sem", "Without", "Sin")], ["yes", t3("Com (1/4\" flare)", "With (1/4\" flare)", "Con (1/4\" flare)")]]),
+      P.select("access", t3("Tomada de acesso (pipo)", "Access port (Schrader)", "Toma de acceso (Schrader)"), "yes", [["yes", t3("Com pipo 1/4\" flare (válvula Schrader)", "With 1/4\" flare Schrader port", "Con toma Schrader 1/4\" flare")], ["no", t3("Sem pipo", "Without", "Sin")]]),
     ],
     ports: (p) => {
       const h = bvHalf(odOf(String(p.size)));
       const out = [port("a", "Lado A (ODF)", [-h, 0, 0], [-1, 0, 0], String(p.size), 0), port("b", "Lado B (ODF)", [h, 0, 0], [1, 0, 0], String(p.size), 0)];
-      if (p.access === "yes") out.push(port("acc", "Tomada de acesso 1/4\" flare", [0, 0, bvBody(odOf(String(p.size))) + 20], [0, 0, 1], '1/4"', 15));
+      if (p.access === "yes") out.push(port("acc", "Pipo / tomada de acesso 1/4\" flare", [0, 0, bvBody(odOf(String(p.size))) + 20], [0, 0, 1], '1/4"', 15));
       return out;
     },
     color: "#c8a23c",
