@@ -19,7 +19,7 @@ const G_DEV = "Sondas e aparelhos de campo";
 /** n.º de pinos das fichas na paleta */
 export const CONN_SIZES = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24];
 /** n.º de condutores das marcas de cabo */
-export const CABLE_MARK_SIZES = [2, 3, 4, 5, 6, 7, 8, 10, 12];
+export const CABLE_MARK_SIZES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
 
 /**
  * Ficha (par macho/fêmea) com n pinos a 5 mm, na vertical: cabo à esquerda (pinos a1…an), aparelho à
@@ -91,6 +91,22 @@ function circConnector(n: number): SymbolDef {
     svg, pins: xs.map((x, i) => pin(String(i + 1), x, -5)), box: [Math.min(xs[0], cx - R0) - 1, -5, Math.max(xs[n - 1], cx + R0) + 1, cy + R0 + 1],
   };
 }
+
+/** controlador do grupo condensador: alimentação, DI1, alarme e RS-485 em cima; saídas e sondas em baixo */
+const cuCtrl = (() => {
+  const top: [string, number][] = [["N", 0], ["L", 5], ["DI1", 15], ["DI1'", 20], ["11", 30], ["14", 35], ["C", 45], ["A+", 55], ["B-", 60], ["GND", 65]];
+  const bot: [string, number][] = [["44", 0], ["34", 15], ["24", 30], ["Pc+", 45], ["Pc", 50], ["Pc-", 55], ["Ps+", 75], ["Ps", 80], ["Ps-", 85], ["S2", 100], ["S2'", 115], ["S3", 125], ["S3'", 140], ["S4", 150], ["S4'", 165], ["DI3", 175], ["DI3'", 190]];
+  let svg = R(-5, -10, 200, 20, ` rx="1"`);
+  svg += top.map(([, x]) => P(`M${x} -15V-10`)).join("") + bot.map(([, x]) => P(`M${x} 15V10`)).join("");
+  // contacto de alarme (livre) e contactos das saídas com comum C
+  svg += P("M30 -10V-7.5L33.5 -4.5M35 -10V-5.5", ` stroke-width="0.3"`);
+  svg += P("M45 -10V-3H-2", ` stroke-width="0.2" stroke-dasharray="1 0.6"`);
+  for (const x of [0, 15, 30]) svg += P(`M${x - 2} -3V-0.5L${x + 1.5} 3M${x} 10V5`, ` stroke-width="0.3"`);
+  const lab: [string, number, number][] = [["SUPPLY", 2.5, -6.5], ["DI1", 17.5, -6.5], ["ALARM", 37.5, -1.5], ["RS-485", 60, -6.5], ["FAN", 5, 7], ["CCH", 20, 7], ["COMP", 35, 7], ["Pc", 50, 6.5], ["Ps", 80, 6.5], ["S2", 107.5, 6.5], ["S3", 132.5, 6.5], ["S4", 157.5, 6.5], ["DI3", 182.5, 6.5]];
+  svg += lab.map(([t, x, y]) => T(x, y, t, 1.8, "bold")).join("");
+  svg += T(125, -4, "CONTROLADOR DO GRUPO CONDENSADOR", 2.4, "bold");
+  return { svg, pins: [...top.map(([id, x]) => pin(id, x, -15)), ...bot.map(([id, x]) => pin(id, x, 15))] };
+})();
 
 // referência para outra folha / outro esquema: seta com o destino escrito à direita
 const refOut = F("M0 -1.6L4 0L0 1.6z") + P("M-5 0H0");
@@ -175,6 +191,41 @@ export const WIRING_SYMBOLS: SymbolDef[] = [
     id: "e_pot", disc: "elec", group: G_DEV, name: "Potenciómetro (regulação 0–10 V)", prefix: "R",
     keywords: `potenciometro potentiometer reostato regulacao velocidade 0-10v 10k 5k cursor ${KW}`,
     svg: `${resV()}${P("M5 0H2.6")}${F("M1.8 0l1.6 -1l0 2z")}`, pins: [pin("1", 0, -10), pin("2", 0, 10), pin("W", 5, 0)], box: [-3, -10, 5, 10], pinLabels: true,
+  },
+  // ----------------------------------------------------------- grupo condensador
+  {
+    id: "e_ptrans", disc: "elec", group: G_DEV, name: "Transdutor de pressão (3 fios: +, sinal, −)", prefix: "TP",
+    keywords: `transdutor pressao pressure transducer transmitter raciometrico 0-5v 4-20ma alta baixa pc ps sensor ${KW}`,
+    svg: `${P("M0 -10V-4M5 -10V-4M10 -10V-4")}${R(-3, -4, 16, 11, ` rx="1"`)}${T(5, 1.5, "P", 3.2, "bold")}${P("M-1 5.5L11 -2.5h1.5", ` stroke-width="0.3"`)}${P("M5 7v3M3 10h4")}`,
+    pins: [pin("+", 0, -10), pin("S", 5, -10), pin("-", 10, -10)], box: [-3, -10, 13, 10], pinLabels: true,
+  },
+  {
+    id: "e_varistor", disc: "elec", group: G_DEV, name: "Varistor (VDR, proteção contra sobretensões)", prefix: "VDR",
+    keywords: `varistor vdr mov sobretensao surge protector protecao picos supressor ${KW}`,
+    svg: resV(P("M-4 5L3 -4h2", ` stroke-width="0.3"`) + T(-3.6, -5, "U", 1.8, "bold")), pins: [pin("1", 0, -10), pin("2", 0, 10)], box: [-5, -10, 5, 10], pinLabels: true,
+  },
+  {
+    id: "e_emc_filter", disc: "elec", group: G_DEV, name: "Filtro de rede (EMC) L/N", prefix: "F",
+    keywords: `filtro rede emc emi mains filter ruido interferencia l n ventilador variador ${KW}`,
+    svg: `${P("M0 -5V-3M5 -5V-3M0 3V5M5 3V5M10 0H8")}${R(-3, -3, 11, 6)}${P("M-1 -0.6c0.8 -1.2 1.6 1.2 2.4 0s1.6 1.2 2.4 0s1.6 1.2 2.4 0", ` stroke-width="0.25"`)}${P("M-1 1.4h7", ` stroke-width="0.25"`)}`,
+    pins: [pin("L", 0, -5), pin("N", 5, -5), pin("L'", 0, 5), pin("N'", 5, 5), pin("PE", 10, 0)], box: [-3, -5, 10, 5], pinLabels: true,
+  },
+  {
+    id: "e_fan_cap", disc: "elec", group: G_DEV, name: "Ventilador monofásico com condensador permanente", prefix: "M",
+    keywords: `ventilador monofasico condensador permanente psc motor capacitor condensador do ventilador fan 230v ${KW}`,
+    svg: `${P("M0 -10V2M5 -10V-6H14V-1.5M14 1.5V4H9.5M10 -10V-8")}${P("M11.5 -1.5h5M11.5 1.5h5")}${C(5, 7, 6)}${T(5, 5.8, "M", 3.2, "bold")}${T(5, 9.6, "1~", 2)}${P("M10 -8H18V12H5")}`,
+    pins: [pin("L", 0, -10), pin("N", 5, -10), pin("PE", 10, -10)], box: [-2, -10, 19, 13], pinLabels: true,
+  },
+  {
+    id: "e_cu_ctrl", disc: "elec", group: G_DEV, name: "Controlador do grupo condensador (entradas, relés e RS-485)", prefix: "UC",
+    keywords: `controlador grupo condensador unidade condensadora condensing unit controller compressor ventilador carter cch alarme rs485 modbus pc ps di ${KW}`,
+    svg: cuCtrl.svg, pins: cuCtrl.pins, box: [-5, -15, 195, 15], pinLabels: true,
+  },
+  {
+    id: "e_info", disc: "elec", group: G_CONN, name: "Nota de informação (i)", prefix: "i",
+    keywords: `nota informacao info aviso observacao note i ${KW}`,
+    svg: `${C(0, 0, 4)}${C(0, -2, 0.55, ` fill="currentColor"`)}${P("M0 -0.5V2.6", ` stroke-width="0.8"`)}`,
+    pins: [], box: [-4.5, -4.5, 4.5, 4.5], annot: true, hideTag: true,
   },
   {
     id: "e_chassis", disc: "elec", group: G_DEV, name: "Massa / chassis (ligação à estrutura)", prefix: "PE",

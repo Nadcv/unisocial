@@ -194,3 +194,188 @@ export function lightingExample(): SchematicDoc {
   });
   return d;
 }
+
+/**
+ * Barramentos horizontais que vêm de setas de referência à direita: cada linha desce (derivação com bolinha)
+ * até aos pinos indicados, da direita para a esquerda; a última derivação é um canto.
+ */
+function busRows(d: SchematicDoc, xRef: number, rows: { y: number; ref: string; style: string; label?: string; drops: { to: Vec2; label?: string; via?: Vec2[] }[] }[]) {
+  for (const r of rows) {
+    const ref = place(d, "e_ref_out", xRef + 5, r.y, { value: r.ref });
+    let at = pinPos(ref, "a");
+    const drops = [...r.drops].sort((a, b) => b.to[0] - a.to[0]);
+    drops.forEach((dr, i) => {
+      const x = dr.via?.length ? dr.via[0][0] : dr.to[0];
+      const node: Vec2 = [x, r.y];
+      connect(d, at, node, r.style, { label: i ? " " : r.label });
+      connect(d, node, dr.to, r.style, { hFirst: false, via: dr.via?.slice(1), label: dr.label ?? " " });
+      at = node;
+    });
+  }
+}
+
+/**
+ * Parede de ventiladores (parede perfurada da câmara): três ventiladores EC, cada um com ficha de potência
+ * (L, N, PE) e ficha de comando, alimentação própria por referência ao disjuntor, comando 0–10 V comum
+ * e sinal de estado de cada ventilador para os bornes do quadro.
+ */
+export function fanWallExample(): SchematicDoc {
+  const d = newSchematic("Parede de ventiladores — 3 ventiladores EC", "elec");
+  d.sheet = "A3";
+  Object.assign(d.title, { drawingNo: "LIG-04", project: "Câmara climática (exemplo)", location: "+PAREDE3" });
+  d.layers = [{ name: "Localização", color: "#000000", visible: true }];
+  d.shapes = [
+    ...locationBox([15, 22], [405, 238], "=OP70", "Localização", uid),
+    ...locationBox([25, 125], [335, 235], "+PAREDE3+CX1", "Localização", uid, "bottom"),
+  ];
+  txt(d, 30, 32, "PAREDE PERFURADA 3 — VENTILADORES DE CIRCULAÇÃO", 3);
+  txt(d, 30, 38, "Velocidade comum 0–10 V (A1) a partir do quadro; E1: sinal de estado de cada ventilador para os bornes X2.", 2.3);
+  const xs = [40, 150, 260];
+  const fans = xs.map((x, i) => place(d, "e_ec_fan", x, 215, { tag: `VENT${7 + i}`, value: "170 W · 2480 rpm" }));
+  const pw = xs.map((x, i) => place(d, "e_conn3", x, 180, { tag: `CN${136 + 2 * i}`, rot: 270 }));
+  const ct = xs.map((x, i) => place(d, "e_conn3", x + 20, 180, { tag: `CN${137 + 2 * i}`, rot: 270 }));
+  const xt = xs.map((x, i) => place(d, "e_terminal", x + 20, 135, { tag: "X2", value: String(254 + i) }));
+  xs.forEach((x, i) => {
+    place(d, "e_cablemark3", x + 10, 147.5, { tag: `W${136 + 2 * i}`, value: "3G1,5", rot: 90 });
+    place(d, "e_cablemark3", x + 30, 157.5, { tag: `W${137 + 2 * i}`, value: "3x0,5", rot: 90 });
+    // ficha → ventilador
+    (["L", "N", "PE"] as const).forEach((p, k) => connect(d, pinPos(pw[i], `a${k + 1}`), pinPos(fans[i], p), ["c_bn", "c_bu", "c_gnye"][k], { hFirst: false, label: " " }));
+    (["E1", "GND", "A1"] as const).forEach((p, k) => {
+      const a = pinPos(ct[i], `a${k + 1}`), b = pinPos(fans[i], p);
+      connect(d, a, b, ["c_ye", "c_bu", "c_wh"][k], { hFirst: false, via: a[0] === b[0] ? [] : [[a[0], 195], [b[0], 195]], label: " " });
+    });
+    connect(d, pinPos(xt[i], "2"), pinPos(ct[i], "b1"), "e_power");
+  });
+  const per = xs.flatMap((_, i) => [
+    { y: 60 + i * 10, ref: `F${38 + i}.L / 10-${7 + i}`, style: "c_bn", drops: [{ to: pinPos(pw[i], "b1") }] },
+    { y: 65 + i * 10, ref: `F${38 + i}.N / 10-${7 + i}`, style: "c_bu", drops: [{ to: pinPos(pw[i], "b2") }] },
+  ]);
+  busRows(d, 360, [
+    { y: 45, ref: "PE / 20-1", style: "c_gnye", drops: xs.map((_, i) => ({ to: pinPos(pw[i], "b3") })) },
+    { y: 50, ref: "0V parede / 21-1", style: "c_bu", drops: xs.map((_, i) => ({ to: pinPos(ct[i], "b2") })) },
+    { y: 55, ref: "10V parede / 21-1", style: "c_wh", drops: xs.map((_, i) => ({ to: pinPos(ct[i], "b3") })) },
+    ...per,
+    ...xs.map((_, i) => ({ y: 100 + i * 5, ref: `=P1+CC:X2-${254 + i} / 22-${3 + i}`, style: "e_power", drops: [{ to: pinPos(xt[i], "1") }] })),
+  ]);
+  return d;
+}
+
+/**
+ * Grupo condensador arrefecido a água: potência do compressor (disjuntor-motor, contactor), ventilador do
+ * condensador com fusível, relé e filtro de rede, válvulas solenoides, controlador do grupo com transdutores
+ * de pressão, sondas, pressostato de alta, varistor e RS-485, e a nota para retirar o ventilador quando
+ * o condensador é arrefecido a água.
+ */
+export function condensingGroupExample(): SchematicDoc {
+  const d = newSchematic("Grupo condensador arrefecido a água", "elec");
+  d.sheet = "A2";
+  Object.assign(d.title, { drawingNo: "LIG-05", project: "Grupo condensador (exemplo)", location: "+CC" });
+  d.layers = [{ name: "Localização", color: "#000000", visible: true }];
+  txt(d, 30, 30, "GRUPO CONDENSADOR — POTÊNCIA, COMANDO E CONTROLADOR", 3.5);
+
+  // ------------------------------------------------ potência do compressor
+  const q3 = place(d, "e_motor_breaker", 40, 150, { tag: "Q3", value: "4–6,3 A" });
+  const km3 = place(d, "e_contactor3", 40, 185, { tag: "KM3" });
+  const c1 = place(d, "e_motor3", 40, 215, { tag: "C1", label: "Compressor" });
+  for (const [a, b] of [["2", "1"], ["4", "3"], ["6", "5"]]) connect(d, pinPos(q3, a), pinPos(km3, b), "e_power");
+  for (const [a, b] of [["2", "U"], ["4", "V"], ["6", "W"]]) connect(d, pinPos(km3, a), pinPos(c1, b), "e_power");
+
+  // ------------------------------------------------ ventilador do condensador (=OP60)
+  const f1 = place(d, "e_fuse", 110, 140, { tag: "F1", value: "3 A" });
+  const k20 = place(d, "e_no", 110, 175, { tag: "K20" });
+  const f11 = place(d, "e_emc_filter", 110, 205, { tag: "F11", value: "filtro" });
+  const m2 = place(d, "e_fan_cap", 110, 230, { tag: "M2", label: "Ventilador do condensador" });
+  connect(d, pinPos(f1, "2"), pinPos(k20, "13"), "e_power");
+  connect(d, pinPos(k20, "14"), pinPos(f11, "L"), "e_power");
+  connect(d, pinPos(f11, "L'"), pinPos(m2, "L"), "e_power", { hFirst: false });
+  connect(d, pinPos(f11, "N'"), pinPos(m2, "N"), "e_power", { hFirst: false });
+  d.shapes = [
+    ...locationBox([95, 192], [160, 255], "=OP60", "Localização", uid, "bottom"),
+    ...locationBox([222, 150], [242, 190], "=OP61", "Localização", uid, "bottom"),
+    ...locationBox([15, 20], [580, 355], "=OP51+CC", "Localização", uid),
+  ];
+
+  // ------------------------------------------------ válvulas solenoides
+  const k11 = place(d, "e_no", 210, 135, { tag: "K11" });
+  const ys = [["Y3", 210, "bypass / desc."], ["Y4", 230, "descongelação"], ["Y2", 250, "arref. comp."]] as const;
+  const coils = ys.map(([t, x]) => place(d, "e_solenoid_coil", x, 175, { tag: t }));
+  ys.forEach(([, x, desc], i) => txt(d, x - 6, 205 + i * 4, `${ys[i][0]}: ${desc}`, 2));
+  connect(d, pinPos(k11, "14"), pinPos(coils[0], "1"), "e_power");
+  // retorno de neutro das bobinas e das cargas do controlador
+  const nLine = 195;
+  coils.forEach((c) => connect(d, pinPos(c, "2"), [pinPos(c, "2")[0], nLine], "e_power"));
+  connect(d, [210, nLine], [230, nLine], "e_power");
+  connect(d, [230, nLine], [250, nLine], "e_power");
+  connect(d, [250, nLine], [270, nLine], "e_power");
+
+  // ------------------------------------------------ controlador do grupo
+  const uc = place(d, "e_cu_ctrl", 300, 200, { tag: "UC4" });
+  const vdr = place(d, "e_varistor", 285, 165, { tag: "VDR1" });
+  connect(d, pinPos(vdr, "2"), pinPos(uc, "N"), "e_power", { hFirst: false });
+  // saídas: ventilador → bobina do K20, cárter → resistência, compressor → bobina do KM3
+  const outs = [["44", "e_coil", "K20", "A1", "A2"], ["34", "e_heater", "R1", "1", "2"], ["24", "e_coil", "KM3", "A1", "A2"]] as const;
+  const loads = outs.map(([p, sym, tag, a], i) => {
+    const s = place(d, sym, 300 + i * 15, 240, { tag, ...(i === 1 ? { value: "cárter" } : {}) });
+    connect(d, pinPos(uc, p), pinPos(s, a), "e_power", { hFirst: false });
+    return s;
+  });
+  const nb = 255;
+  connect(d, [270, nLine], [270, nb], "e_power");
+  let at: Vec2 = [270, nb];
+  loads.forEach((s, i) => {
+    const p = pinPos(s, outs[i][4]);
+    const node: Vec2 = [p[0], nb];
+    connect(d, at, node, "e_power");
+    connect(d, node, p, "e_power", { hFirst: false });
+    at = node;
+  });
+  // sondas
+  const tp1 = place(d, "e_ptrans", 345, 240, { tag: "TP1", value: "Pc" });
+  const tp2 = place(d, "e_ptrans", 375, 240, { tag: "TP2", value: "Ps" });
+  for (const [tp, k] of [[tp1, "Pc"], [tp2, "Ps"]] as const)
+    (["+", "S", "-"] as const).forEach((p, j) => connect(d, pinPos(uc, `${k}${p === "S" ? "" : p}`), pinPos(tp, p), ["c_bn", "c_bk", "c_gy"][j], { hFirst: false, label: " " }));
+  const two = (sym: string, pa: string, pb: string, tag: string, desc: string) => {
+    const a = pinPos(uc, pa), b = pinPos(uc, pb);
+    const s = place(d, sym, a[0], a[1] + 20, { tag });
+    connect(d, a, pinPos(s, "1"), "e_power");
+    const q = pinPos(s, "2");
+    connect(d, q, b, "e_power", { via: [[q[0], q[1] + 5], [b[0], q[1] + 5]] });
+    txt(d, a[0] - 3, q[1] + 10, desc, 2);
+  };
+  two("e_ntc", "S2", "S2'", "S2", "descarga");
+  two("e_ntc", "S3", "S3'", "S3", "água cond.");
+  two("e_ntc", "S4", "S4'", "S4", "aspiração");
+  two("e_pressostat", "DI3", "DI3'", "HPS1", "alta pressão");
+
+  // ------------------------------------------------ barramentos a partir dos bornes do quadro
+  const L = (s: typeof q3, p: string) => pinPos(s, p);
+  busRows(d, 545, [
+    { y: 40, ref: "X1-179 / 49-2", style: "c_bn", label: "BN", drops: [{ to: L(q3, "1"), label: "600" }] },
+    { y: 45, ref: "X1-180 / 49-3", style: "c_bk", label: "BK", drops: [{ to: L(q3, "3"), label: "601" }] },
+    { y: 50, ref: "X1-181 / 49-3", style: "c_gy", label: "GY", drops: [{ to: L(q3, "5"), label: "602" }, { to: L(f1, "1"), label: "603" }] },
+    { y: 55, ref: "X1-182 / 49-3", style: "c_bu", label: "BU", drops: [{ to: L(f11, "N") }] },
+    { y: 60, ref: "PE / 49-4", style: "c_gnye", label: "GNYE", drops: [{ to: L(c1, "PE") }, { to: L(f11, "PE") }] },
+    { y: 75, ref: "X1.122 / 49-5", style: "e_power", label: "1", drops: [{ to: L(k11, "13"), label: "700" }] },
+    { y: 80, ref: "X1.123 / 49-5", style: "e_power", label: "2", drops: [{ to: L(coils[1], "1"), label: "701" }] },
+    { y: 85, ref: "X1.124 / 49-5", style: "e_power", label: "3", drops: [{ to: L(coils[2], "1"), label: "702" }] },
+    { y: 90, ref: "X1.N~ / 49-6", style: "e_power", label: "4", drops: [{ to: L(uc, "N"), label: "705" }, { to: [270, nLine] }] },
+    { y: 95, ref: "X1.125 / 49-6", style: "e_power", label: "5", drops: [{ to: L(uc, "L"), label: "703" }, { to: L(uc, "C") }, { to: L(vdr, "1") }] },
+    { y: 100, ref: "X1.126 / 49-6", style: "e_power", label: "6", drops: [{ to: L(uc, "DI1"), label: "706" }] },
+    { y: 105, ref: "X1.127 / 49-6", style: "e_power", label: "7", drops: [{ to: L(uc, "DI1'"), label: "707" }] },
+    { y: 110, ref: "X1.128 / 49-7", style: "e_power", label: "8", drops: [{ to: L(uc, "11"), label: "708" }] },
+    { y: 115, ref: "X1.129 / 49-7", style: "e_power", label: "9", drops: [{ to: L(uc, "14"), label: "709" }] },
+    { y: 125, ref: "UC1–UC4 A+ / 42-2", style: "c_wh", drops: [{ to: L(uc, "A+") }] },
+    { y: 130, ref: "UC1–UC4 B− / 42-2", style: "c_bn", drops: [{ to: L(uc, "B-") }] },
+    { y: 135, ref: "UC1–UC4 GND / 42-2", style: "c_gnye", drops: [{ to: L(uc, "GND") }] },
+  ]);
+  connect(d, pinPos(f11, "PE"), pinPos(m2, "PE"), "c_gnye", { hFirst: false, label: " " });
+  place(d, "e_cablemark5", 520, 40, { tag: "W9", value: "5G2,5" });
+  place(d, "e_cablemark9", 520, 75, { tag: "W10", value: "12G1" });
+  place(d, "e_cablemark3", 520, 125, { tag: "W2", value: "2x2x0,5 blindado" });
+
+  // nota
+  place(d, "e_info", 40, 300);
+  txt(d, 48, 299, "GRUPO CONDENSADOR ARREFECIDO A ÁGUA: RETIRAR O =OP60 (VENTILADOR DO CONDENSADOR).", 3.2);
+  txt(d, 48, 305, "K11 e K20: relés auxiliares (bobina do K11 noutra folha). R1: resistência de cárter comandada pela saída CCH.", 2.4);
+  return d;
+}

@@ -104,3 +104,29 @@ test("fichas circulares (vista de frente) e interface de iluminação", () => {
   for (let i = 200; i <= 211; i++) assert.ok(tags.includes(`CN${i}`), `CN${i}`);
   assert.equal(junctions(d).length, 5 * 11);
 });
+
+test("parede de ventiladores e grupo condensador: símbolos novos, exemplos ligados", async () => {
+  const { symbolDef } = await import("../src/schematic/symbols.ts");
+  const { fanWallExample, condensingGroupExample } = await import("../src/schematic/examplesWiring.ts");
+  const { pinsOf, schBom } = await import("../src/schematic/model.ts");
+  const { schematicFile } = await import("../src/schematic/render.ts");
+  for (const id of ["e_ptrans", "e_varistor", "e_emc_filter", "e_fan_cap", "e_cu_ctrl", "e_info", "e_cablemark9"]) assert.ok(symbolDef(id), id);
+  assert.ok(symbolDef("e_info")!.annot);
+  const cu = symbolDef("e_cu_ctrl")!;
+  for (const p of cu.pins) assert.ok(p.x % 5 === 0 && p.y % 5 === 0, p.id);
+  assert.equal(new Set(cu.pins.map((p) => p.id)).size, cu.pins.length);
+  for (const make of [fanWallExample, condensingGroupExample]) {
+    const d = make();
+    // todos os pinos ligados das fichas, aparelhos e controlador acabam numa ponta de fio
+    const ends = new Set(d.wires.flatMap((w) => [w.pts[0], w.pts[w.pts.length - 1]].map((p) => `${p[0]},${p[1]}`)));
+    const must = d.symbols.filter((s) => ["e_ptrans", "e_fan_cap", "e_emc_filter", "e_varistor", "e_ec_fan"].includes(s.sym));
+    assert.ok(must.length > 0);
+    for (const s of must) for (const p of pinsOf(s)) if (!(s.sym === "e_ec_fan" && p.id === "10V")) assert.ok(ends.has(`${p.pos[0]},${p.pos[1]}`), `${s.tag}.${p.id}`);
+    assert.ok(!schBom(d).some((r) => /Referência|Marca de cabo|Nota/.test(r.name)));
+    assert.match(schematicFile(d), /<svg/);
+  }
+  const cg = condensingGroupExample();
+  assert.equal(cg.sheet, "A2");
+  assert.ok(cg.symbols.some((s) => s.sym === "e_cu_ctrl" && s.tag === "UC4"));
+  assert.ok(cg.texts.some((t) => /RETIRAR O =OP60/.test(t.text)));
+});
