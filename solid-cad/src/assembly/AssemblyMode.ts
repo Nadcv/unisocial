@@ -20,9 +20,10 @@ import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransfo
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
-import { getLang, libFeatureOf, libraryPart } from "../library/parts.ts";
+import { getLang, libFeatureOf, libraryPart, partMassKg } from "../library/parts.ts";
 import { defaultParams, libDef } from "../library/catalog.ts";
 import { SPARES_CONDENSING_UNIT, parseSpares } from "../piping/spares.ts";
+import { emptyView, findByName, isolate, massKg, quickExplode, toggleIn, viewOpacity, type ExplodeAxis } from "./viewTools.ts";
 import { autoDisassembly, dirLabel, explodeOffsets, radialExplode, removedItems, type Box3 } from "./explode.ts";
 
 const MATE_LABEL: Record<MateType, string> = {
@@ -128,6 +129,7 @@ export class AssemblyMode implements Mode {
       el.removeEventListener("pointermove", pm);
       el.removeEventListener("contextmenu", cm);
     });
+    this.disposers.push(vp.addOverlay((g) => this.drawMeasure(g)));
     vp.scene.add(this.proxy);
     vp.scene.add(this.ptProxy);
     this.renderLeft();
@@ -135,6 +137,9 @@ export class AssemblyMode implements Mode {
   }
 
   deactivate() {
+    if (this.secSt.on) this.ctx.vp.setSection(false);
+    this.secSt.on = false;
+    this.measurePts = null;
     this.stopPlay();
     this.stopMove();
     for (const d of this.disposers) d();
@@ -292,6 +297,14 @@ export class AssemblyMode implements Mode {
       }
     }
     const p = vp.pick(x, y, "face");
+    if (this.measurePts && !this.pm) {
+      if (p && p.kind === "face") {
+        if (this.measurePts.length >= 2) this.measurePts = [];
+        this.measurePts.push(p.point as Vec3);
+        vp.requestRender();
+      }
+      return;
+    }
     if (this.pm) {
       if (!p || p.kind !== "face") return;
       const data = vp.bodyData(p.body);
@@ -369,6 +382,12 @@ export class AssemblyMode implements Mode {
         return true;
       }
       return false;
+    }
+    if (e.key === "Escape" && this.measurePts) {
+      this.measurePts = null;
+      this.ctx.vp.requestRender();
+      this.ctx.refreshRibbon();
+      return true;
     }
     if (e.key === "Escape" && this.snap) {
       this.toggleSnap(false);
@@ -456,6 +475,11 @@ export class AssemblyMode implements Mode {
         id: "explode",
         label: "Explodir / desmontar",
         groups: this.explodeRibbon(b),
+      },
+      {
+        id: "view",
+        label: "Visualizar",
+        groups: this.viewRibbon(b),
       },
     ];
   }
@@ -604,6 +628,11 @@ export class AssemblyMode implements Mode {
         const k = d.components.find((q) => q.id === c.id);
         if (k) k.hidden = !k.hidden;
       }) },
+      { label: "Isolar", icon: "isolate", action: () => (this.setSel([c.id]), this.vIsolate()) },
+      { label: "Transparente", icon: "transparent", action: () => (this.setSel([c.id]), this.vTransparent()) },
+      { label: "Selecionar iguais", icon: "selectSame", action: () => (this.setSel([c.id]), this.vSame()) },
+      { label: "Cor…", icon: "color", action: () => (this.setSel([c.id]), this.vColor()) },
+      { label: "Propriedades", icon: "info", action: () => (this.setSel([c.id]), this.vProps()) },
       { label: "Duplicar", icon: "component", action: () => this.addComponent(c.partId, [c.transform.position[0] + 20, c.transform.position[1], c.transform.position[2]]) },
       { label: "Substituir pela biblioteca…", icon: "replace", action: () => (this.setSel([c.id]), this.replaceComponent()) },
       "-",
@@ -1354,6 +1383,317 @@ export class AssemblyMode implements Mode {
     return this.sel.flatMap((s) => (asm.components.some((c) => c.id === s) ? [s] : (asm.tubes ?? []).some((t) => t.id === s) ? ["tube:" + s] : []));
   }
 
+  // ------------------------------------------------------------ visualizar (estado só da vista)
+
+  private view = emptyView();
+  private qx: { axis: ExplodeAxis; pct: number } = { axis: "c", pct: 0 };
+  private measurePts: Vec3[] | null = null;
+  private secSt = { on: false, axis: 1, pos: 0, flip: false };
+
+  private allKeys(): string[] {
+    return [...this.asm.components.map((c) => c.id), ...(this.asm.tubes ?? []).map((t) => "tube:" + t.id)];
+  }
+  private keyToSel = (k: string) => (k.startsWith("tube:") ? k.slice(5) : k);
+  private needSel(): string[] | null {
+    const k = this.selItems();
+    if (!k.length) {
+      toast("Selecione primeiro um ou mais componentes (Ctrl+clique para vários).");
+      return null;
+    }
+    return k;
+  }
+
+  private viewRibbon(b: (ic: string, label: string, action: () => void, extra?: Partial<Extract<RibbonItem, { kind: "btn" }>>) => RibbonItem): RibbonItem[][] {
+    const pctTxt = h("div", { style: "font-size:11px;color:var(--muted);text-align:center" }, `Explosão ${Math.round(this.qx.pct)} %`);
+    const slider = h("input", {
+      type: "range",
+      min: 0,
+      max: 100,
+      value: Math.round(this.qx.pct),
+      style: "width:140px",
+      title: "Arraste para explodir / recolher (só na vista)",
+      oninput: (e: Event) => {
+        this.qx.pct = Number((e.target as HTMLInputElement).value);
+        pctTxt.textContent = `Explosão ${Math.round(this.qx.pct)} %`;
+        this.applyExplode();
+      },
+    }) as HTMLInputElement;
+    const axBtn = (a: ExplodeAxis, label: string) => b(a === "c" ? "explode" : "move", label, () => ((this.qx.axis = a), this.qx.pct || (this.qx.pct = 50), this.applyExplode(), this.ctx.refreshRibbon()), { small: true, active: this.qx.axis === a });
+    const bb = [...this.itemBoxes().values()];
+    const lo = bb.length ? Math.min(...bb.map((x) => x.min[this.secSt.axis])) : -100;
+    const hi = bb.length ? Math.max(...bb.map((x) => x.max[this.secSt.axis])) : 100;
+    const secSlider = h("input", {
+      type: "range",
+      min: Math.floor(lo),
+      max: Math.ceil(hi),
+      step: "any",
+      value: this.secSt.pos,
+      disabled: !this.secSt.on,
+      style: "width:130px",
+      title: "Posição do corte",
+      oninput: (e: Event) => ((this.secSt.pos = Number((e.target as HTMLInputElement).value)), this.applySection()),
+    }) as HTMLInputElement;
+    const secAx = (k: number, label: string) => b("section", label, () => ((this.secSt.axis = k), (this.secSt.on = true), this.centerSection(), this.applySection(), this.ctx.refreshRibbon()), { small: true, active: this.secSt.on && this.secSt.axis === k });
+    return [
+      [
+        { kind: "stack", items: [{ kind: "el", el: slider }, { kind: "el", el: pctTxt }] },
+        { kind: "stack", items: [axBtn("c", "Do centro"), axBtn("x", "Eixo X")] },
+        { kind: "stack", items: [axBtn("y", "Eixo Y"), axBtn("z", "Eixo Z")] },
+      ],
+      [
+        b("isolate", "Isolar", () => this.vIsolate(), { title: "Mostra só a seleção" }),
+        b("eye", "Esconder", () => this.vHide(), { title: "Esconde a seleção (só na vista)" }),
+        b("restore", "Restaurar tudo", () => this.vRestore(), { title: "Mostra tudo, tira transparências, destaque, explosão, corte e medida" }),
+      ],
+      [
+        b("color", "Cor", () => this.vColor()),
+        b("highlight", "Destaque", () => this.vHighlight(), { active: this.view.highlight.size > 0, title: "Esbate tudo menos a seleção" }),
+        b("transparent", "Transparente", () => this.vTransparent()),
+      ],
+      [
+        b("invertSel", "Inverter seleção", () => this.vInvert()),
+        b("selectSame", "Selecionar iguais", () => this.vSame(), { title: "Seleciona todos os componentes da mesma peça" }),
+        b("find", "Encontrar", () => this.vFind()),
+      ],
+      [
+        b("info", "Propriedades", () => this.vProps(), { title: "Nome, material, massa, volume, área e dimensões da seleção (ou de toda a montagem)" }),
+        b("measure", "Medir", () => this.vMeasure(), { active: !!this.measurePts, title: "Clique em dois pontos do modelo" }),
+        b("mass", "Peso", () => this.vWeight(), { title: "Massa de cada componente, total e centro de massa" }),
+      ],
+      [
+        b("section", "Secção", () => ((this.secSt.on = !this.secSt.on), this.secSt.on && this.centerSection(), this.applySection(), this.ctx.refreshRibbon()), { active: this.secSt.on }),
+        { kind: "stack", items: [secAx(0, "Corte X"), secAx(1, "Corte Y"), secAx(2, "Corte Z")] },
+        { kind: "stack", items: [{ kind: "el", el: secSlider }, b("redo", "Inverter lado", () => ((this.secSt.flip = !this.secSt.flip), this.applySection()), { small: true, disabled: !this.secSt.on })] },
+      ],
+      [b("camera", "Imagem", () => this.vShot(), { title: "Guarda a vista atual em PNG" })],
+    ];
+  }
+
+  private centerSection() {
+    const bb = [...this.itemBoxes().values()];
+    if (!bb.length) return;
+    const k = this.secSt.axis;
+    const lo = Math.min(...bb.map((x) => x.min[k])), hi = Math.max(...bb.map((x) => x.max[k]));
+    if (!(this.secSt.pos > lo && this.secSt.pos < hi)) this.secSt.pos = (lo + hi) / 2;
+  }
+
+  private applySection() {
+    const { on, axis, pos, flip } = this.secSt;
+    const n: Vec3 = [0, 0, 0];
+    n[axis] = flip ? 1 : -1;
+    this.ctx.vp.setSection(on, n, flip ? -pos : pos);
+  }
+
+  private vIsolate() {
+    const k = this.needSel();
+    if (!k) return;
+    isolate(this.view, this.allKeys(), k);
+    this.applyExplode();
+    this.ctx.vp.fit();
+  }
+  private vHide() {
+    const k = this.needSel();
+    if (!k) return;
+    for (const x of k) this.view.hidden.add(x);
+    this.setSel([]);
+    this.applyExplode();
+  }
+  private vRestore() {
+    const wasIso = this.view.hidden.size > 0;
+    this.view = emptyView();
+    this.qx.pct = 0;
+    this.measurePts = null;
+    if (this.secSt.on) {
+      this.secSt.on = false;
+      this.applySection();
+    }
+    this.applyExplode();
+    if (wasIso) this.ctx.vp.fit();
+    this.ctx.vp.requestRender();
+    this.ctx.refreshRibbon();
+  }
+  private vHighlight() {
+    const k = this.selItems();
+    const same = k.length === this.view.highlight.size && k.every((x) => this.view.highlight.has(x));
+    this.view.highlight = same || !k.length ? new Set() : new Set(k);
+    this.applyExplode();
+    this.ctx.refreshRibbon();
+  }
+  private vTransparent() {
+    const k = this.needSel();
+    if (!k) return;
+    toggleIn(this.view.transparent, k);
+    this.applyExplode();
+  }
+  private vInvert() {
+    const cur = new Set(this.selItems());
+    const vis = this.allKeys().filter((k) => !cur.has(k) && !this.view.hidden.has(k));
+    this.setSel(vis.map(this.keyToSel));
+  }
+  private vSame() {
+    const parts = new Set(this.asm.components.filter((c) => this.sel.includes(c.id)).map((c) => c.partId));
+    if (!parts.size) return toast("Selecione um componente.");
+    const ids = this.asm.components.filter((c) => parts.has(c.partId)).map((c) => c.id);
+    this.setSel(ids);
+    toast(`${ids.length} componente(s) iguais selecionados.`);
+  }
+  private vColor() {
+    const comps = this.asm.components.filter((c) => this.sel.includes(c.id));
+    if (!comps.length) return toast("Selecione um ou mais componentes.");
+    const inp = h("input", { type: "color", value: comps[0].color ?? "#7fa7d9", style: "width:120px;height:40px" }) as HTMLInputElement;
+    const sw = ["#c62828", "#ef6c00", "#f9a825", "#2e7d32", "#1565c0", "#1d3fd6", "#6a1b9a", "#455a64", "#9e9e9e", "#ffffff", "#212121", "#b87333"];
+    const pal = h("div", { style: "display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;max-width:260px" }, ...sw.map((c) => h("button", { style: `width:28px;height:28px;border-radius:4px;border:1px solid #888;background:${c}`, onclick: () => (inp.value = c) })));
+    const set = (col: string | undefined) =>
+      this.update((d) => {
+        for (const c of d.components) if (comps.some((k) => k.id === c.id)) c.color = col;
+      });
+    modal(`Cor — ${comps.length} componente(s)`, h("div", {}, inp, pal), [
+      { label: "Cor original", action: () => set(undefined) },
+      { label: "Cancelar" },
+      { label: "Aplicar", primary: true, action: () => set(inp.value) },
+    ]);
+  }
+
+  /** Massa e propriedades de um componente (a partir da última reconstrução da peça). */
+  private compInfo(c: Component) {
+    const part = this.ctx.store.doc<PartDoc>(c.partId);
+    const props = this.ctx.cachedBuild(c.partId)?.props ?? null;
+    const box = this.itemBoxes([c.id]).get(c.id);
+    const dens = part?.material.density ?? 0;
+    const lib = part && libFeatureOf(part) ? partMassKg(part) : null;
+    return { part, props, box, mass: lib ?? (props ? massKg(props.volume, dens) : null), catalog: lib !== null };
+  }
+
+  private vProps() {
+    const comps = this.sel.length ? this.asm.components.filter((c) => this.sel.includes(c.id)) : this.asm.components;
+    if (!comps.length) return toast("A montagem não tem componentes.");
+    let vol = 0, area = 0, mass = 0, missing = 0;
+    for (const c of comps) {
+      const i = this.compInfo(c);
+      if (!i.props) {
+        missing++;
+        continue;
+      }
+      vol += i.props.volume;
+      area += i.props.area;
+      mass += i.mass ?? 0;
+    }
+    const boxes = this.itemBoxes(comps.map((c) => c.id));
+    const bb = [...boxes.values()];
+    const dims = bb.length ? [0, 1, 2].map((k) => Math.max(...bb.map((x) => x.max[k])) - Math.min(...bb.map((x) => x.min[k]))) : null;
+    const rows: [string, string][] = [];
+    if (comps.length === 1) {
+      const c = comps[0];
+      const i = this.compInfo(c);
+      rows.push(["Nome", c.name], ["Peça", i.part?.name ?? "—"], ["Material", i.part ? `${i.part.material.name} (${fmt(i.part.material.density, 2)} g/cm³)` : "—"]);
+      rows.push(["Posição", c.transform.position.map((v) => fmt(v, 1)).join("; ") + " mm"], ["Rotação", c.transform.rotation.map((v) => fmt(v, 1)).join("; ") + " °"]);
+      rows.push(["Fixo", c.fixed ? "sim" : "não"], ["Cópias desta peça na montagem", String(this.asm.components.filter((k) => k.partId === c.partId).length)]);
+    } else rows.push(["Componentes", String(comps.length)]);
+    if (dims) rows.push(["Dimensões (X × Y × Z)", dims.map((v) => fmt(v, 1)).join(" × ") + " mm"]);
+    rows.push(["Volume", `${fmt(vol / 1000, 2)} cm³`], ["Área", `${fmt(area / 100, 1)} cm²`], ["Massa", `${fmt(mass, 3)} kg`]);
+    const body = h("table", { class: "calc-table", style: "min-width:380px" }, ...rows.map(([a, v]) => h("tr", {}, h("th", { style: "text-align:left;padding-right:12px" }, a), h("td", {}, v))));
+    modal(comps.length === 1 ? `Propriedades — ${comps[0].name}` : `Propriedades — ${this.sel.length ? "seleção" : this.asm.name}`, h("div", {}, body, missing ? msg("warn", `${missing} componente(s) ainda sem cálculo: não entram nos totais.`) : ""), [{ label: "Fechar", primary: true }]);
+  }
+
+  private vWeight() {
+    const rows = this.asm.components.map((c) => ({ c, ...this.compInfo(c) }));
+    let total = 0;
+    const com: Vec3 = [0, 0, 0];
+    for (const r of rows) {
+      if (!r.props || r.mass === null) continue;
+      total += r.mass;
+      const p = add(matMulVec(eulerToMat(r.c.transform.rotation), r.props.centerOfMass), r.c.transform.position);
+      for (let k = 0; k < 3; k++) com[k] += p[k] * r.mass;
+    }
+    rows.sort((a, b) => (b.mass ?? -1) - (a.mass ?? -1));
+    const table = h("table", { class: "calc-table" }, h("tr", {}, ...["Componente", "Material", "Massa (kg)", "%"].map((t) => h("th", {}, t))));
+    for (const r of rows)
+      table.append(
+        h(
+          "tr",
+          { style: "cursor:pointer", onclick: () => this.setSel([r.c.id]) },
+          h("td", {}, r.c.name),
+          h("td", {}, r.catalog ? "catálogo" : r.part?.material.name ?? "—"),
+          h("td", { class: "num" }, r.mass === null ? "—" : fmt(r.mass, 3)),
+          h("td", { class: "num" }, r.mass === null || !total ? "" : fmt((100 * r.mass) / total, 1)),
+        ),
+      );
+    table.append(h("tr", { class: "sub" }, h("td", { colSpan: 2 }, "Total"), h("td", { class: "num" }, fmt(total, 3)), h("td", {}, "100")));
+    const g = total ? com.map((v) => fmt(v / total, 1)).join("; ") : "—";
+    modal(`Peso — ${this.asm.name}`, h("div", { style: "max-height:60vh;overflow:auto" }, table, msg("info", `Centro de massa: ${g} mm. Peças da biblioteca: massa de catálogo; restantes: volume do modelo × massa volúmica do material.`)), [
+      { label: "Exportar CSV", action: () => (download(`${this.asm.name} - peso.csv`, "﻿" + csv([["Componente", "Material", "Massa (kg)"], ...rows.map((r) => [r.c.name, r.part?.material.name ?? "", r.mass === null ? "" : Math.round(r.mass * 1000) / 1000])]), "text/csv"), false) },
+      { label: "Fechar", primary: true },
+    ]);
+  }
+
+  private vFind() {
+    const items = [...this.asm.components.map((c) => ({ id: c.id, name: c.name })), ...(this.asm.tubes ?? []).map((t) => ({ id: t.id, name: t.name }))];
+    const list = h("div", { style: "max-height:50vh;overflow:auto;min-width:340px;margin-top:6px" });
+    let close = () => {};
+    const show = (q: string) => {
+      list.innerHTML = "";
+      const ids = findByName(items, q);
+      if (q.trim() && !ids.length) list.append(msg("info", "Nada encontrado."));
+      if (ids.length > 1) list.append(h("button", { class: "btn small", onclick: () => (this.setSel(ids), close()) }, `Selecionar os ${ids.length}`));
+      for (const id of ids.slice(0, 200)) list.append(h("div", { class: "tnode", onclick: () => (this.setSel([id]), close()) }, icon(this.asm.components.some((c) => c.id === id) ? "component" : "tube", 16), h("span", { class: "name" }, items.find((i) => i.id === id)!.name)));
+    };
+    const inp = h("input", { type: "search", placeholder: "Nome do componente…", style: "width:100%", oninput: (e: Event) => show((e.target as HTMLInputElement).value), onkeydown: (e: KeyboardEvent) => e.stopPropagation() }) as HTMLInputElement;
+    close = modal("Encontrar componente", h("div", {}, inp, list), [{ label: "Fechar" }]);
+    setTimeout(() => inp.focus(), 50);
+  }
+
+  private vMeasure() {
+    this.measurePts = this.measurePts ? null : [];
+    if (this.measurePts) toast("Medir: clique em dois pontos do modelo (Esc termina).");
+    this.ctx.vp.requestRender();
+    this.ctx.refreshRibbon();
+  }
+
+  private drawMeasure(g: CanvasRenderingContext2D) {
+    const pts = this.measurePts;
+    if (!pts?.length) return;
+    const vp = this.ctx.vp;
+    const S = pts.map((p) => vp.worldToScreen(p));
+    g.save();
+    g.strokeStyle = "#e8590c";
+    g.fillStyle = "#e8590c";
+    g.lineWidth = 2;
+    for (const s of S) {
+      g.beginPath();
+      g.arc(s[0], s[1], 4, 0, Math.PI * 2);
+      g.fill();
+    }
+    if (S.length === 2) {
+      g.beginPath();
+      g.moveTo(S[0][0], S[0][1]);
+      g.lineTo(S[1][0], S[1][1]);
+      g.stroke();
+      const d = [0, 1, 2].map((k) => pts[1][k] - pts[0][k]);
+      const txt = `${fmt(Math.hypot(...d), 2)} mm   (ΔX ${fmt(d[0], 1)}  ΔY ${fmt(d[1], 1)}  ΔZ ${fmt(d[2], 1)})`;
+      g.font = "13px system-ui, sans-serif";
+      const w = g.measureText(txt).width + 12;
+      const mx = (S[0][0] + S[1][0]) / 2, my = (S[0][1] + S[1][1]) / 2 - 14;
+      g.fillStyle = "rgba(255,255,255,.95)";
+      g.fillRect(mx - w / 2, my - 11, w, 22);
+      g.strokeStyle = "#e8590c";
+      g.lineWidth = 1;
+      g.strokeRect(mx - w / 2, my - 11, w, 22);
+      g.fillStyle = "#222";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(txt, mx, my);
+    }
+    g.restore();
+  }
+
+  private vShot() {
+    const url = this.ctx.vp.screenshot();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${this.asm.name}.png`;
+    a.click();
+  }
+
   /** Caixas envolventes (coordenadas da montagem) dos componentes visíveis e dos tubos. */
   private itemBoxes(only?: string[]): Map<string, Box3> {
     const asm = this.asm;
@@ -1390,20 +1730,25 @@ export class AssemblyMode implements Mode {
     const asm = this.asm;
     const steps = asm.explode ?? [];
     const off = explodeOffsets(steps, this.explodeT);
+    if (this.qx.pct > 0)
+      for (const [k, v] of quickExplode(this.itemBoxes(), this.qx.axis, this.qx.pct)) off.set(k, add(off.get(k) ?? [0, 0, 0], v));
     const gone = this.hideRemoved ? removedItems(steps, this.explodeT) : new Set<string>();
+    const vw = this.view;
     for (const c of asm.components) {
       if (!vp.bodyData(c.id)) continue;
       if (this.moving?.compId === c.id && this.tc?.dragging) continue;
       const o = off.get(c.id);
       vp.setBodyMatrix(c.id, matrixOf(o ? { position: add(c.transform.position, o), rotation: c.transform.rotation } : c.transform));
-      vp.setBodyVisible(c.id, !c.hidden && !gone.has(c.id));
+      vp.setBodyVisible(c.id, !c.hidden && !gone.has(c.id) && !vw.hidden.has(c.id));
+      vp.setBodyOpacity(c.id, viewOpacity(vw, c.id));
     }
     for (const t of asm.tubes ?? []) {
       const key = "tube:" + t.id;
       if (!vp.bodyData(key)) continue;
       const o = off.get(key) ?? [0, 0, 0];
       vp.setBodyMatrix(key, new THREE.Matrix4().makeTranslation(o[0], o[1], o[2]));
-      vp.setBodyVisible(key, !t.hidden && !gone.has(key));
+      vp.setBodyVisible(key, !t.hidden && !gone.has(key) && !vw.hidden.has(key));
+      vp.setBodyOpacity(key, viewOpacity(vw, key));
     }
     // as marcas das ligações só fazem sentido com o equipamento montado
     if (this.explodeT > 0 && (this.showPorts || this.snap)) {

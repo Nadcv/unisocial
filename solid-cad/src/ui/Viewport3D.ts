@@ -461,6 +461,24 @@ export class Viewport3D {
     this.requestRender();
   }
 
+  /** Opacidade de um corpo (transparente / destaque); 1 = opaco. */
+  setBodyOpacity(key: string, opacity: number) {
+    const b = this.bodies.get(key);
+    if (!b) return;
+    const mat = b.mesh.material as THREE.MeshStandardMaterial;
+    const o = Math.max(0.02, Math.min(1, opacity));
+    if (mat.opacity === o && b.opacity === o) return;
+    b.opacity = o;
+    mat.opacity = o;
+    mat.transparent = o < 1;
+    mat.depthWrite = o >= 0.99;
+    const lm = b.lines.material as THREE.LineBasicMaterial;
+    lm.transparent = o < 1;
+    lm.opacity = Math.min(1, o * 1.5);
+    mat.needsUpdate = true;
+    this.requestRender();
+  }
+
   bodyKeys() {
     return [...this.bodies.keys()];
   }
