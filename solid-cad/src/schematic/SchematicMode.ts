@@ -12,7 +12,7 @@ import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
 import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG } from "./render.ts";
-import { type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
+import { LOC_DASH, locationBox, type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
 import { panelModel } from "./panel3d.ts";
@@ -37,8 +37,8 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "circle" | "arc" | "wall" | "room";
-const DRAW_TOOLS: Tool[] = ["line", "rect", "circle", "arc", "wall", "room"];
+type Tool = "select" | "place" | "wire" | "text" | "line" | "rect" | "loc" | "circle" | "arc" | "wall" | "room";
+const DRAW_TOOLS: Tool[] = ["line", "rect", "loc", "circle", "arc", "wall", "room"];
 /** ferramentas que desenham polilinhas ponto a ponto */
 const POLY_TOOLS: Tool[] = ["line", "wall", "room"];
 const SHEET_OPTS: [SheetSize, string][] = [["A4", "A4 (297×210)"], ["A3", "A3 (420×297)"], ["A2", "A2 (594×420)"], ["A1", "A1 (841×594)"], ["A0", "A0 (1189×841)"]];
@@ -257,6 +257,7 @@ export class SchematicMode implements Mode {
       text: "Clique na folha para escrever um texto",
       line: "Linha: clique nos pontos (agarra a pontas, meios e centros) · Shift = ortogonal · duplo clique, Enter ou clicar no 1.º ponto termina · Esc cancela",
       rect: "Retângulo: clique num canto e depois no canto oposto",
+      loc: "Caixa de localização: clique num canto e depois no canto oposto; depois escreva a localização (+CC, +QE1…)",
       circle: "Círculo: clique no centro e depois num ponto da circunferência",
       arc: "Arco: clique no início, num ponto do meio e no fim",
       wall: "Parede: clique nos cantos · Shift = ortogonal · duplo clique ou Enter termina · espessura e escala no separador Planta",
@@ -399,6 +400,8 @@ export class SchematicMode implements Mode {
         return [{ ...base, kind: "poly", pts: [...pts, m], closed: true, color: "#1a73e8", dash: "1 0.6" }];
       case "rect":
         return [{ ...base, kind: "poly", pts: rectPts(pts[0], m), closed: true }];
+      case "loc":
+        return [{ ...base, kind: "poly", pts: rectPts(pts[0], m), closed: true, dash: LOC_DASH, width: 0.3 }];
       case "circle":
         return [{ ...base, kind: "circle", c: pts[0], r: Math.hypot(m[0] - pts[0][0], m[1] - pts[0][1]) }];
       case "arc":
@@ -414,6 +417,14 @@ export class SchematicMode implements Mode {
       if (pts.length >= 2 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 1e-6) return this.finishLine(true);
       if (pts.length && Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) < 1e-6) return this.finishLine(false);
       pts.push(p);
+    } else if (this.tool === "loc") {
+      if (!pts.length) pts.push(p);
+      else if (Math.abs(p[0] - pts[0][0]) > 1e-6 && Math.abs(p[1] - pts[0][1]) > 1e-6) {
+        const name = prompt("Localização (ex.: +CC, +QE1, +CAMPO):", "+");
+        const box = locationBox(pts[0], p, name ?? "", this.curLayer, uid);
+        this.drawPts = [];
+        this.addShapes(box);
+      }
     } else if (this.tool === "rect") {
       if (!pts.length) pts.push(p);
       else if (Math.abs(p[0] - pts[0][0]) > 1e-6 && Math.abs(p[1] - pts[0][1]) > 1e-6) this.addShapes([{ id: uid("g"), kind: "poly", layer: this.curLayer, pts: rectPts(pts[0], p), closed: true }]);
@@ -934,6 +945,7 @@ export class SchematicMode implements Mode {
           [
             b("line", "Linha (L)", () => this.setTool("line"), this.tool === "line", "Linha ou polilinha; agarra a pontas, meios e centros; Shift = ortogonal"),
             b("rect", "Retângulo", () => this.setTool("rect"), this.tool === "rect"),
+            b("rect", "Caixa de localização", () => this.setTool("loc"), this.tool === "loc", "Retângulo tracejado com a localização escrita no canto (+CC, +QE1…), como nos esquemas de ligações"),
             b("circle", "Círculo (C)", () => this.setTool("circle"), this.tool === "circle"),
             b("arc", "Arco", () => this.setTool("arc"), this.tool === "arc", "Três pontos: início, meio e fim"),
           ],
@@ -1246,6 +1258,11 @@ export class SchematicMode implements Mode {
         textField("Empresa", d.title.company, (v) => this.update((x) => (x.title.company = v))),
         textField("Data", d.title.date, (v) => this.update((x) => (x.title.date = v))),
         textField("Revisão", d.title.revision ?? "", (v) => this.update((x) => (x.title.revision = v))),
+        textField("Cliente", d.title.client ?? "", (v) => this.update((x) => (x.title.client = v))),
+        textField("Projeto / obra", d.title.project ?? "", (v) => this.update((x) => (x.title.project = v))),
+        textField("N.º encomenda", d.title.order ?? "", (v) => this.update((x) => (x.title.order = v))),
+        textField("Aprovou", d.title.approved ?? "", (v) => this.update((x) => (x.title.approved = v))),
+        textField("Localização (+CC, +QE1…)", d.title.location ?? "", (v) => this.update((x) => (x.title.location = v))),
       ),
       group("Navegação", h("div", { style: "color:var(--muted);font-size:12px;line-height:1.45" }, "Roda: zoom · Botão direito/meio: deslocar · W ligação · L linha · C círculo · R rodar · M espelhar · Ctrl+D duplicar · Delete eliminar · F ajustar")),
     );

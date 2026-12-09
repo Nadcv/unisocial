@@ -5,6 +5,7 @@
 import type { SchCable, SchWire, SchematicDoc } from "../core/types.ts";
 import { CABLES, METHODS6, izCable, r20, type CableType } from "../calc/wiring.ts";
 import { key, natural, nets, pinsOf } from "./model.ts";
+import { CORE_COLORS } from "./symbolsWiring.ts";
 
 export interface Comp {
   /** número de condutores */
@@ -87,7 +88,8 @@ export function cableText(c: SchCable): string {
 }
 /** texto mostrado junto à ligação */
 export function wireCaption(w: SchWire): string | undefined {
-  const parts = [w.label, w.cable ? cableText(w.cable) + (w.cable.L ? ` — ${fmtS(w.cable.L)} m` : "") : undefined].filter(Boolean);
+  const core = CORE_COLORS.find((c) => c[0] === w.style)?.[2];
+  const parts = [w.label || core, w.cable ? cableText(w.cable) + (w.cable.L ? ` — ${fmtS(w.cable.L)} m` : "") : undefined].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
 }
 

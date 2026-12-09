@@ -7,6 +7,7 @@ import type { SchDiscipline } from "../core/types.ts";
 import { EXTRA_SYMBOLS } from "./symbolsExtra.ts";
 import { HV_SYMBOLS } from "./symbolsHV.ts";
 import { HEAT_SYMBOLS } from "./symbolsHeat.ts";
+import { CORE_COLORS, WIRING_SYMBOLS } from "./symbolsWiring.ts";
 
 export interface SymPin {
   id: string;
@@ -31,6 +32,10 @@ export interface SymbolDef {
   box: [number, number, number, number];
   /** mostrar o n.º dos terminais junto aos pinos */
   pinLabels?: boolean;
+  /** anotação (referência, marca de cabo, massa): fica fora da lista de material */
+  annot?: boolean;
+  /** não escrever a identificação junto ao símbolo (só a descrição e a referência) */
+  hideTag?: boolean;
 }
 
 export const DISCIPLINES: [SchDiscipline, string][] = [
@@ -707,6 +712,7 @@ export const SYMBOLS: SymbolDef[] = [
   ...EXTRA_SYMBOLS,
   ...HV_SYMBOLS,
   ...HEAT_SYMBOLS,
+  ...WIRING_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);
@@ -792,6 +798,7 @@ export const WIRE_STYLES: WireStyle[] = [
   { id: "f_sprinkler", disc: "fire", name: "Rede de sprinklers", color: "#d32f2f", width: 0.6, dash: "5 1.5" },
   { id: "f_dry_riser", disc: "fire", name: "Coluna seca", color: "#6d1b1b", width: 0.7, dash: "6 1.5 1 1.5" },
   { id: "f_gas", disc: "fire", name: "Tubagem de gás / agente extintor", color: "#7b1fa2", width: 0.5 },
+  ...CORE_COLORS.map(([id, name, , color, dash]): WireStyle => ({ id, disc: "elec", name: `Fio ${name} (cor do condutor)`, color, width: 0.35, dash })),
 ];
 
 export const wireStyle = (id: string) => WIRE_STYLES.find((w) => w.id === id) ?? WIRE_STYLES[0];

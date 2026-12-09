@@ -40,6 +40,13 @@ export function toSheet(s: Pick<SchSymbol, "x" | "y" | "rot" | "mirror">, p: Vec
   return [r6(s.x + x * c - p[1] * sn), r6(s.y + x * sn + p[1] * c)];
 }
 
+/** Textos do símbolo sempre direitos e legíveis, mesmo com o símbolo rodado ou espelhado. */
+export function uprightTexts(svg: string, s: Pick<SchSymbol, "rot" | "mirror">): string {
+  if (!s.rot && !s.mirror) return svg;
+  return svg.replace(/<text x="([-\d.]+)" y="([-\d.]+)"/g, (_m, x: string, y: string) =>
+    `<text x="${x}" y="${y}" transform="translate(${x} ${y})${s.mirror ? " scale(-1 1)" : ""}${s.rot ? ` rotate(${-s.rot})` : ""} translate(${-Number(x)} ${-Number(y)})"`);
+}
+
 export const symTransform = (s: SchSymbol) => `translate(${s.x} ${s.y}) rotate(${s.rot})${s.mirror ? " scale(-1 1)" : ""}`;
 
 export function pinsOf(s: SchSymbol, def = symbolDef(s.sym)): { id: string; pos: Vec2 }[] {
@@ -298,7 +305,7 @@ export function schBom(doc: SchematicDoc): SchBomRow[] {
   const byTag = new Map<string, SchSymbol>();
   for (const s of doc.symbols) {
     const def = symbolDef(s.sym);
-    if (!def || !def.pins.length || s.sym === "e_ground") continue;
+    if (!def || !def.pins.length || def.annot || s.sym === "e_ground") continue;
     const prev = byTag.get(s.tag);
     // a bobina / contactos principais representam o aparelho
     if (!prev || (!prev.value && s.value) || (prev.sym.endsWith("_no") || prev.sym.endsWith("_nc"))) byTag.set(s.tag, s);

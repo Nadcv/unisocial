@@ -727,7 +727,19 @@ export interface SchematicDoc {
   strips?: Record<string, SchStrip>;
   /** quadro elétrico: armário, calhas e disposição dos aparelhos */
   panel?: SchPanel;
-  title: { author: string; company: string; drawingNo: string; date: string; revision?: string };
+  title: {
+    author: string;
+    company: string;
+    drawingNo: string;
+    date: string;
+    revision?: string;
+    /** cliente, projeto/obra, n.º da encomenda, aprovou e localização (+CC…) — linha extra da legenda */
+    client?: string;
+    project?: string;
+    order?: string;
+    approved?: string;
+    location?: string;
+  };
 }
 
 export type AnyDoc = PartDoc | AssemblyDoc | DrawingDoc | SchematicDoc;

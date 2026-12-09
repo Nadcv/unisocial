@@ -331,3 +331,15 @@ export function pathToPolys(d: string, m: Mat = IDENT, seg = 12): { pts: Vec2[];
   flush();
   return out;
 }
+
+/** traço das caixas de localização (traço-ponto, como nos esquemas de ligações) */
+export const LOC_DASH = "4 1 1 1";
+
+/** Caixa de localização: retângulo tracejado de a a b com a localização (+CC…) escrita no canto superior esquerdo. */
+export function locationBox(a: Vec2, b: Vec2, name: string, layer: string, uid: (p: string) => string): SchShape[] {
+  const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]);
+  const out: SchShape[] = [{ id: uid("g"), kind: "poly", layer, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], closed: true, dash: LOC_DASH, width: 0.3 }];
+  const t = name.trim();
+  if (t) out.push({ id: uid("g"), kind: "text", layer, at: [x0 + 1.5, y0 + 3.5], text: t, size: 2.8 });
+  return out;
+}

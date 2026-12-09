@@ -3,7 +3,7 @@
 
 import type { SchShape, SchematicDoc, Vec2 } from "../core/types.ts";
 import { shapeColor, shapeSVG } from "./geom2d.ts";
-import { SHEETS, disciplineName, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
+import { SHEETS, disciplineName, uprightTexts, junctions, pinsOf, schBom, symBox, symTransform, tagRange } from "./model.ts";
 import { symbolDef, wireStyle } from "./symbols.ts";
 import type { XRef } from "./xref.ts";
 import { roomsSVG } from "./plan.ts";
@@ -104,7 +104,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const color = isSel ? SEL : "#000";
     const [x0, y0, x1, y1] = symBox(s, def);
     if (o.interactive) out.push(`<rect data-sym="${s.id}" x="${x0 - 1}" y="${y0 - 1}" width="${x1 - x0 + 2}" height="${y1 - y0 + 2}" fill="${isSel ? "rgba(26,115,232,0.08)" : "transparent"}" stroke="${isSel ? SEL : "none"}" stroke-width="0.2" stroke-dasharray="1 0.8" style="cursor:move"/>`);
-    let svg = def.svg;
+    let svg = uprightTexts(def.svg, s);
     const tk = kindOfSym(s.sym);
     if (tk) {
       const [cid, , hex] = termColor(tk, s.color);
@@ -113,7 +113,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${svg}</g>`);
     // identificação, descrição e referência (sempre direitas)
     const tx = x1 + 1.5;
-    const lines = [s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
+    const lines = [def.hideTag ? "" : s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
     lines.forEach((t, i) =>
       out.push(`<text x="${tx}" y="${y0 + 2.6 + i * 2.9}" font-size="${i ? 2.1 : 2.6}" ${i ? "" : 'font-weight="bold"'} fill="${i ? "#333" : color}" ${FONT} pointer-events="none">${esc(t)}</text>`),
     );
@@ -151,7 +151,7 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
   }
   if (o.ghost) {
     const def = symbolDef(o.ghost.sym);
-    if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${def.svg}</g>`);
+    if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${uprightTexts(def.svg, o.ghost)}</g>`);
   }
   out.push(overlaySVG(o));
   if (o.hoverPin) out.push(`<circle cx="${o.hoverPin[0]}" cy="${o.hoverPin[1]}" r="1.6" fill="none" stroke="#e07000" stroke-width="0.5" pointer-events="none"/>`);
@@ -190,14 +190,25 @@ export function shapesSVG(d: SchematicDoc, sel: Set<string> = new Set()): string
 
 function titleBlockSVG(d: SchematicDoc, page?: { n: number; of: number }): string {
   const [W, H] = SHEETS[d.sheet];
-  const w = 180, hh = 36;
-  const x = W - 10 - w, y = H - 10 - hh;
+  const t = d.title;
+  const extra = !!(t.client || t.project || t.order || t.approved);
+  const w = 180, hh = extra ? 47 : 36;
+  const x = W - 10 - w, y0 = H - 10 - hh, y = extra ? y0 + 11 : y0;
   const cell = (cx: number, cy: number, cw: number, ch: number, label: string, value: string, big = false) =>
     `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" fill="#fff" stroke="#000" stroke-width="0.35"/>` +
     `<text x="${cx + 1.2}" y="${cy + 2.6}" font-size="1.9" fill="#444" ${FONT}>${esc(label)}</text>` +
     `<text x="${cx + 1.5}" y="${cy + ch - 2}" font-size="${big ? 4.5 : 3}" ${FONT} ${big ? 'font-weight="bold"' : ""}>${esc(value)}</text>`;
+  const sheetTxt = page && page.of > 1 ? `${page.n} / ${page.of} · ${d.sheet}` : `${d.sheet} · sem escala`;
   return [
     `<g>`,
+    ...(extra
+      ? [
+          cell(x, y0, 50, 11, "Cliente", t.client || "—"),
+          cell(x + 50, y0, 60, 11, "Projeto / obra", t.project || "—"),
+          cell(x + 110, y0, 35, 11, "N.º encomenda", t.order || "—"),
+          cell(x + 145, y0, 35, 11, "Aprovou", t.approved || "—"),
+        ]
+      : []),
     cell(x, y, 110, 14, "Título", d.name, true),
     cell(x + 110, y, 70, 14, "N.º do esquema", d.title.drawingNo || d.name),
     cell(x, y + 14, 55, 11, "Tipo", `Esquema ${disciplineName(d.discipline).toLowerCase()}`),
@@ -205,7 +216,7 @@ function titleBlockSVG(d: SchematicDoc, page?: { n: number; of: number }): strin
     cell(x + 110, y + 14, 35, 11, "Data", d.title.date),
     cell(x + 145, y + 14, 35, 11, "Revisão", d.title.revision || "—"),
     cell(x, y + 25, 110, 11, "Empresa", d.title.company || "—"),
-    cell(x + 110, y + 25, 70, 11, "Folha", page && page.of > 1 ? `${page.n} / ${page.of} · ${d.sheet}` : `${d.sheet} · sem escala`),
+    cell(x + 110, y + 25, 70, 11, "Folha", t.location?.trim() ? `${sheetTxt} · ${t.location.trim()}` : sheetTxt),
     `</g>`,
   ].join("");
 }
