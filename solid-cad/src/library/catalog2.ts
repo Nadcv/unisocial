@@ -882,10 +882,12 @@ export const LIBRARY2: LibDef[] = [
     cat: "valves",
     name: t3("Válvula de expansão eletrónica (motor passo-a-passo)", "Electronic expansion valve (stepper motor)", "Válvula de expansión electrónica (motor paso a paso)"),
     desc: t3("Corpo em latão com ligações de cobre para soldar (ODF), estator do motor passo-a-passo bipolar com ficha de 4 fios, tubo do rotor em inox. Tamanhos 2 a 7 (capacidade indicativa: confirmar na tabela do fabricante). Ligação em ângulo ou em linha. Comanda-se com o controlador de válvula eletrónica (sonda de temperatura + transdutor de pressão na aspiração).", "Brass body with copper ODF solder connections, bipolar stepper motor stator with 4-wire plug, stainless rotor tube. Sizes 2 to 7 (indicative capacity). Angle or in-line. Driven by the EEV controller.", "Cuerpo de latón con conexiones de cobre para soldar, estator paso a paso, tamaños 2 a 7, ángulo o en línea."),
-    keywords: "valvula expansao eletronica electronica eev exv motor passo a passo stepper bipolar estator sobreaquecimento superheat e2v e3v e4v e5v e6v e7v electronic expansion valve valvula de expansion electronica",
+    keywords: "valvula expansao eletronica electronica eev exv motor passo a passo stepper bipolar estator sobreaquecimento superheat e2v e3v e4v e5v e6v e7v e2v05 e2v09 e2v11 e2v14 e2v18 e2v24 e2v30 e2v35 e3v45 e3v55 e3v65 e4v85 e4v95 e3v45ssr10 orificio electronic expansion valve valvula de expansion electronica",
     web: t3("válvula de expansão eletrónica", "electronic expansion valve", "válvula de expansión electrónica"),
     params: [
       P.select("model", t3("Tamanho", "Size", "Tamaño"), "3", EEV_SIZES.map(([k, i, o, kw]): [string, T3] => [k, t3(`${k} — ${i} × ${o} (≈ ${kw} kW)`, `${k} — ${i} × ${o} (≈ ${kw} kW)`, `${k} — ${i} × ${o} (≈ ${kw} kW)`)])),
+      P.select("orif", t3("Orifício (n.º no código)", "Orifice (code number)", "Orificio (n.º en el código)"), "45", ["05", "09", "11", "14", "18", "24", "30", "35", "45", "55", "65", "85", "95"].map((k): [string, T3] => [k, t3(k, k, k)])),
+      { key: "code", label: t3("Referência do fabricante", "Manufacturer part number", "Referencia del fabricante"), kind: "text", def: "" },
       P.select("body", t3("Ligações", "Connections", "Conexiones"), "angle", [["angle", t3("Em ângulo (entrada lateral, saída em baixo)", "Angle (side in, bottom out)", "Ángulo")], ["straight", t3("Em linha", "In-line", "En línea")]]),
       P.select("ref", t3("Fluido", "Refrigerant", "Refrigerante"), "R410A", ["R410A", "R32", "R407C", "R404A", "R452A", "R134a", "R513A", "R448A", "R449A", "R290", "R744 (CO2)"].map((k): [string, T3] => [k, t3(k, k, k)])),
     ],
