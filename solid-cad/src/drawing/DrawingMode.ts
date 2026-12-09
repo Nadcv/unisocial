@@ -1,5 +1,6 @@
 // Modo Desenho: folha com vistas projetadas (linhas visíveis/ocultas), cotas e legenda.
 
+import { writePrint } from "../ui/outLang.ts";
 import type { AssemblyDoc, DrawingDim, DrawingDoc, DrawingTable, PartDoc, DrawingView, SheetSize, Vec2, ViewDir } from "../core/types.ts";
 import { projectPoint } from "../kernel/cameras.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, isCable, placedItems, tubeInfo } from "../piping/assemblyItems.ts";
@@ -967,8 +968,7 @@ export class DrawingMode implements Mode {
       toast("O navegador bloqueou a janela. A exportar SVG em alternativa.", "error");
       return this.exportSVG();
     }
-    w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${this.fullSVG().replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
-    w.document.close();
+    writePrint(w, `<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${this.fullSVG().replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
   }
 }
 
@@ -982,9 +982,7 @@ export async function printAllDrawings(ctx: AppCtx) {
   const pages: string[] = [];
   for (const d of list) pages.push(`<div class="pg ${d.sheet}">${await new DrawingMode(ctx, d.id).printableSVG()}</div>`);
   const css = (Object.keys(SHEETS) as SheetSize[]).map((k) => `@page ${k}{size:${SHEETS[k][0]}mm ${SHEETS[k][1]}mm;margin:0}.pg.${k}{page:${k}}.pg.${k} svg{width:${SHEETS[k][0]}mm;height:${SHEETS[k][1]}mm}`).join("");
-  w.document.open();
-  w.document.write(`<!doctype html><html><head><title>${esc(ctx.store.project.name)} — desenhos</title><style>${css}html,body{margin:0}.pg{break-after:page}.pg:last-child{break-after:auto}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
-  w.document.close();
+  writePrint(w, `<!doctype html><html><head><title>${esc(ctx.store.project.name)} — desenhos</title><style>${css}html,body{margin:0}.pg{break-after:page}.pg:last-child{break-after:auto}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
 }
 
 /** Vértices (extremos de segmentos/arcos) de caminhos SVG, em coordenadas da vista. */

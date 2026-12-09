@@ -1,6 +1,7 @@
 // Relatórios para imprimir / guardar em PDF (janela nova com estilos de impressão).
 
 import { toast } from "./dom.ts";
+import { writePrint } from "./outLang.ts";
 
 export const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -21,8 +22,7 @@ export function printHtml(title: string, body: string) {
     toast("O navegador bloqueou a janela de impressão.", "error");
     return;
   }
-  w.document.write(`<!doctype html><html lang="pt"><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_CSS}</style><body>${body}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+  writePrint(w, `<!doctype html><html lang="pt"><meta charset="utf-8"><title>${esc(title)}</title><style>${REPORT_CSS}</style><body>${body}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
 }
 
 export const kv = (rows: [string, string | number][]) => `<table class="kv">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;

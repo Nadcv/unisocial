@@ -1,5 +1,6 @@
 // Modo Montagem: componentes, manipulador 3D e relações de posicionamento.
 
+import { writePrint } from "../ui/outLang.ts";
 import { openRefrig } from "../refrig/RefrigPanel.ts";
 import { companyDialog, dossier, pricesDialog, quoteDialog } from "../docs/DocsPanel.ts";
 import * as THREE from "three";
@@ -1645,8 +1646,7 @@ export class AssemblyMode implements Mode {
           if (!w) return toast("O navegador bloqueou a janela.", "error"), false;
           const tbl = (title: string, list: string[][]) =>
             `<h2>${title}</h2><table><tr>${head.map((x) => `<th>${x}</th>`).join("")}</tr>${list.map((r) => `<tr>${r.map((x) => `<td>${x.replace(/</g, "&lt;")}</td>`).join("")}</tr>`).join("")}</table>`;
-          w.document.write(`<!doctype html><meta charset="utf-8"><title>${asm.name}</title><style>body{font:12px Arial;margin:16mm}table{border-collapse:collapse;width:100%;margin-bottom:8mm}td,th{border:1px solid #888;padding:3px 5px;text-align:left}th{background:#eee}</style><h1>${asm.name.replace(/</g, "&lt;")}</h1>${tbl("Desmontagem", rows)}${tbl("Montagem (ordem inversa)", assembly)}<script>setTimeout(()=>print(),300)<\/script>`);
-          w.document.close();
+          writePrint(w, `<!doctype html><meta charset="utf-8"><title>${asm.name}</title><style>body{font:12px Arial;margin:16mm}table{border-collapse:collapse;width:100%;margin-bottom:8mm}td,th{border:1px solid #888;padding:3px 5px;text-align:left}th{background:#eee}</style><h1>${asm.name.replace(/</g, "&lt;")}</h1>${tbl("Desmontagem", rows)}${tbl("Montagem (ordem inversa)", assembly)}<script>setTimeout(()=>print(),300)<\/script>`);
           return false;
         },
       },

@@ -1,6 +1,7 @@
 // Modo Esquema: editor 2D de esquemas elétricos, de refrigeração, mecânicos/hidráulicos e de telecomunicações.
 // Paleta de símbolos à esquerda, folha ao centro; ligações ortogonais que acompanham os símbolos.
 
+import { writePrint } from "../ui/outLang.ts";
 import type { CircuitLoad, SchBoard, SchDiscipline, SchLayer, SchRoom, SchShape, SchSymbol, SchWire, SchematicDoc, SheetSize, Vec2 } from "../core/types.ts";
 import { PLAN_SCALES, WALL_LAYER, checkPlan, planOf, roomArea, roomOfPoint, roomQuantities, toMm, wallLength, type PlanCheck } from "./plan.ts";
 import { esc as escHtml, htmlTable, printHtml, REPORT_CSS } from "../ui/report.ts";
@@ -2535,8 +2536,7 @@ export class SchematicMode implements Mode {
       return `<div class="pg" style="width:${W}mm;height:${H}mm">${schematicFile(d, { xref, page: { n: i + 1, of: sheets.length } }).replace(/^<\?xml[^>]*>/, "").replace(/<svg /, `<svg style="width:${W}mm;height:${H}mm" `)}</div>`;
     });
     const [W0, H0] = SHEETS[sheets[0]?.sheet ?? "A3"];
-    w.document.write(`<!doctype html><html><head><title>Esquemas</title><style>@page{size:${W0}mm ${H0}mm;margin:0}html,body{margin:0}.pg{page-break-after:always;overflow:hidden}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
-    w.document.close();
+    writePrint(w, `<!doctype html><html><head><title>Esquemas</title><style>@page{size:${W0}mm ${H0}mm;margin:0}html,body{margin:0}.pg{page-break-after:always;overflow:hidden}svg{display:block}</style></head><body>${pages.join("")}<script>setTimeout(()=>{print()},400)<\/script></body></html>`);
   }
 
   // ------------------------------------------------------------ exportar
@@ -2553,8 +2553,7 @@ export class SchematicMode implements Mode {
       toast("O navegador bloqueou a janela. A exportar SVG em alternativa.", "error");
       return this.exportSVG();
     }
-    w.document.write(`<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${schematicFile(d, this.projectOpts(d.id)).replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
-    w.document.close();
+    writePrint(w, `<!doctype html><html><head><title>${esc(d.name)}</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0}svg{display:block;width:${W}mm;height:${H}mm}</style></head><body>${schematicFile(d, this.projectOpts(d.id)).replace(/^<\?xml[^>]*>/, "")}<script>setTimeout(()=>{print()},300)<\/script></body></html>`);
   }
 }
 

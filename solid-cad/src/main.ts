@@ -1,4 +1,5 @@
 import "./style.css";
+import { getOutLang, OUT_LANGS, setOutLang, type OutLang } from "./ui/outLang.ts";
 import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
 import { CANCELLED, Kernel } from "./kernel/client.ts";
 import type { BuildReply } from "./kernel/protocol.ts";
@@ -198,7 +199,12 @@ class App implements AppCtx {
       tabs.append(tab);
     }
     tabs.append(h("button", { class: "qbtn", title: "Novo documento", onclick: () => this.newDocDialog() }, "+"));
-    tb.append(tabs, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18)));
+    const langSel = h(
+      "select",
+      { class: "qlang", title: "Idioma dos PDF e impressões (todos os documentos)", onchange: (e: Event) => (setOutLang((e.target as HTMLSelectElement).value as OutLang), toast(`PDF e impressões em ${OUT_LANGS.find((x) => x[0] === getOutLang())![1]}.`)) },
+      ...OUT_LANGS.map(([k, n]) => h("option", { value: k, selected: k === getOutLang(), title: n }, `PDF ${k.toUpperCase()}`)),
+    );
+    tb.append(tabs, langSel, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18)));
   }
 
   // ------------------------------------------------------------ friso

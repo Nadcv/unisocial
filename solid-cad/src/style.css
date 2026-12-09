@@ -91,6 +91,17 @@ textarea {
   cursor: pointer;
 }
 
+.qlang {
+  flex: none;
+  font-size: 12px;
+  padding: 2px 4px;
+  margin: 0 4px;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+
 .qbtn:hover {
   background: var(--hover);
   border-color: var(--line2);
