@@ -213,7 +213,7 @@ function stripItems(tag: string, cfg: SchStrip, st: StripTerm[], spare: number, 
     "4c": `Borne quádruplo (4 ligações) ${connName(cfg.conn)} ${fmt(Math.min(sz.S, 4))} mm²`,
   };
   const std = (k: TermKind) => k === "pass" || k === "l" || k === "pe" || k === "n";
-  for (const t of st) add(`${label[t.kind]}, ${termColor(t.kind, t.color)[1]}`, std(t.kind) ? `${fmt(sz.w)} mm · ${sz.In} A · ${tag}` : `${fmt(t.w)} mm · ${tag}`, 1);
+  for (const t of st) add(`${label[t.kind]}, ${termColor(t.kind, t.color)[1]}`, std(t.kind) ? `${fmt(sz.w)} mm · ${fmt(sz.In)} A · ${tag}` : `${fmt(t.w)} mm · ${tag}`, 1);
   add(`${label.pass}, cinzento (reserva)`, `${fmt(sz.w)} mm · ${tag}`, spare);
   add("Tampa final", `${fmt(END_PLATE)} mm · ${tag}`, plates);
   add("Batente de fim (travão) para calha DIN", `${fmt(END_STOP)} mm, com parafuso · ${tag}`, 2);

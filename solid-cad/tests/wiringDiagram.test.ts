@@ -169,3 +169,24 @@ test("esquema frigorífico do grupo condensador: símbolos novos e circuito liga
   const styles = new Set(d.wires.map((w) => w.style));
   for (const st of ["r_suction", "r_discharge", "r_liquid", "r_water", "r_capillary"]) assert.ok(styles.has(st), st);
 });
+
+test("lista de material por referência: aparelhos, acessórios das réguas e folhas A3", async () => {
+  const { schBomFull, bomSheetShapes, bomFullCsv, BOM_ROWS_PER_SHEET } = await import("../src/schematic/bomSheet.ts");
+  const { condensingGroupExample } = await import("../src/schematic/examplesWiring.ts");
+  const d = condensingGroupExample();
+  const rows = schBomFull(d);
+  const y = rows.find((r) => r.marks.includes("Y3"))!;
+  assert.deepEqual(y.marks, ["Y2", "Y3", "Y4"]);
+  assert.equal(y.qty, 3);
+  assert.equal(y.func, "=OP51");
+  // referência do quadro quando o símbolo não tem valor
+  assert.equal(rows.find((r) => r.marks.includes("K20"))!.ref, "aux. 2NA");
+  // bornes não aparecem como aparelhos; acessórios com a função da régua
+  assert.ok(!rows.some((r) => r.kind === "dev" && r.marks.includes("X6")));
+  assert.ok(rows.some((r) => r.kind === "acc" && /Batente/.test(r.desc) && r.func === "=OP51-X6" && r.qty === 2));
+  assert.equal(bomFullCsv(rows)[0].length, 7);
+  let i = 0;
+  const { pages } = bomSheetShapes(d, (p) => `${p}${i++}`, rows);
+  assert.equal(pages.length, Math.ceil(rows.length / BOM_ROWS_PER_SHEET));
+  assert.ok(pages[0].some((s) => s.kind === "text" && s.text === "Y2…Y4"));
+});

@@ -11,6 +11,7 @@ import { download, h, icon, modal, toast } from "../ui/dom.ts";
 import { group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
+import { BOM_FULL_HEAD, bomFullCsv, bomSheetShapes, schBomFull } from "./bomSheet.ts";
 import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG } from "./render.ts";
 import { LOC_DASH, locationBox, type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
@@ -2387,16 +2388,43 @@ export class SchematicMode implements Mode {
 
   private bomDialog() {
     const rows = schBom(this.doc);
-    const table = h("table", { class: "bend" }, h("tr", {}, ...["N.º", "Identificação", "Descrição", "Referência", "Qt."].map((t) => h("th", {}, t))));
-    for (const r of rows) table.append(h("tr", {}, h("td", {}, String(r.n)), h("td", {}, tagRange(r.tags)), h("td", {}, r.name), h("td", {}, r.value || "—"), h("td", {}, String(r.qty))));
-    const body = h("div", {}, rows.length ? table : msg("info", "O esquema ainda não tem equipamentos."));
+    const full = schBomFull(this.doc);
+    const table = h("table", { class: "bend" }, h("tr", {}, ...BOM_FULL_HEAD.map((t) => h("th", {}, t))));
+    for (const r of full)
+      table.append(h("tr", { style: r.kind === "acc" ? "color:var(--muted)" : "" }, ...[tagRange(r.marks), r.ref || "—", r.unit === "un" ? String(r.qty) : `${String(r.qty).replace(".", ",")} ${r.unit}`, r.desc, r.user, r.func, r.loc].map((c) => h("td", {}, c))));
+    const body = h(
+      "div",
+      {},
+      full.length ? table : msg("info", "O esquema ainda não tem equipamentos."),
+      h("p", { style: "color:var(--muted);font-size:12px" }, "Aparelhos agrupados pela referência; a cinzento, os acessórios das réguas de bornes (batentes, tampas, marcadores, pontes, calha). Função = prefixo do quadro (Quadro → prefixo das identificações); Localização = campo da legenda."),
+    );
     modal(`Lista de material — ${this.doc.name}`, body, [
       { label: "Fechar" },
+      {
+        label: "CSV simples",
+        action: () => {
+          download(`${this.doc.name} - lista de material (simples).csv`, "\ufeff" + toCsv([["N.º", "Identificação", "Descrição", "Referência", "Qt."], ...rows.map((r) => [r.n, r.tags.join(" "), r.name, r.value, r.qty])]), "text/csv");
+          return false;
+        },
+      },
+      {
+        label: "Folhas A3",
+        action: () => {
+          const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
+          const { pages, layers } = bomSheetShapes(this.doc, uid, full);
+          const docs = pages.map((shapes, i) => ({ ...newSchematicLike(this.doc), name: `${this.doc.name} — lista de material${pages.length > 1 ? ` ${i + 1}` : ""}`, sheet: "A3" as const, shapes, layers: layers.map((l) => ({ ...l })) }));
+          this.ctx.store.update((p) => {
+            p.docs.push(...docs);
+            p.activeId = docs[0].id;
+          });
+          toast(`Lista de material em ${docs.length} folha(s) A3 nova(s).`);
+        },
+      },
       {
         label: "Exportar CSV",
         primary: true,
         action: () => {
-          download(`${this.doc.name} - lista de material.csv`, "﻿" + toCsv([["N.º", "Identificação", "Descrição", "Referência", "Qt."], ...rows.map((r) => [r.n, r.tags.join(" "), r.name, r.value, r.qty])]), "text/csv");
+          download(`${this.doc.name} - lista de material.csv`, "\ufeff" + toCsv(bomFullCsv(full)), "text/csv");
           return false;
         },
       },
