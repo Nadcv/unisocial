@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -276,6 +276,50 @@ function fitting(type: string, D: number): S[] {
 
 export const BUILDERS2: Record<string, Builder> = {
   // ---------------------------------------------------------- cobre
+  split_service_valve: (p) => {
+    const V = svDims(p), BRASS = "#c8a23c", out: S[] = [];
+    const { o, of, Df, rb, tp, Hb, yf, ys, nf, Lf, xf, xs, rc, Lc, yb, Lt, earR, earX, hole } = V;
+    const yTop = tp + Hb;
+    // corpo, placa de fixação (orelhas na diagonal) e bossa da boca do tubo
+    let body = cyl(rb, [0, tp, 0], [0, yTop, 0]) as S;
+    let plate = box([-earX, 0, -earR], [earX, tp, earR]) as S;
+    for (const sx of [-1, 1]) plate = plate.fuse(cyl(earR, [sx * earX, 0, 0], [sx * earX, tp, 0])) as S;
+    for (const sx of [-1, 1]) plate = plate.cut(cyl(hole, [sx * earX, -1, 0], [sx * earX, tp + 1, 0])) as S;
+    plate = plate.fuse(cyl(rb * 0.92, [0, 0, 0], [0, tp + 2, 0])) as S;
+    plate = plate.rotate(35, [0, 0, 0], [0, 1, 0]) as S;
+    body = body.fuse(plate).fuse(cyl(o / 2 + 2.6, [0, yb, 0], [0, 0.5, 0])) as S;
+    // assento quadrado do fuso (como na peça) e gola por baixo da rosca da tampa
+    body = body.fuse(box([-rb * 0.8, tp + Hb * 0.5, -rb * 1.05], [rb * 0.8, tp + Hb * 0.86, rb * 1.05])) as S;
+    // saída flare: pescoço, zona roscada e cone 45°
+    body = body.fuse(revolveX([[-rb * 0.5, 0], [-rb * 0.5, Df * 0.4], [-(rb + nf), Df * 0.4], [-(rb + nf), Df / 2 - 0.4], [-(rb + nf + Lf), Df / 2 - 0.4], [xf + 0.3, of / 2 + 1.6], [xf, of / 2 + 1.2], [xf, 0]], [0, yf, 0])) as S;
+    // tomada de carga 1/4" SAE com sextavado
+    if (V.svc) {
+      body = body.fuse(hexAt(7, [rb - 2, ys, 0], [1, 0, 0], 5 + 2)) as S;
+      body = body.fuse(revolveX([[rb, 0], [rb + 3 + 5, 0], [rb + 3 + 5, 11.11 / 2 - 0.3], [xs - 2.2, 11.11 / 2 - 0.3], [xs - 0.2, 3.2], [xs, 3], [xs, 0]], [0, ys, 0])) as S;
+      body = body.cut(cyl(1.6, [rb - 4, ys, 0], [xs + 1, ys, 0])).cut(cyl(2.4, [xs - 7, ys, 0], [xs + 1, ys, 0])) as S;
+    }
+    // rosca da tampa do fuso
+    body = body.fuse(cyl(rc, [0, yTop - 1, 0], [0, yTop + Lc, 0])) as S;
+    // furos: passagem do tubo, boca de brasar, passagem para a saída e câmara do fuso
+    const rp = Math.max(2, Math.min(o, of) / 2 - 1.2);
+    body = body.cut(cyl(o / 2 + 0.05, [0, yb - 1, 0], [0, yb + V.sock, 0])).cut(cyl(rp, [0, 0, 0], [0, yf, 0])).cut(cyl(of / 2 - 1, [xf - 1, yf, 0], [0, yf, 0])) as S;
+    body = body.cut(cyl(rc - 2.2, [0, yTop - Lc * 0.4, 0], [0, yTop + Lc + 1, 0])) as S;
+    out.push(tint(body, BRASS));
+    // fuso com sextavado interior
+    const fus = cyl(rc - 2.4, [0, yTop - Lc * 0.4, 0], [0, yTop + Lc * 0.55, 0]).cut(hexAt(Math.max(4, rc * 0.5), [0, yTop + Lc * 0.55 - 4, 0], [0, 1, 0], 5)) as S;
+    out.push(tint(fus, "#a9a9a2"));
+    // filetes: tampa, saída flare e tomada
+    const ring = (r: number, a: Vec3, b: Vec3) => out.push(tint(pipe(r + 0.4, r - 0.5, a, b), BRASS));
+    for (let y = yTop + 1.5; y < yTop + Lc - 0.8; y += 1.5) ring(rc, [0, y - 0.45, 0], [0, y + 0.45, 0]);
+    const pf = Math.max(1.4, Lf / 9);
+    for (let x = -(rb + nf) - pf * 0.7; x > -(rb + nf + Lf) + 0.5; x -= pf) ring(Df / 2 - 0.4, [x - 0.45, yf, 0], [x + 0.45, yf, 0]);
+    if (V.svc) for (let x = rb + 8 + 1; x < xs - 2.6; x += 1.27) ring(11.11 / 2 - 0.3, [x - 0.4, ys, 0], [x + 0.4, ys, 0]);
+    // tubo de cobre brasado por baixo e cordão de brasagem
+    const w = Math.max(0.7, o * 0.06);
+    out.push(tint(pipe(o / 2, o / 2 - w, [0, -Lt, 0], [0, yb + V.sock - 0.5, 0]), COPPER));
+    out.push(tint(pipe(o / 2 + Math.max(1, o * 0.1), o / 2 - 0.05, [0, yb - 1.8, 0], [0, yb + 0.2, 0]), "#c9a86a"));
+    return out;
+  },
   wall_elbow_tube: (p) => {
     const W = wallElbowDims(p), BRASS = "#c8a23c", out: S[] = [];
     const { o, D, rb, ro, zb, tp, yS, sock, zt0, zt1, earR, earX, hole } = W;
@@ -286,7 +330,7 @@ export const BUILDERS2: Record<string, Builder> = {
     for (const sx of [-1, 1]) plate = plate.fuse(cyl(earR, [sx * earX, 0, zb], [sx * earX, 0, zb + tp])) as S;
     body = body.fuse(plate) as S;
     // sextavado de aperto e ponta macho roscada
-    body = body.fuse(hexAt(D * 0.6 + 4, [0, 0, zt0], [0, 0, 1], 4.5)) as S;
+    body = body.fuse(hexAt(D / 2 + 3.5, [0, 0, zt0], [0, 0, 1], 4.5)) as S;
     body = body.fuse(cyl(D / 2, [0, 0, zt0 + 4], [0, 0, zt1])) as S;
     // furos: orelhas, rosca fêmea na saída, passagem e boca do tubo
     const rf = Math.max(o / 2 + 1, D * 0.31);

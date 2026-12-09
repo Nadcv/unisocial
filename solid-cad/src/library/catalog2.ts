@@ -426,8 +426,8 @@ export function parseBendPath(txt: string): { L: number[]; A: number[] } {
     if (L.length && A[A.length - 1] === 0) L[L.length - 1] += len; else L.push(len);
     if (i + 1 < v.length) A.push(ang);
   }
-  while (A.length >= L.length) A.pop();
   if (!L.length || L.every((x) => x <= 0)) return { L: [60], A: [] };
+  while (A.length >= L.length) A.pop();
   return { L, A };
 }
 /** geometria: corpo, placa com orelhas, saída roscada (+Z), boca do tubo (−Y) e percurso do tubo no plano XY */
@@ -442,6 +442,13 @@ export function wallElbowDims(p: Params) {
   const zt0 = rb * 0.6, zt1 = zt0 + 4 + Lt; // rosca macho na saída
   const earR = Math.max(6, D * 0.32), earX = rb + earR + 2, hole = Math.max(2.2, earR * 0.42);
   const { L, A } = parseBendPath(String(p.path ?? ""));
+  // o raio que cabe em todas as curvas; se nem o mínimo couber, o troço cresce
+  let R = Math.max(o, Number(p.R) || 3 * o);
+  const Rmin = o * 0.75;
+  const tg = A.map((a) => Math.tan((Math.abs(a) * Math.PI) / 360));
+  const need = (i: number) => (i > 0 ? tg[i - 1] : 0) + (i < tg.length ? tg[i] : 0);
+  for (let i = 0; i < L.length; i++) if (need(i) > 0 && R * need(i) > L[i] - 0.5) R = Math.max(Rmin, (L[i] - 0.5) / need(i));
+  for (let i = 0; i < L.length; i++) L[i] = Math.max(L[i], R * need(i) + 0.5, 1);
   // percurso: começa dentro da boca e segue em −Y
   const pts: Vec3[] = [[0, yS + sock - 0.5, 0]];
   let d: [number, number] = [0, -1], at: [number, number] = [0, yS];
@@ -454,22 +461,59 @@ export function wallElbowDims(p: Params) {
       d = [d[0] * c - d[1] * s, d[0] * s + d[1] * c];
     }
   });
-  // o raio que cabe em todas as curvas
-  let R = Math.max(o, Number(p.R) || 3 * o);
-  const tg = A.map((a) => Math.tan((Math.abs(a) * Math.PI) / 360));
-  for (let i = 0; i < L.length; i++) {
-    const t = (i > 0 ? tg[i - 1] : 0) + (i < tg.length ? tg[i] : 0);
-    const avail = L[i] + (i === 0 ? 0 : 0) - 0.5;
-    if (t > 0 && R * t > avail) R = Math.max(o * 0.6, avail / t);
-  }
   const end = pts[pts.length - 1], prev = pts[pts.length - 2];
   const len = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
   const dirEnd: Vec3 = [(end[0] - prev[0]) / len, (end[1] - prev[1]) / len, 0];
   return { o, D, Lt, rb, ro, zb, tp, yS, sock, zt0, zt1, earR, earX, hole, pts: pts.filter((q, i) => i === 0 || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) > 0.01), R, end, dirEnd, tubeLen: L.reduce((a, b) => a + b, 0) + sock };
 }
 
+// ------------------------------------------------------------ válvula de serviço com placa (unidades split / condensadoras)
+/** rosca SAE da porca flare para cada medida de tubo: diâmetro da rosca (mm) */
+export const SAE_FLARE: Record<string, number> = { '1/4"': 11.11, '5/16"': 12.7, '3/8"': 15.88, '1/2"': 19.05, '5/8"': 22.23, '3/4"': 26.99 };
+export function svDims(p: Params) {
+  const fk = SAE_FLARE[String(p.flare)] ? String(p.flare) : '1/2"';
+  const Df = SAE_FLARE[fk], of = odOf(fk), o = odOf(p.size as string);
+  const rb = Math.max(o / 2 + 4.5, Df * 0.62); // corpo
+  const tp = Math.max(3, rb * 0.24); // placa
+  const Hb = rb * 2.5; // altura do corpo acima da placa
+  const yf = tp + Hb * 0.42, ys = tp + Hb * 0.3; // eixos da saída flare e da tomada de carga
+  const nf = Math.max(4, rb * 0.35), Lf = Df * 0.8, cf = Math.max(2.5, Df * 0.17);
+  const xf = -(rb + nf + Lf + cf); // boca da saída flare
+  const xs = rb + 3 + 5 + 9 + 2.2; // boca da tomada 1/4" SAE
+  const rc = rb * 0.86, Lc = Math.max(10, Df * 0.65); // rosca da tampa do fuso
+  const sock = Math.max(8, o * 0.8), yb = -sock; // bossa da boca do tubo por baixo da placa
+  const Lt = Math.max(sock + 5, Number(p.L) || 110);
+  const earR = Math.max(5.5, rb * 0.45), earX = rb + earR * 0.9, hole = Math.max(2, earR * 0.4);
+  return { fk, Df, of, o, rb, tp, Hb, yf, ys, nf, Lf, cf, xf, xs, rc, Lc, sock, yb, Lt, earR, earX, hole, svc: p.svc !== "no" };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
+  {
+    id: "split_service_valve",
+    cat: "valves",
+    name: t3("Válvula de serviço com placa (split)", "Flanged service valve (split)", "Válvula de servicio con placa (split)"),
+    desc: t3("Válvula de serviço em latão de 2 vias como nas unidades exteriores: placa de fixação com duas orelhas furadas, tubo de cobre brasado por baixo, saída flare macho (SAE 45°) de lado, tomada de carga 1/4\" SAE do outro lado e rosca da tampa do fuso em cima (fuso de sextavado interior).", "Brass 2-way service valve as on outdoor units: mounting plate with two drilled ears, copper tube brazed below, male SAE 45° flare outlet to the side, 1/4\" SAE charging port on the other side and spindle cap thread on top (hex-socket spindle).", "Válvula de servicio de latón de 2 vías como en las unidades exteriores: placa con dos orejas, tubo de cobre soldado abajo, salida flare macho de lado, toma de carga 1/4\" SAE y rosca del tapón del vástago arriba."),
+    keywords: "valvula servico placa orelhas split unidade exterior condensadora flare sae tomada carga schrader fuso tampa latao tubo cobre brasado service valve flanged 2 way valvula de servicio",
+    web: t3("válvula de serviço split com placa", "split service valve flanged", "válvula de servicio split"),
+    params: [
+      P.size("size", t3("Tubo de brasar (em baixo)", "Brazing tube (below)", "Tubo para soldar (abajo)"), '5/8"'),
+      P.select("flare", t3("Saída flare", "Flare outlet", "Salida flare"), '1/2"', Object.keys(SAE_FLARE).map((k): [string, T3] => [k, t3(k, k, k)])),
+      P.num("L", t3("Comprimento do tubo", "Tube length", "Largo del tubo"), 110, "mm", 15, 2000, 5),
+      P.select("svc", t3("Tomada de carga 1/4\"", "1/4\" charging port", "Toma de carga 1/4\""), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+    ],
+    ports: (p) => {
+      const V = svDims(p);
+      const out = [port("in", "Tubo (brasar)", [0, -V.Lt, 0], [0, -1, 0], p.size as string, 0), port("out", `Saída flare ${V.fk}`, [V.xf, V.yf, 0], [-1, 0, 0], V.fk, 0)];
+      if (V.svc) out.push(port("svc", "Tomada de carga 1/4\" SAE", [V.xs, V.ys, 0], [1, 0, 0], '1/4"', 0));
+      return out;
+    },
+    color: BRASS,
+    mass: (p) => {
+      const V = svDims(p);
+      return V.rb ** 3 * 8.5e-6 * 9 + V.Lt * V.o * 0.0001;
+    },
+  },
   {
     id: "wall_elbow_tube",
     cat: "fittings",
