@@ -55,6 +55,7 @@ export const THR_TYPES: [string, string][] = [
   ["plug", "Bujão macho"],
   ["cap", "Tampão fêmea"],
   ["backnut", "Contraporca"],
+  ["check", "Válvula de retenção de mola F-F (água)"],
 ];
 export const THR_MATS: [string, string, string][] = [
   ["galv", "Ferro maleável galvanizado (EN 10242)", "#a8adb2"],
@@ -104,6 +105,10 @@ export function thrPorts(type: string, size: string, size2: string): LibPort[] {
       return [w("a", "Fêmea", [-(Lt + 3), 0, 0], [-1, 0, 0], D)];
     case "backnut":
       return [];
+    case "check": {
+      const Lc = Lt * 2 + D * 0.6 + 8;
+      return [w("a", "Entrada", [-Lc / 2, 0, 0], [-1, 0, 0], D), w("b", "Saída", [Lc / 2, 0, 0], [1, 0, 0], D)];
+    }
     default:
       // joelho 90° e joelho de fixação
       return [w("a", "A", [A, 0, 0], [1, 0, 0], D), w("b", "B", [0, A, 0], [0, 1, 0], D)];
@@ -151,10 +156,10 @@ export const TXV_ORIF: [string, number][] = [["0X", 0.5], ["00", 1.0], ["01", 1.
 /** ligações da válvula de expansão: entrada 3/8", saída 1/2", equalização 1/4" */
 export function txvPorts(p: Params): LibPort[] {
   const out: LibPort[] = [
-    port("in", "Entrada (líquido) flare 3/8\"", [-46, 0, 0], [-1, 0, 0], '3/8"', 25),
-    p.body === "straight" ? port("out", "Saída flare 1/2\"", [46, 0, 0], [1, 0, 0], '1/2"', 25) : port("out", "Saída flare 1/2\"", [0, -48, 0], [0, -1, 0], '1/2"', 25),
+    port("in", "Entrada (líquido) flare 3/8\"", [-48, 0, 0], [-1, 0, 0], '3/8"', 25),
+    p.body === "straight" ? port("out", "Saída flare 1/2\"", [48, 0, 0], [1, 0, 0], '1/2"', 25) : port("out", "Saída flare 1/2\"", [0, -50, 0], [0, -1, 0], '1/2"', 25),
   ];
-  if (p.eq !== "int") out.push(port("eq", "Equalização externa flare 1/4\"", [0, -6, 34], [0, 0, 1], '1/4"', 20));
+  if (p.eq !== "int") out.push(p.body === "straight" ? port("eq", "Equalização externa flare 1/4\"", [0, -6, 36], [0, 0, 1], '1/4"', 20) : port("eq", "Equalização externa flare 1/4\"", [44, -6, 0], [1, 0, 0], '1/4"', 20));
   return out;
 }
 
@@ -193,6 +198,27 @@ export function eevPorts(p: Params): LibPort[] {
     eport("motor", "Ficha do motor (4 fios)", g.plug, g.plugDir, 15, 6),
   ];
 }
+
+/** válvula solenoide: geometria comum */
+export function solGeom(p: Params) {
+  const odf = p.conn !== "bsp";
+  const d = odf ? odOf(String(p.size)) : bsp(String(p.bsize))[0];
+  const B = odf ? Math.max(34, d * 1.5 + 20) : Math.max(40, d * 1.5 + 18);
+  const top = B * 0.35 + 5, tube = Math.max(6, B * 0.18);
+  return { odf, d, B, top, tube, lt: odf ? 0 : bsp(String(p.bsize))[1] };
+}
+export function solPorts(p: Params): LibPort[] {
+  const g = solGeom(p), x = g.odf ? g.B / 2 + 45 : g.B / 2;
+  const nm = g.odf ? `${p.size} ODF` : `${p.bsize} F`;
+  const out: LibPort[] = [wport("in", `Entrada ${nm}`, [-x, 0, 0], [-1, 0, 0], g.d, 0), wport("out", `Saída ${nm}`, [x, 0, 0], [1, 0, 0], g.d, 0)];
+  if (p.coil === "yes") out.push(eport("coil", "Ficha DIN da bobina", [0, g.top + 30, 38], [0, 0, 1], 15, 8));
+  return out;
+}
+/** regulador de pressão em cobre: raio do corpo, altura da entrada, comprimento da redução */
+export const prGeom = (size: string) => {
+  const o = odOf(size), Rb = o * 0.55 + 12;
+  return { o, Rb, H1: Rb * 3, yIn: Rb * 2.2, Lr: Rb * 1.3 };
+};
 
 /** válvula de esfera ODF: meia-largura até ao fim das pontas de cobre e raio do corpo */
 export const bvBody = (o: number) => o * 0.75 + 10;
@@ -875,17 +901,18 @@ export const LIBRARY2: LibDef[] = [
     id: "ball_valve_odf",
     cat: "valves",
     name: t3("Válvula de esfera de corte para refrigeração (soldar ODF)", "Refrigeration ball valve, shut-off (ODF solder)", "Válvula de bola de corte para refrigeración (soldar ODF)"),
-    desc: t3("Passagem total, bidirecional, para vários fluidos (HCFC/HFC/HFO/HC). Corpo em latão forjado, pontas de cobre prolongadas para soldar (ODF), veio com tampa de proteção vedante e tomada de acesso opcional (válvula de agulha 1/4\" flare). Pressão máx. de serviço (MWP) típica 45 bar.", "Full bore, bi-flow, multi-refrigerant. Forged brass body, extended copper ODF solder ends, spindle with sealing cap and optional 1/4\" flare access port. Typical MWP 45 bar.", "Paso total, bidireccional, multirrefrigerante, extremos de cobre para soldar, tapa de protección y toma de acceso opcional."),
+    desc: t3("Passagem total, bidirecional, para vários fluidos (HCFC/HFC/HFO/HC). Corpo em latão forjado, pontas de cobre prolongadas para soldar (ODF), veio com tampa de proteção vedante, pé de apoio, pontas com boca alargada e tampas de proteção, pipo no tubo de cobre (válvula Schrader 1/4\" flare com tampa serrilhada). Pressão máx. de serviço (MWP) típica 45 bar.", "Full bore, bi-flow, multi-refrigerant. Forged brass body, extended copper ODF solder ends, spindle with sealing cap and optional 1/4\" flare access port. Typical MWP 45 bar.", "Paso total, bidireccional, multirrefrigerante, extremos de cobre para soldar, tapa de protección y toma de acceso opcional."),
     keywords: "valvula esfera corte bola fecho servico shut off ball valve odf soldar solda cobre refrigeracao refrigerante multiplo mwp 45 bar tomada acesso pipo obus schrader gbc gbc16s 009l7053 valvula de bola",
     web: t3("válvula de esfera refrigeração ODF", "refrigeration ball valve ODF", "válvula de bola refrigeración ODF"),
     params: [
       P.size("size", L.size, '5/8"'),
+      P.select("caps", t3("Tampas de proteção nas pontas", "End protection caps", "Tapones de protección"), "yes", [["yes", t3("Sim (vermelhas)", "Yes (red)", "Sí (rojos)")], ["no", t3("Não", "No", "No")]]),
       P.select("access", t3("Tomada de acesso (pipo)", "Access port (Schrader)", "Toma de acceso (Schrader)"), "yes", [["yes", t3("Com pipo 1/4\" flare (válvula Schrader)", "With 1/4\" flare Schrader port", "Con toma Schrader 1/4\" flare")], ["no", t3("Sem pipo", "Without", "Sin")]]),
     ],
     ports: (p) => {
       const h = bvHalf(odOf(String(p.size)));
       const out = [port("a", "Lado A (ODF)", [-h, 0, 0], [-1, 0, 0], String(p.size), 0), port("b", "Lado B (ODF)", [h, 0, 0], [1, 0, 0], String(p.size), 0)];
-      if (p.access === "yes") out.push(port("acc", "Pipo / tomada de acesso 1/4\" flare", [0, 0, bvBody(odOf(String(p.size))) + 20], [0, 0, 1], '1/4"', 15));
+      if (p.access === "yes") out.push(port("acc", "Pipo / tomada de acesso 1/4\" flare", [-(h * 0.72), odOf(String(p.size)) / 2 + 26, 0], [0, 1, 0], '1/4"', 15));
       return out;
     },
     color: "#c8a23c",
@@ -925,13 +952,49 @@ export const LIBRARY2: LibDef[] = [
     color: "#e8e9eb",
     mass: () => 0.3,
   },
+  {
+    id: "solenoid_body",
+    cat: "valves",
+    name: t3("Válvula solenoide (corpo com tampa e tubo do induzido)", "Solenoid valve (body, cover and armature tube)", "Válvula solenoide (cuerpo, tapa y tubo)"),
+    desc: t3("Corpo em latão para soldar (ODF, pontas de cobre) ou com rosca fêmea BSP, tampa quadrada com 4 parafusos, tubo do induzido em inox e bobina opcional com ficha DIN. Normalmente fechada (NC) ou aberta (NO).", "Brass body, ODF solder (copper ends) or BSP female thread, square cover with 4 screws, stainless armature tube, optional coil with DIN plug. NC or NO.", "Cuerpo de latón para soldar o rosca hembra, tapa cuadrada con 4 tornillos, tubo inox, bobina opcional."),
+    keywords: "valvula solenoide electrovalvula eletrovalvula corpo induzido bobina nc no normalmente fechada aberta liquido refrigeracao agua ev220 evr solenoid valve body coil electrovalvula",
+    web: t3("válvula solenoide refrigeração", "solenoid valve refrigeration", "válvula solenoide"),
+    params: [
+      P.select("conn", t3("Ligações", "Connections", "Conexiones"), "odf", [["odf", t3("Soldar ODF (pontas de cobre)", "ODF solder (copper ends)", "Soldar ODF")], ["bsp", t3("Rosca fêmea BSP (água, ar, óleo)", "BSP female thread", "Rosca hembra BSP")]]),
+      P.size("size", t3("Medida (ODF)", "Size (ODF)", "Medida (ODF)"), '3/8"'),
+      P.select("bsize", t3("Medida (rosca)", "Size (thread)", "Medida (rosca)"), '1/2"', BSP_OPTS.slice(2, 9)),
+      P.select("nc", t3("Função", "Function", "Función"), "NC", [["NC", t3("Normalmente fechada (NC)", "Normally closed (NC)", "Normalmente cerrada (NC)")], ["NO", t3("Normalmente aberta (NO)", "Normally open (NO)", "Normalmente abierta (NO)")]]),
+      P.select("coil", t3("Bobina", "Coil", "Bobina"), "no", [["no", t3("Sem bobina (só o corpo)", "Body only", "Sin bobina")], ["yes", t3("Com bobina e ficha DIN", "With coil and DIN plug", "Con bobina")]]),
+    ],
+    ports: (p) => solPorts(p),
+    color: "#c8a23c",
+    mass: (p) => (p.coil === "yes" ? 0.45 : 0.25) + solGeom(p).B / 200,
+  },
+  {
+    id: "press_reg",
+    cat: "valves",
+    name: t3("Regulador de pressão em cobre (cárter, evaporação, condensação)", "Copper pressure regulator (crankcase, evaporating, condensing)", "Regulador de presión de cobre"),
+    desc: t3("Corpo em cobre com ligações para soldar (ODF): entrada lateral, saída em baixo com redução, cabeça de regulação com etiqueta e tampa de latão. Regulador de pressão do cárter (arranque), de pressão de evaporação, de pressão de condensação ou by-pass de gás quente.", "Copper body, ODF solder: side inlet, bottom outlet with reducer, adjusting head with label and brass cap. Crankcase, evaporating, condensing pressure regulator or hot-gas bypass.", "Cuerpo de cobre, entrada lateral, salida inferior, cabeza de regulación."),
+    keywords: "regulador pressao carter arranque evaporacao condensacao bypass by-pass gas quente cobre kvl kvp kvr kvc crankcase pressure regulator evaporating condensing hot gas regulador de presion",
+    web: t3("regulador de pressão do cárter", "crankcase pressure regulator", "regulador de presión del cárter"),
+    params: [
+      P.select("type", t3("Tipo", "Type", "Tipo"), "crank", [["crank", t3("Pressão do cárter (arranque)", "Crankcase pressure", "Presión del cárter")], ["evap", t3("Pressão de evaporação", "Evaporating pressure", "Presión de evaporación")], ["cond", t3("Pressão de condensação", "Condensing pressure", "Presión de condensación")], ["hgb", t3("By-pass de gás quente", "Hot-gas bypass", "Bypass de gas caliente")]]),
+      P.size("size", L.size, '5/8"'),
+    ],
+    ports: (p) => {
+      const g = prGeom(String(p.size));
+      return [port("in", "Entrada (ODF)", [-(g.Rb + 50), g.yIn, 0], [-1, 0, 0], String(p.size), 0), port("out", "Saída (ODF)", [0, -g.Lr - 45, 0], [0, -1, 0], String(p.size), 0)];
+    },
+    color: COPPER,
+    mass: (p) => Math.round((0.25 + odOf(String(p.size)) / 60) * 100) / 100,
+  },
   // ---------------------------------------------------------- canalização: acessórios roscados em todas as polegadas
   {
     id: "thr_fitting",
     cat: "threaded",
     name: t3("Acessório roscado (joelho, tê, luva, união…)", "Threaded fitting (elbow, tee, socket, union…)", "Accesorio roscado (codo, te, manguito, enlace…)"),
     desc: t3("Rosca gás BSP de 1/8\" a 4\": joelhos 90°/45° F-F e M-F, curva, joelho de fixação, tês, cruzeta, luvas, uniões de 3 peças, casquilhos, niples, bujão, tampão e contraporca, em ferro maleável galvanizado ou preto, latão, latão cromado, inox ou PVC.", "BSP thread 1/8\" to 4\": elbows, bends, tees, crosses, sockets, unions, nipples, bushes, plugs, caps and backnuts in galvanised/black malleable iron, brass, chrome, stainless or PVC.", "Rosca gas BSP de 1/8\" a 4\": codos, tes, manguitos, enlaces, machones, reducciones, tapones."),
-    keywords: "joelho cotovelo curva te tee cruzeta luva uniao casquilho niple bujao tampao contraporca reducao rosca roscado bsp polegadas galvanizado ferro maleavel latao inox gas agua elbow socket union nipple bush plug cap codo manguito enlace machon tapon",
+    keywords: "joelho cotovelo curva te tee cruzeta luva uniao casquilho niple bujao tampao contraporca reducao valvula retencao mola antirretorno rosca roscado bsp polegadas galvanizado ferro maleavel latao inox gas agua elbow socket union nipple bush plug cap codo manguito enlace machon tapon",
     web: t3("acessórios roscados ferro maleável galvanizado", "malleable iron threaded fittings", "accesorios fundición maleable"),
     params: [
       P.select("type", t3("Acessório", "Fitting", "Accesorio"), "elbow90", THR_TYPES.map(([k, n]) => [k, t3(n, n, n)])),
@@ -944,7 +1007,7 @@ export const LIBRARY2: LibDef[] = [
     colorOf: (p) => THR_MATS.find(([k]) => k === p.mat)?.[2] ?? "#a8adb2",
     mass: (p) => {
       const D = bsp(String(p.size))[0];
-      const k: Record<string, number> = { elbow90: 1, elbow90mf: 0.9, elbow45: 0.8, bend90: 1.3, wall: 1.3, tee: 1.35, tee_red: 1.25, cross: 1.7, socket: 0.6, socket_red: 0.6, union: 1.4, union_mf: 1.3, nipple: 0.5, bush: 0.4, plug: 0.3, cap: 0.45, backnut: 0.3 };
+      const k: Record<string, number> = { elbow90: 1, elbow90mf: 0.9, elbow45: 0.8, bend90: 1.3, wall: 1.3, tee: 1.35, tee_red: 1.25, cross: 1.7, socket: 0.6, socket_red: 0.6, union: 1.4, union_mf: 1.3, nipple: 0.5, bush: 0.4, plug: 0.3, cap: 0.45, backnut: 0.3, check: 1.6 };
       return Math.round((D / 21.3) ** 2.4 * 0.09 * (k[String(p.type)] ?? 1) * (p.mat === "pvc" ? 0.18 : p.mat === "brass" || p.mat === "chrome" ? 1.1 : 1) * 1000) / 1000;
     },
   },

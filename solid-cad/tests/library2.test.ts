@@ -42,8 +42,12 @@ const VARIANTS: [string, Params[]][] = [
   ["ball_valve_odf", [{ size: '1/4"', access: "yes" }, { size: '2-1/8"' }, { size: "22x1", access: "yes" }]],
   ["eev", ["2", "3", "4", "5", "6", "7"].flatMap((model) => [{ model }, { model, body: "straight", orif: "65", code: "ref teste" }])],
   ["eev_driver", [{ ups: "yes" }]],
+  ["solenoid_body", [{ conn: "odf", size: '1/4"' }, { conn: "odf", size: '1-1/8"', coil: "yes" }, { conn: "bsp", bsize: '3/8"' }, { conn: "bsp", bsize: '1-1/4"', coil: "yes" }]],
+  ["press_reg", [{ size: '3/8"' }, { size: '1-3/8"', type: "evap" }]],
+  ["txv_flare", [{ body: "angle", eq: "ext" }, { body: "straight", eq: "ext" }]],
+  ["ball_valve_odf", [{ caps: "no", access: "yes", size: '3/8"' }]],
   ["insul_tee", [{ pipe: "bsp:4\"", t: 32 }]],
-  ["thr_fitting", ["elbow90", "elbow90mf", "elbow45", "bend90", "wall", "tee", "tee_red", "cross", "socket", "socket_red", "union", "union_mf", "nipple", "bush", "plug", "cap", "backnut"].flatMap((type) => ['1/8"', '1"', '4"'].map((size) => ({ type, size, size2: size === '1/8"' ? '1/8"' : '3/4"', mat: "galv" })))],
+  ["thr_fitting", ["elbow90", "elbow90mf", "elbow45", "bend90", "wall", "tee", "tee_red", "cross", "socket", "socket_red", "union", "union_mf", "nipple", "bush", "plug", "cap", "backnut", "check"].flatMap((type) => ['1/8"', '1"', '4"'].map((size) => ({ type, size, size2: size === '1/8"' ? '1/8"' : '3/4"', mat: "galv" })))],
   ["comp_fitting", ["straight", "elbow", "tee", "male", "female", "wall"].flatMap((type) => [{ type, size: '1/4"', thread: '1/4"' }, { type, size: "54x2", thread: '1-1/2"' }, { type, size: "15x1", thread: '1/2"' }])],
   ["insul_elbow", [{ angle: "45" }]],
 ];
