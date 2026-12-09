@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { RACK_U, WP_WALL, dnOd, headerDims, libDef, od, teeDims, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
+import { RACK_U, WP_WALL, dnOd, forkDims, headerDims, libDef, od, teeDims, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
@@ -383,6 +383,19 @@ const BUILDERS: Record<string, Builder> = {
   tee: (p) => {
     const o = od(p.size as string), bs = (p.branch as string) || (p.size as string);
     return [brazeTee(o, Math.min(o, od(bs)), 0)];
+  },
+  copper_fork: (p) => {
+    // construída com as pontas para +Y e depois virada (pontas para −Y, como na bancada)
+    const F = forkDims(p), T = F.T, o = F.o;
+    const w = tubeSize(String(p.size))?.wall ?? Math.max(0.8, o * 0.06);
+    const out: S[] = [brazeTee(o, o, 0)];
+    const ro = o / 2, ri = o / 2 - w, xin = T.e - T.sock + 0.5;
+    for (const sx of [-1, 1]) out.push(tubeSolid([[sx * xin, 0, 0], [(sx * F.W) / 2, 0, 0], [(sx * F.W) / 2, F.H, 0]], F.R, ro, ri));
+    out.push(pipe(ro, ri, [0, T.eb - T.sockB + 0.5, 0], [0, F.Hc, 0]));
+    // cordão de brasagem à saída de cada boca
+    const bead = (at: Vec3, dir: Vec3) => pipe(o / 2 + T.t + 0.5, o / 2 - 0.05, at, add(at, scale(dir, 1.6)));
+    out.push(bead([T.e, 0, 0], [1, 0, 0]), bead([-T.e, 0, 0], [-1, 0, 0]), bead([0, T.eb, 0], [0, 1, 0]));
+    return out.map((s) => s.mirror("XZ", [0, 0, 0]) as S);
   },
   copper_header: (p) => {
     const H = headerDims(p);

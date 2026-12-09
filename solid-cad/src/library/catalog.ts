@@ -96,6 +96,14 @@ export function teeDims(o: number, ob: number) {
   const eb = sockB + o / 2 + t + Math.max(3, ob * 0.15);
   return { t, tb, sock, sockB, e, eb };
 }
+/** Forquilha em T: medidas coerentes (braços fora do tê, curvas que cabem). */
+export function forkDims(p: Params) {
+  const o = od(p.size as string), T = teeDims(o, o);
+  const R = Math.max(o * 1.5, Number(p.R) || 40);
+  const W = Math.max(2 * (T.e + R + 5), Number(p.W) || 300);
+  const H = Math.max(R + 10, Number(p.H) || 165), Hc = Math.max(T.eb + 10, Number(p.Hc) || 210);
+  return { o, T, R, W, H, Hc };
+}
 /** Coletor: tês seguidos com um troço de tubo à vista entre bocas. */
 export function headerDims(p: Params) {
   const o = od(p.size as string), bs = (p.branch as string) || (p.size as string), ob = Math.min(od(bs), o);
@@ -554,6 +562,24 @@ export const LIBRARY: LibDef[] = [
     },
     color: "#c27a3e",
     mass: (p) => od(p.size as string) / 200,
+  },
+  {
+    id: "copper_fork",
+    cat: "fittings",
+    name: t3("Forquilha em T de tubo de cobre", "Copper tube T fork", "Horquilla en T de tubo de cobre"),
+    desc: t3("Tê para brasar ao centro com dois braços de tubo dobrado a 90° e a perna do meio; as três pontas para o mesmo lado (repartição para dois evaporadores / circuitos). Cordão de brasagem nas bocas.", "Brazing tee in the middle with two tube arms bent 90° and a centre leg; all three ends on the same side (split to two evaporators / circuits). Brazing fillet at the sockets.", "Te para soldar en el centro con dos brazos de tubo curvado a 90° y la pierna central; los tres extremos al mismo lado. Cordón de soldadura en las copas."),
+    keywords: "forquilha fork horquilla repartidor distribuidor split t tubo dobrado curva braco brasado tê cobre",
+    web: t3("repartidor cobre T", "copper tube splitter T", "repartidor cobre T"),
+    params: [P.size("size", L.size, '1/2"'), P.num("W", t3("Distância entre braços", "Distance between arms", "Distancia entre brazos"), 300, "mm", 60, 3000, 5), P.num("H", t3("Comprimento dos braços", "Arm length", "Largo de los brazos"), 165, "mm", 20, 3000, 5), P.num("Hc", t3("Comprimento da perna do meio", "Centre leg length", "Largo de la pierna central"), 210, "mm", 20, 3000, 5), P.num("R", t3("Raio da curva", "Bend radius", "Radio de curva"), 40, "mm", 10, 500, 1)],
+    ports: (p) => {
+      const F = forkDims(p);
+      return [port("a", "Braço esquerdo", [-F.W / 2, -F.H, 0], [0, -1, 0], p.size, 0), port("b", "Braço direito", [F.W / 2, -F.H, 0], [0, -1, 0], p.size, 0), port("c", "Perna do meio", [0, -F.Hc, 0], [0, -1, 0], p.size, 0)];
+    },
+    color: "#c27a3e",
+    mass: (p) => {
+      const F = forkDims(p), w = Math.max(0.8, F.o * 0.06);
+      return (Math.PI * (F.o * F.o - (F.o - 2 * w) ** 2) / 4) * (F.W + 2 * F.H + F.Hc) * 8.94e-6;
+    },
   },
   {
     id: "copper_header",
