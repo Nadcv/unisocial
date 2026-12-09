@@ -609,6 +609,21 @@ export function clampDims(p: Params) {
   return { d, W, H, T, xb, rb, n, pitch, bracket, hl, tp, xs, yTop, yc, Lb: (n - 1) * pitch + W + 50 };
 }
 
+// ------------------------------------------------------------ bateria circular (evaporador de teto) com resistências e tabuleiro em pernas
+export function roundCoilDims(p: Params) {
+  const D = Math.max(400, Number(p.D) || 900), Hc = Math.max(120, Number(p.Hc) || 300), Dc = Math.max(30, Math.min(D / 4, Number(p.Dc) || 70));
+  const rows = Math.max(2, Math.min(14, Math.round(Number(p.rows) || 6))), nh = Math.max(0, Math.min(10, Math.round(Number(p.nh ?? 6))));
+  const Ro = D / 2, Ri = Ro - Dc, gw = Math.max(180, Math.min(Ri * 0.9, Number(p.gw) || 240));
+  const zIn = Math.sqrt(Ri * Ri - (gw / 2) ** 2), zOut = Math.sqrt(Ro * Ro - (gw / 2) ** 2);
+  const tray = p.tray !== "no", base = p.base === "yes", Lt = D + 60, ht = Math.max(60, Number(p.ht) || 160), yT = Hc + 20;
+  const fanD = Math.max(150, Math.min(Lt - 120, Number(p.fanD) || Math.round(D * 0.55)));
+  const liq = odOf((p.liq as string) || '3/8"'), suc = odOf((p.suc as string) || '7/8"');
+  const zP = zOut + 40, xL = -gw / 2 + 22, xS = -gw / 2 + 32 + liq / 2 + suc / 2;
+  const tubeY = Array.from({ length: rows }, (_, k) => (Hc * (k + 0.5)) / rows);
+  const heatY = Array.from({ length: nh }, (_, k) => (Hc * (k + 1)) / (nh + 1));
+  return { D, Hc, Dc, rows, nh, Ro, Ri, gw, zIn, zOut, tray, base, Lt, ht, yT, fanD, liq, suc, zP, xL, xS, tubeY, heatY, r1: Ri + Dc * 0.3, r2: Ri + Dc * 0.7, rm: Ri + Dc * 0.5 };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1166,6 +1181,38 @@ export const LIBRARY2: LibDef[] = [
     color: "#3f6e9a",
     colorOf: (p) => String(p.color || "#3f6e9a"),
     mass: (p) => { const C = clampDims(p); return Math.round((C.n * C.W * C.H * C.T * 0.9e-6 * 0.6 + (C.bracket ? C.Lb * 60 * 2 * 7.9e-6 : 0)) * 100) / 100; },
+  },
+  {
+    id: "round_coil_unit",
+    cat: "evaporators",
+    name: t3("Bateria circular com resistências e tabuleiro", "Round coil with heaters and tray", "Batería circular con resistencias y bandeja"),
+    desc: t3("Bateria de alhetas em anel (aberta à frente) com tubos de cobre em várias filas, chapas de topo com curvas de retorno, coletores de líquido e de aspiração, resistências de descongelação em inox com cabos de silicone pretos a sair da chapa, aros de chapa em cima e em baixo e tabuleiro branco de chapa com furo do ventilador sobre quatro pernas. Base galvanizada opcional.", "Annular finned coil (open at the front) with copper tubes in several rows, end plates with return bends, liquid and suction headers, stainless defrost heaters with black silicone leads coming out of the end plate, top and bottom sheet rings and a white sheet tray with fan opening on four legs. Optional galvanised base.", "Batería de aletas en anillo con tubos de cobre, placas de extremo, colectores, resistencias de desescarche de inox con cables negros y bandeja blanca sobre cuatro patas."),
+    keywords: "bateria circular redonda anel evaporador teto alhetas resistencias descongelacao inox cabos silicone tabuleiro ventilador pernas coletor aspiracao liquido round coil ring evaporator defrost heaters tray bateria circular",
+    web: t3("evaporador de bateria circular", "round coil evaporator", "evaporador batería circular"),
+    params: [
+      P.num("D", t3("Diâmetro exterior da bateria", "Coil outer diameter", "Diámetro exterior"), 900, "mm", 400, 2500, 10),
+      P.num("Hc", t3("Altura da bateria", "Coil height", "Altura de la batería"), 300, "mm", 120, 1200, 10),
+      P.num("Dc", t3("Profundidade das alhetas", "Fin depth", "Profundidad de aletas"), 70, "mm", 30, 300, 5),
+      P.int("rows", t3("Filas de tubos", "Tube rows", "Filas de tubos"), 6, 2, 14),
+      P.int("nh", t3("Resistências", "Heaters", "Resistencias"), 6, 0, 10),
+      P.num("gw", t3("Abertura entre chapas", "Gap between end plates", "Abertura entre placas"), 240, "mm", 180, 800, 5),
+      P.size("liq", t3("Entrada de líquido", "Liquid inlet", "Entrada de líquido"), '3/8"'),
+      P.size("suc", t3("Saída de aspiração", "Suction outlet", "Salida de aspiración"), '7/8"'),
+      P.select("tray", t3("Tabuleiro em pernas", "Tray on legs", "Bandeja con patas"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.num("ht", t3("Altura do tabuleiro", "Tray height", "Altura de la bandeja"), 160, "mm", 60, 600, 5),
+      P.num("fanD", t3("Furo do ventilador", "Fan opening", "Agujero del ventilador"), 500, "mm", 150, 2000, 10),
+      P.select("base", t3("Base galvanizada", "Galvanised base", "Base galvanizada"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim", "Yes", "Sí")]]),
+    ],
+    ports: (p) => {
+      const C = roundCoilDims(p);
+      return [
+        wport("in", "Entrada de líquido", [C.xL, C.Hc * 0.2, C.zP], [0, 0, 1], C.liq, 0),
+        wport("out", "Aspiração", [C.xS, C.Hc * 0.8, C.zP], [0, 0, 1], C.suc, 0),
+        eport("res", "Resistências", [C.gw / 2 - 30, 0, (C.zIn + C.zOut) / 2], [0, -1, 0]),
+      ];
+    },
+    color: "#4a4e53",
+    mass: (p) => { const C = roundCoilDims(p); return Math.round((Math.PI * C.D * C.Hc * C.Dc * 1.1e-6 * 0.35 + (C.tray ? C.Lt * C.Lt * 1.5 * 7.9e-6 * 1.6 : 0)) * 10) / 10; },
   },
   {
     id: "scroll_real",

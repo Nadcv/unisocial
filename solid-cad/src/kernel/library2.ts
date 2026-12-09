@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -317,6 +317,69 @@ export const BUILDERS2: Record<string, Builder> = {
         out.push(tint(box([fx0, 0, -Wb / 2], [fx1, tp, Wb / 2]).cut(cyl(3.2, [(fx0 + fx1) / 2, -1, 0], [(fx0 + fx1) / 2, tp + 1, 0])) as S, STEELc));
       }
     }
+    return out;
+  },
+  round_coil_unit: (p) => {
+    const C = roundCoilDims(p), { Hc, Ro, Ri, gw, zIn, zOut, liq, suc, zP, xL, xS } = C, out: S[] = [];
+    const FIN = "#4a4e53", GALV = "#b9bec4", WHITE = "#eef0f2", INOX = "#c9ced3", BLK = "#1b1c1e", tr = 4.76;
+    // corte da abertura à frente (+Z)
+    const gap = () => box([-gw / 2, -50, 0], [gw / 2, Hc + 50, Ro + 50]);
+    const ring = (r: number, a: number, y: number, col: string) => tint((R.drawCircle(a).translate(r, y).sketchOnPlane("XY").revolve([0, 1, 0]) as S).cut(gap()) as S, col);
+    // alhetas verticais radiais (saltando a abertura)
+    const half = Math.asin(Math.min(1, (gw / 2 + 2) / Ri));
+    const nf = Math.max(60, Math.min(200, Math.round((2 * Math.PI * Ro) / 14)));
+    for (let i = 0; i < nf; i++) {
+      const phi = (2 * Math.PI * i) / nf, alpha = Math.atan2(Math.cos(phi), -Math.sin(phi));
+      if (Math.abs(alpha) < half) continue;
+      out.push(tint(box([Ri, 3, -0.35], [Ro, Hc - 3, 0.35]).rotate((phi * 180) / Math.PI, [0, 0, 0], [0, 1, 0]) as S, FIN));
+    }
+    // aros de chapa em cima e em baixo
+    for (const [y0, y1] of [[0, 3], [Hc - 3, Hc]]) out.push(tint((R.drawCircle(Ro + 2).cut(R.drawCircle(Ri - 2)).sketchOnPlane("XZ", [0, y0, 0]).extrude(y1 - y0) as S).cut(gap()) as S, GALV));
+    // tubos de cobre (duas fileiras) e resistências em inox a correr no anel
+    for (const y of C.tubeY) for (const r of [C.r1, C.r2]) out.push(ring(r, tr, y, COPPER));
+    for (const y of C.heatY) out.push(ring(C.rm, 4.2, y, INOX));
+    // chapas de topo nos dois lados da abertura
+    for (const sx of [-1, 1]) out.push(tint(box([sx < 0 ? -gw / 2 - 2 : gw / 2, 0, zIn - 6], [sx < 0 ? -gw / 2 : gw / 2 + 2, Hc, zOut + 6]), GALV));
+    const zr = (r: number) => Math.sqrt(r * r - (gw / 2) ** 2);
+    // curvas de retorno (lado direito) entre filas vizinhas
+    for (let k = 0; k + 1 < C.tubeY.length; k += 2) {
+      const ya = C.tubeY[k], yb = C.tubeY[k + 1], ym = (ya + yb) / 2, rr = (yb - ya) / 2;
+      for (const r of [C.r1, C.r2]) {
+        const z = zr(r), x0 = gw / 2;
+        out.push(tint(tubeSolid([[x0 + 1, ya, z], [x0 - 14 - rr, ya, z], [x0 - 14 - rr, yb, z], [x0 + 1, yb, z]], Math.max(3, rr * 0.98), tr, tr - 0.7), COPPER));
+        void ym;
+      }
+    }
+    // resistências: ponta em inox, manga preta e cabo a descer
+    for (const y of C.heatY) {
+      const z = zr(C.rm), x0 = gw / 2;
+      out.push(tint(cyl(4.2, [x0 + 1, y, z], [x0 - 45, y, z]), INOX), tint(cyl(5.2, [x0 - 45, y, z], [x0 - 75, y, z]), BLK));
+      out.push(tint(tubeSolid([[x0 - 75, y, z], [x0 - 95, y, z], [x0 - 95, 2, z]], 12, 3, 0), BLK));
+    }
+    // coletores: líquido (com ramais) e aspiração, a sair para a frente
+    const zl = zr(C.r1), zs = zr(C.r2);
+    const yL = Hc * 0.2, yS = Hc * 0.8;
+    out.push(tint(pipe(liq / 2, liq / 2 - 0.8, [xL, C.tubeY[0] - 6, zl], [xL, yL + liq / 2, zl]), COPPER));
+    out.push(tint(tubeSolid([[xL, yL, zl - 20], [xL, yL, zP]], 10, liq / 2, liq / 2 - 0.8), COPPER));
+    out.push(tint(pipe(suc / 2, suc / 2 - 1, [xS, C.tubeY[0], zs], [xS, Math.min(Hc - 2, yS + suc / 2 + 6), zs]), COPPER));
+    out.push(tint(pipe(suc / 2, suc / 2 - 1, [xS, yS, zs], [xS, yS, zP]), COPPER));
+    for (const y of C.tubeY) {
+      out.push(tint(cyl(2.4, [xL, y, zl], [-gw / 2 - 1, y, zl]), COPPER));
+      out.push(tint(cyl(tr, [xS, y, zs], [-gw / 2 - 1, y, zs]), COPPER));
+    }
+    if (C.tray) {
+      // tabuleiro branco: fundo com furo do ventilador, paredes e aba, sobre quatro pernas
+      const L = C.Lt / 2, y0 = C.yT, t = 1.5, yt = y0 + C.ht;
+      out.push(tint(box([-L, y0, -L], [L, y0 + t, L]).cut(cyl(C.fanD / 2, [0, y0 - 1, 0], [0, y0 + t + 1, 0])) as S, WHITE));
+      out.push(tint(pipe(C.fanD / 2 + 3, C.fanD / 2, [0, y0 - 25, 0], [0, y0 + t, 0]), BLK));
+      for (const [a, b] of [[[-L, y0, -L], [L, yt, -L + t]], [[-L, y0, L - t], [L, yt, L]], [[-L, y0, -L], [-L + t, yt, L]], [[L - t, y0, -L], [L, yt, L]]] as [Vec3, Vec3][]) out.push(tint(box(a, b), WHITE));
+      out.push(tint(box([-L - 25, yt - t, -L - 25], [L + 25, yt, L + 25]).cut(box([-L + t, yt - 2 * t, -L + t], [L - t, yt + 1, L - t])) as S, WHITE));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x = sx * (L - 22), z = sz * (L - 22);
+        out.push(tint(box([x - 20, 0, z - 1.5], [x + 20, y0, z + 1.5]).cut(cyl(3, [x, 30, z - 3], [x, 30, z + 3])) as S, WHITE));
+      }
+    }
+    if (C.base) out.push(tint(box([-C.Lt / 2 - 50, -2, -C.Lt / 2 - 50], [C.Lt / 2 + 50, 0, C.Lt / 2 + 150]), GALV));
     return out;
   },
   scroll_real: (p) => {

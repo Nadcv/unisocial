@@ -34,6 +34,7 @@ const VARIANTS: [string, Params[]][] = [
   ["scroll_real", [{}, { D: 180, H: 320, color: "#3d4650", suc: '1-1/8"' }]],
   ["receiver_rotalock", [{}, { D: 100, L: 200, size: '3/8"', osize: '5/8"' }]],
   ["drier_flare", [{}, { conn: "odf", clip: "no", size: '1/4"' }, { size: '7/8"', D: 110, L: 250 }]],
+  ["round_coil_unit", [{}, { tray: "no", nh: 0, rows: 3 }, { D: 1400, Hc: 500, base: "yes", rows: 10, nh: 9, gw: 400 }]],
   ["sight_glass_flare", [{}, { conn: "odf", size: '7/8"' }]],
   ["txv_kit", [{}, { opath: "", spath: "x", epath: "" }, { osize: '1/2"', ssize: '1-1/8"', opath: "0,-20,0; 20,0,0; 0,0,20", spath: "100,0,0" }, { opath: "0,-5,0; 5,0,0; 0,5,5", epath: "3,0,0; 0,0,-3" }]],
   ["solenoid_round", [{}, { coil: "yes" }, { size: '1-1/8"', size2: '7/8"', Ls: 25 }, { size: '1/4"', size2: '1/4"', coil: "yes" }]],
