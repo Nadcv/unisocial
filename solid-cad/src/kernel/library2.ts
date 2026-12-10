@@ -339,6 +339,25 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
   return out;
 }
 
+// ---- aparelhos de calha DIN (y 0..H com o encaixe na calha a meia altura, z = 0 na face da calha)
+const dinClip = (W: number, H: number): S => tint(box([-W / 2 + 0.6, H / 2 - 7.6, -7.5], [W / 2 - 0.6, H / 2 + 7.6, 0]), "#3a3c40");
+/** cabeça de parafuso de borne (fenda cruzada) virada para +z */
+const screwHead = (x: number, y: number, z: number, r = 2.6): S =>
+  tint(cyl(r, [x, y, z - 1.5], [x, y, z]).cut(box([x - r - 1, y - 0.35, z - 0.7], [x + r + 1, y + 0.35, z + 1])).cut(box([x - 0.35, y - r - 1, z - 0.7], [x + 0.35, y + r + 1, z + 1])) as S, "#c9ccce");
+/** bloco de terminais de encaixe (verde) com aberturas para os fios em ±y e parafusos à frente */
+const plugBlock = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, up: boolean, col = "#2f9e57"): S[] => {
+  const n = Math.max(1, Math.round((x1 - x0) / 5.08)), pw = (x1 - x0) / n, out: S[] = [];
+  let b = box([x0, y0, z0], [x1, y1, z1]);
+  for (let k = 0; k < n; k++) {
+    const cx = x0 + (k + 0.5) * pw, yo = up ? y1 : y0;
+    b = b.cut(box([cx - pw * 0.3, up ? yo - 3 : yo - 1, z0 + (z1 - z0) * 0.2], [cx + pw * 0.3, up ? yo + 1 : yo + 3, z0 + (z1 - z0) * 0.6])) as S;
+    b = b.cut(cyl(pw * 0.32, [cx, (y0 + y1) / 2, z1 - 1.5], [cx, (y0 + y1) / 2, z1 + 1])) as S;
+    out.push(tint(cyl(pw * 0.28, [cx, (y0 + y1) / 2, z1 - 2.5], [cx, (y0 + y1) / 2, z1 - 1.2]), "#c9ccce"));
+  }
+  out.unshift(tint(b, col));
+  return out;
+};
+
 export const BUILDERS2: Record<string, Builder> = {
   access_valve: (p, ports) => schraderGeom(p, ports),
   // ---------------------------------------------------------- cobre
@@ -836,6 +855,100 @@ export const BUILDERS2: Record<string, Builder> = {
     }
     return out;
   },
+  contactor: (p) => {
+    const W = Math.max(18, Number(p.W) || 45), H = 85, out: S[] = [], GR = "#8a8e93", DK = "#55595e";
+    // corpo em degraus: base larga, meio com os bornes e frente com a janela de identificação
+    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 38]).cut(box([-W / 2 - 1, -1, 30], [W / 2 + 1, 13, 39])).cut(box([-W / 2 - 1, H - 13, 30], [W / 2 + 1, H + 1, 39])) as S, GR));
+    out.push(tint(box([-W / 2 + 1, 14, 38], [W / 2 - 1, H - 14, 62]), GR), tint(box([-W / 2 + 4, 24, 62], [W / 2 - 4, H - 24, 76]), DK));
+    out.push(tint(box([-W / 2 + 6, H / 2 - 9, 76], [W / 2 - 6, H / 2 + 9, 76.6]), "#eef0f1"), tint(box([-W / 2 + 6, H / 2 + 9.5, 76], [W / 2 - 6, H / 2 + 12, 76.6]), "#d63b33"));
+    out.push(tint(box([-3, H / 2 - 4, 76], [3, H / 2 + 4, 78.5]), "#2c2e31")); // indicador de manobra
+    // bornes de parafuso em cima (1-3-5 + A1) e em baixo (2-4-6 + A2)
+    const nm = 3, pw = (W - 6) / (nm + 1);
+    for (const top of [true, false]) for (let k = 0; k <= nm; k++) {
+      const x = -W / 2 + 3 + (k + 0.5) * pw, y = top ? H - 7 : 7;
+      out.push(tint(box([x - pw * 0.32, top ? H - 1.2 : -0.2, 14], [x + pw * 0.32, top ? H + 0.2 : 1.2, 24]), "#1d1e20"));
+      out.push(screwHead(x, y, 30, Math.min(2.8, pw * 0.3)));
+    }
+    if (p.aux === "front") {
+      out.push(tint(box([-W / 2 + 2, 20, 76], [W / 2 - 2, H - 20, 96]), "#9a9ea3"));
+      for (const y of [26, H - 26]) for (const x of [-W / 4, W / 4]) out.push(screwHead(x, y, 96, 2.2));
+    }
+    out.push(dinClip(W, H));
+    return out;
+  },
+  motor_breaker: (p) => {
+    const W = 45, H = 90, out: S[] = [], GR = "#6c7075", na = p.aux === "2" ? 2 : p.aux === "1" ? 1 : 0;
+    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 45]).cut(box([-W / 2 - 1, -1, 36], [W / 2 + 1, 14, 46])).cut(box([-W / 2 - 1, H - 14, 36], [W / 2 + 1, H + 1, 46])) as S, GR));
+    out.push(tint(box([-W / 2 + 1, 15, 45], [W / 2 - 1, H - 15, 72]), GR));
+    out.push(tint(box([-W / 2 + 1, H - 24, 72], [W / 2 - 1, H - 15, 72.6]), "#d63b33")); // faixa vermelha de cima
+    // manípulo rotativo preto com barra, mostrador de regulação e botão de teste
+    out.push(tint(cyl(15, [0, 48, 72], [0, 48, 74]), "#3a3d41"), tint(cyl(12, [0, 48, 74], [0, 48, 80]), "#1d1e20"));
+    out.push(tint(box([-3.5, 36, 80], [3.5, 60, 87]), "#1d1e20"), tint(box([-0.6, 52, 86.9], [0.6, 59, 87.3]), "#f0f0f0"));
+    out.push(tint(cyl(6.5, [-8, 24, 72], [-8, 24, 73.5]), "#b7bbbf"), tint(box([-8.4, 20, 73.5], [-7.6, 28, 74.2]), "#2a2c2f"), tint(box([7, 21, 72], [14, 27, 75]), "#1d1e20"));
+    for (const top of [true, false]) for (const x of [-13, 0, 13]) {
+      out.push(tint(box([x - 4, top ? H - 1.2 : -0.2, 16], [x + 4, top ? H + 0.2 : 1.2, 28]), "#1d1e20"));
+      out.push(screwHead(x, top ? H - 7 : 7, 36));
+    }
+    // blocos de contactos auxiliares encostados à direita
+    for (let a = 0; a < na; a++) {
+      const x0 = W / 2 + a * 9;
+      out.push(tint(box([x0, 4, 0], [x0 + 9, H - 4, 58]), "#7a7e83"));
+      for (const y of [12, H - 12]) out.push(screwHead(x0 + 4.5, y, 58, 2.2));
+      out.push(tint(box([x0 + 1, H / 2 - 8, 58], [x0 + 8, H / 2 + 8, 58.5]), "#eef0f1"));
+    }
+    out.push(dinClip(W, H));
+    return out;
+  },
+  power_supply: (p) => {
+    const W = Math.max(18, Number(p.W) || 36), H = 90, out: S[] = [], WH = "#e8eaeb";
+    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 52]).cut(box([-W / 2 - 1, -1, 44], [W / 2 + 1, 18, 53])).cut(box([-W / 2 - 1, H - 18, 44], [W / 2 + 1, H + 1, 53])) as S, WH));
+    out.push(tint(box([-W / 2 + 0.5, 19, 52], [W / 2 - 0.5, H - 19, 92]), WH));
+    for (let y = 22; y < H - 22; y += 3) out.push(tint(box([-W / 2 + 0.3, y, 20], [-W / 2 + 0.6, y + 1.4, 48]), "#c4c8cb")); // grelha lateral
+    out.push(tint(box([-W / 2 + 3, H / 2 - 12, 92], [W / 2 - 3, H / 2 + 14, 92.4]), "#f7f7f5")); // etiqueta
+    out.push(tint(cyl(1.4, [-W / 4, H - 24, 92], [-W / 4, H - 24, 93]), "#38c172"), tint(cyl(2.2, [W / 4, H - 24, 92], [W / 4, H - 24, 93]), "#9aa0a5"));
+    // bornes: saída em cima (+ −), entrada em baixo (L N)
+    for (const top of [true, false]) for (const x of [-W / 4, W / 4]) {
+      out.push(tint(box([x - 3.5, top ? H - 1.2 : -0.2, 30], [x + 3.5, top ? H + 0.2 : 1.2, 40]), "#1d1e20"));
+      out.push(screwHead(x, top ? H - 9 : 9, 44, 2.4));
+    }
+    out.push(dinClip(W, H));
+    return out;
+  },
+  ref_controller_din: (p) => {
+    const W = Number(p.W) || 210, H = 110, out: S[] = [], BLK = "#1c1d1f", DK = "#121314";
+    const ns = Math.max(3, Math.round(W / 18));
+    // caixa preta em degraus com faixa do mostrador
+    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 34]).cut(box([-W / 2 - 1, -1, 22], [W / 2 + 1, 14, 35])).cut(box([-W / 2 - 1, H - 14, 22], [W / 2 + 1, H + 1, 35])) as S, BLK));
+    out.push(tint(box([-W / 2 + 1, 15, 34], [W / 2 - 1, H - 15, 56]), BLK));
+    out.push(tint(box([-W / 2 + 3, H / 2 - 13, 56], [W / 2 - 3, H / 2 + 13, 56.4]), DK));
+    const dw = Math.min(70, W * 0.32);
+    out.push(tint(box([W / 2 - 52 - dw, H / 2 - 9, 56.3], [W / 2 - 52, H / 2 + 9, 56.8]), "#5a1010")); // mostrador (vermelho escuro)
+    for (let k = 0; k < 3; k++) out.push(tint(box([W / 2 - 52 - dw + 6 + k * (dw - 12) / 3, H / 2 - 6, 56.8], [W / 2 - 52 - dw + 4 + (k + 1) * (dw - 12) / 3, H / 2 + 6, 57]), "#d02a1d"));
+    for (let k = 0; k < 3; k++) { const y = H / 2 + 9 - k * 9; out.push(tint(cyl(3.6, [W / 2 - 30, y, 56], [W / 2 - 30, y, 59]), "#2c2e31")); }
+    out.push(tint(box([-W / 2 + 8, H - 26, 56], [-W / 2 + 8 + Math.min(80, W * 0.38), H - 20, 56.4]), "#f2f2f2")); // etiqueta
+    // terminais de encaixe em cima (sondas, comunicação) e em baixo (alimentação, saídas)
+    const gw = (W - 12) / ns;
+    for (let k = 0; k < ns; k++) {
+      const x0 = -W / 2 + 6 + k * gw;
+      if (k % 4 !== 3) out.push(...plugBlock(x0 + 0.6, x0 + gw - 0.6, H - 12, H, 12, 22, true));
+      if (k % 3 !== 2) out.push(...plugBlock(x0 + 0.6, x0 + gw - 0.6, 0, 12, 12, 22, false));
+    }
+    out.push(dinClip(W, H));
+    return out;
+  },
+  eev_driver_din: (p) => {
+    const W = Number(p.W) || 70, H = 110, out: S[] = [], GR = "#dfe2e5";
+    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 30]).cut(box([-W / 2 - 1, -1, 20], [W / 2 + 1, 14, 31])).cut(box([-W / 2 - 1, H - 14, 20], [W / 2 + 1, H + 1, 31])) as S, GR));
+    out.push(tint(box([-W / 2 + 1, 15, 30], [W / 2 - 1, H - 15, 46]), GR), tint(box([-W / 2 + 3, 30, 46], [W / 2 - 3, H - 30, 58]), GR));
+    out.push(tint(box([-W / 2 + 5, 33, 58], [W / 2 - 5, H - 33, 58.4]), "#c3c8cd")); // janela prateada
+    for (let k = 0; k < 4; k++) out.push(tint(cyl(1.3, [-W / 2 + 12 + k * (W - 24) / 3, H - 38, 58], [-W / 2 + 12 + k * (W - 24) / 3, H - 38, 59]), k === 0 ? "#38c172" : "#e0a33a"));
+    out.push(...plugBlock(-W / 2 + 3, -W / 2 + 3 + 15.2, H - 12, H, 10, 20, true, "#e57a2c"));
+    out.push(...plugBlock(-W / 2 + 21, W / 2 - 3, H - 12, H, 10, 20, true));
+    out.push(...plugBlock(-W / 2 + 3, W / 2 - 18, 0, 12, 10, 20, false));
+    out.push(...plugBlock(W / 2 - 16, W / 2 - 3, 0, 12, 10, 20, false));
+    out.push(dinClip(W, H));
+    return out;
+  },
   grommet: (p) => {
     const G = gromDims(p), { D, ri, Ro, Rb, g, f, fb } = G, out: S[] = [], r = D / 2;
     const col = p.color === "grey" ? "#8f959a" : p.color === "white" ? "#eef0ef" : "#1f2022";
@@ -917,7 +1030,7 @@ export const BUILDERS2: Record<string, Builder> = {
   terminal_block: (p) => {
     const out: S[] = [], { w, s, four, hl } = tbDims(p), n = Math.max(1, Math.round(Number(p.count) || 1));
     const GREY = "#9ea3a7", BLUE = "#2b78b9", GREEN = "#3f9b45", YEL = "#e2c531", ORA = "#ef7a2c", WHITE = "#f3f4f5", MET = "#c9ccce";
-    const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, screw = p.conn === "screw";
+    const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse", screw = p.conn === "screw" || fuse;
     // posições das entradas (distância ao centro) de cada lado
     const ent = four ? [12.5 * s, 19.5 * s] : [12.5 * s];
     // perfil do borne (sem furos), x de 0 a ww
@@ -944,10 +1057,10 @@ export const BUILDERS2: Record<string, Builder> = {
     const x0 = -(n * w + extra) / 2 + (p.ends === "stops" ? 9.5 : 0);
     for (let i = 0; i < n; i++) {
       const x = x0 + i * w;
-      const col = p.pattern === "blue" ? BLUE : p.pattern === "alt" && i % 2 === 1 ? BLUE : p.pattern === "pe" && i === n - 1 ? GREEN : GREY;
-      const shape = col === GREY ? tGrey : (tOther ??= body(wn, true));
+      const col = fuse ? "#26282b" : p.pattern === "earth" ? GREEN : p.pattern === "blue" ? BLUE : p.pattern === "alt" && i % 2 === 1 ? BLUE : p.pattern === "pe" && i === n - 1 ? GREEN : GREY;
+      const shape = col === GREY || fuse ? tGrey : (tOther ??= body(wn, true));
       out.push(tint(shape.clone().translate([x, 0, 0]) as S, col));
-      if (col === GREEN) out.push(tint(box([x + 0.05, yc - hl + 0.5, zb - 3 * s], [x + wn - 0.05, yc + hl - 0.5, zb - 1.2 * s]), YEL));
+      if (col === GREEN && !fuse) out.push(tint(box([x + 0.05, yc - hl + 0.5, zb - 3 * s], [x + wn - 0.05, yc + hl - 0.5, zb - 1.2 * s]), YEL));
       const cx = x + wn / 2;
       if (!screw) for (const sg of [-1, 1]) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
       else for (const sg of [-1, 1]) for (const d of ent) {
@@ -956,7 +1069,11 @@ export const BUILDERS2: Record<string, Builder> = {
       }
       // contacto metálico à vista no fundo das entradas
       for (const sg of [-1, 1]) for (const d of ent) if (!screw) out.push(tint(box([x + wn * 0.25, yc + sg * d - 2.2 * s, 12 * s], [x + wn * 0.75, yc + sg * d + 2.2 * s, 13 * s]), MET));
-      if (p.markers !== "no") out.push(tint(box([x + wn * 0.15, yc - 4.6 * s, zt - 0.6], [x + wn * 0.85, yc + 4.6 * s, zt + 1.2 * s]), WHITE));
+      if (fuse) {
+        // alavanca basculante do porta-fusível com janela do fusível
+        out.push(tint(box([x + wn * 0.08, yc - 9 * s, zt - 1], [x + wn * 0.92, yc + 9 * s, zt + 7 * s]), "#1a1b1d"));
+        out.push(tint(box([x + wn * 0.3, yc - 3 * s, zt + 7 * s - 0.2], [x + wn * 0.7, yc + 3 * s, zt + 7 * s + 0.4]), "#f0f0f0"));
+      } else if (p.markers !== "no") out.push(tint(box([x + wn * 0.15, yc - 4.6 * s, zt - 0.6], [x + wn * 0.85, yc + 4.6 * s, zt + 1.2 * s]), WHITE));
     }
     // tampa final e batentes
     if (p.ends === "cover" || p.ends === "stops") out.push(tint(body(1.6, false).translate([x0 + n * w - 0.25, 0, 0]) as S, GREY));

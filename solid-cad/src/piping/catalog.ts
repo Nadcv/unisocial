@@ -73,6 +73,13 @@ export const TUBE_LINES: [string, string][] = [
   ["power", "Elétrico — potência"],
   ["control", "Elétrico — comando"],
   ["sensor", "Elétrico — sonda / comunicação"],
+  ["wire_brown", "Fio de quadro castanho (fase)"],
+  ["wire_blue", "Fio de quadro azul (neutro)"],
+  ["wire_gy", "Fio de quadro verde/amarelo (terra)"],
+  ["wire_black", "Fio de quadro preto"],
+  ["wire_grey", "Fio de quadro cinzento"],
+  ["wire_yellow", "Fio de quadro amarelo (comando)"],
+  ["wire_red", "Fio de quadro vermelho (24 V DC)"],
   ["other", "Outra"],
 ];
 
@@ -89,6 +96,13 @@ export const LINE_COLOR: Record<string, string> = {
   power: "#2b2d30",
   control: "#4b5a6a",
   sensor: "#6b7f3a",
+  wire_brown: "#7a4527",
+  wire_blue: "#2f63b8",
+  wire_gy: "#4f9a3c",
+  wire_black: "#1d1e20",
+  wire_grey: "#8d9298",
+  wire_yellow: "#e2c531",
+  wire_red: "#c8352c",
 };
 
 export const COPPER_COLOR = "#c27a3e";
@@ -144,6 +158,10 @@ export const CABLE_SIZES: CableSize[] = [
   cable("5G16", "H07RN-F", 25.5, 5, 16, 1200, "Alimentação geral (quadro principal)"),
   cable("2x1.5", "LiYCY", 7.2, 2, 1.5, 70, "Sinal 4–20 mA / 0–10 V blindado"),
   cable("2x1", "YCY-JZ", 6.4, 2, 1, 55, "Botoneiras e alarmes"),
+  cable("1x0.75", "H05V-K", 2.4, 1, 0.75, 11, "Fio de quadro (comando / sinal)"),
+  cable("1x1", "H05V-K", 2.6, 1, 1, 14, "Fio de quadro (comando)"),
+  cable("1x1.5", "H07V-K", 3.0, 1, 1.5, 19, "Fio de quadro (cablagem interna)"),
+  cable("1x2.5", "H07V-K", 3.6, 1, 2.5, 30, "Fio de quadro (potência)"),
   dataCable("CAT6-UTP", "Cabo U/UTP Cat6", 6.2, "4 pares AWG23", 40, "Rede Ethernet até 1 Gbit/s (90 m)"),
   dataCable("CAT6A-FUTP", "Cabo F/UTP Cat6A", 7.2, "4 pares AWG23 blindado", 55, "Rede Ethernet 10 Gbit/s, PoE, ITED"),
   dataCable("CAT7-SFTP", "Cabo S/FTP Cat7", 7.8, "4 pares AWG22 blindado", 65, "Rede 10 Gbit/s em ambiente com interferências"),

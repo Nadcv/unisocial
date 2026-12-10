@@ -5,6 +5,7 @@
 import type { Project, RefrigDesign } from "./types.ts";
 import { refrigerationExample } from "./exampleRefrigeration.ts";
 import { unitPipingProject } from "./exampleUnitPiping.ts";
+import { panelPlateProject } from "./examplePanelPlate.ts";
 import { centralExample, electricalExample, refrigerationExample as refrigerationSchematic } from "../schematic/examples.ts";
 
 export interface ProjectTemplate {
@@ -82,6 +83,17 @@ export const TEMPLATES: ProjectTemplate[] = [
       sch.name = `${pr.name} — esquema frigorífico`;
       el.name = `${pr.name} — esquema elétrico`;
       pr.docs.push(sch, el);
+      return pr;
+    },
+  },
+  {
+    id: "panel_plate",
+    name: "Placa de comando da unidade (cablada)",
+    desc: "Placa de montagem em L com calha DIN: controlador com mostrador, driver da válvula eletrónica, fonte 24 V, contactor, disjuntor-motor, réguas de bornes e fusíveis, e os fios de quadro — tudo editável.",
+    build: () => {
+      const pr = panelPlateProject(), el = electricalExample();
+      el.name = `${pr.name} — esquema elétrico`;
+      pr.docs.push(el);
       return pr;
     },
   },

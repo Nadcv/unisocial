@@ -445,7 +445,7 @@ class App implements AppCtx {
                 close();
                 this.builds.clear();
                 this.store.replace(t.build());
-                toast(t.id === "unit_piping" ? `Projeto "${t.name}" criado: montagem com tubos editáveis, desenho com tabela de dobras, esquemas e cálculo frigorífico.` : `Projeto "${t.name}" criado: montagem, desenho, esquemas e cálculo frigorífico.`, "ok");
+                toast(t.id === "panel_plate" ? `Projeto "${t.name}" criado: placa de montagem com aparelhos e fios de quadro editáveis, desenho com lista de materiais e de cabos, e esquema elétrico.` : t.id === "unit_piping" ? `Projeto "${t.name}" criado: montagem com tubos editáveis, desenho com tabela de dobras, esquemas e cálculo frigorífico.` : `Projeto "${t.name}" criado: montagem, desenho, esquemas e cálculo frigorífico.`, "ok");
               },
             },
             icon("refrig"),

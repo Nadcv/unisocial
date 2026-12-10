@@ -553,10 +553,7 @@ const BUILDERS: Record<string, Builder> = {
     const W = 18 * Math.max(1, Math.round(n(p, "poles")));
     return [box([-W / 2, 0, 0], [W / 2, 90, 45]), box([-W / 2, 25, 45], [W / 2, 65, 70]), box([-W / 2 + 4, 40, 70], [W / 2 - 4, 50, 78]), box([-W / 2 - 2, 37.5, -7.5], [W / 2 + 2, 52.5, 0])];
   },
-  contactor: (p) => {
-    const W = n(p, "W");
-    return [box([-W / 2, 0, 0], [W / 2, 85, 60]), box([-W / 2 + 3, 20, 60], [W / 2 - 3, 65, 80]), box([-W / 2 - 2, 35, -7.5], [W / 2 + 2, 50, 0])];
-  },
+
   capacitor: (p, ports) => {
     const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
     if (p.shape === "cyl") {
@@ -581,7 +578,6 @@ const BUILDERS: Record<string, Builder> = {
   },
   // aparelhos de calha DIN: X largura, Y altura, Z para fora da calha (encaixe em Z < 0)
   rcd: (p) => [...din(18 * Math.max(2, Math.round(n(p, "poles"))), 90, 70), box([-4, 60, 70], [4, 68, 74])],
-  motor_breaker: () => [...din(45, 90, 80), cyl(14, [0, 50, 80], [0, 50, 86]), box([-3, 50, 86], [3, 64, 92])],
   fuse_holder: (p) => din(17.5 * Math.max(1, Math.round(n(p, "poles"))), 81, 60),
   din_rail: (p) => {
     const Ln = n(p, "L");
@@ -596,7 +592,6 @@ const BUILDERS: Record<string, Builder> = {
     const s0 = 60 + Math.sqrt(n(p, "VA")) * 4;
     return [box([-s0 / 2, 0, -s0 * 0.4], [s0 / 2, 8, s0 * 0.4]), box([-s0 * 0.4, 8, -s0 * 0.3], [s0 * 0.4, s0 * 0.85, s0 * 0.3]), cyl(s0 * 0.28, [-s0 * 0.3, s0 * 0.45, 0], [s0 * 0.3, s0 * 0.45, 0]), box([-s0 * 0.45, s0 * 0.85, -12], [s0 * 0.45, s0 * 0.85 + 14, 12])];
   },
-  power_supply: (p) => din(n(p, "W"), 90, 100),
   phase_relay: (p) => din(n(p, "W"), 90, 60),
   aux_relay: (p) => [...din(n(p, "W"), 90, 65), ...(p.type === "timer" ? [cyl(6, [0, 55, 65], [0, 55, 72])] : [])],
   energy_meter: (p) => [...din(18 * Math.max(1, Math.round(n(p, "modules"))), 90, 65), box([-25, 50, 65], [25, 66, 66])],
