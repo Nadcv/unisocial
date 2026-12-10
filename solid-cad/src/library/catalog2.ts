@@ -770,6 +770,16 @@ export function flareNutDims(p: Params) {
   return { sz, F, L0, pitch, type, o, Dt, H, hb, tube, len };
 }
 
+/** bucha de plástico de encaixe (porca de expansão) para furo redondo em chapa: parafuso → [furo da chapa, Ø cabeça, altura da cabeça, comprimento, furo do parafuso] */
+export const SNAPBUSH_SIZES: Record<string, [number, number, number, number, number]> = {
+  "3": [6, 10, 1.4, 9, 2.4], "3.5": [7, 11.5, 1.5, 10, 2.8], "4": [8, 13, 1.6, 11, 3.2], "5": [10, 16, 1.8, 13, 4], "6": [12, 19, 2, 15, 4.8], "8": [14, 22, 2.2, 18, 6.3],
+};
+export function snapBushDims(p: Params) {
+  const k = SNAPBUSH_SIZES[String(p.size)] ? String(p.size) : "4", [hole, Dh, hh, L, ds] = SNAPBUSH_SIZES[k];
+  const t = Math.max(0.5, Math.min(4, Number(p.t) || 1)), head = String(p.head ?? "round");
+  return { k, hole, Dh, hh, L, ds, t, head, panel: p.panel === "yes" };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1024,6 +1034,29 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#cfae4c",
     mass: (p) => { const N = flareNutDims(p); return Math.round((N.F ** 2 * N.H * 0.866 * 8.5e-6 * 0.55 + (N.tube ? N.len * N.o * 0.00025 : 0)) * 1000) / 1000; },
+  },
+  {
+    id: "snap_bush",
+    cat: "mechanical",
+    name: t3("Bucha de plástico de encaixe (porca de expansão para chapa)", "Plastic snap-in bush (expansion nut for sheet metal)", "Casquillo de plástico a presión (tuerca de expansión)"),
+    desc: t3(
+      "Bucha de nylon que se enfia num furo redondo da chapa e prende com as patilhas: cabeça redonda (ou de aba larga), corpo partido em quatro pétalas com dente de retenção por baixo da chapa e ponta boleada, furo no meio para o parafuso autorroscante (que abre as pétalas ao apertar). Do parafuso de 3 a 8 mm, furo da chapa de 6 a 14 mm; espessura da chapa à escolha e chapa de exemplo opcional. Cinzenta, branca ou preta.",
+      "Nylon bush pushed into a round sheet-metal hole and held by its fingers: round (or wide) head, body split into four petals with a retaining barb under the sheet and rounded tip, centre hole for the self-tapping screw (which spreads the petals). Screws 3 to 8 mm, sheet hole 6 to 14 mm; sheet thickness to choose, optional sample sheet. Grey, white or black.",
+      "Casquillo de nylon a presión para agujero redondo en chapa, con cuatro pétalas y agujero para tornillo autorroscante. De 3 a 8 mm.",
+    ),
+    keywords: "bucha plastico nylon encaixe pressao porca expansao chapa furo redondo petalas patilhas parafuso autorroscante clip fixacao painel snap in bush expansion nut push rivet casquillo",
+    web: t3("bucha de plástico de encaixe para chapa", "plastic snap-in expansion nut", "casquillo de plástico a presión"),
+    params: [
+      P.select("size", t3("Parafuso / furo da chapa", "Screw / sheet hole", "Tornillo / agujero"), "4", Object.entries(SNAPBUSH_SIZES).map(([k, v]): [string, T3] => [k, t3(`Parafuso ${k.replace(".", ",")} mm · furo Ø${v[0]}`, `${k} mm screw · Ø${v[0]} hole`, `Tornillo ${k.replace(".", ",")} mm · agujero Ø${v[0]}`)])),
+      P.num("t", t3("Espessura da chapa", "Sheet thickness", "Espesor de la chapa"), 1, "mm", 0.5, 4, 0.1),
+      P.select("head", t3("Cabeça", "Head", "Cabeza"), "round", [["round", t3("Redonda", "Round", "Redonda")], ["wide", t3("Aba larga e fina", "Wide thin flange", "Ala ancha")]]),
+      P.select("panel", t3("Chapa de exemplo", "Sample sheet", "Chapa de ejemplo"), "no", [["no", t3("Só a bucha", "Bush only", "Solo el casquillo")], ["yes", t3("Com chapa furada", "With drilled sheet", "Con chapa")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#b9bcb7", [["#b9bcb7", t3("Cinzenta", "Grey", "Gris")], ["#ecebe6", t3("Branca (natural)", "White (natural)", "Blanca")], ["#26282b", t3("Preta", "Black", "Negra")]]),
+    ],
+    ports: () => [],
+    color: "#b9bcb7",
+    colorOf: (p) => String(p.color || "#b9bcb7"),
+    mass: (p) => { const B = snapBushDims(p); return Math.round((B.Dh ** 2 * B.hh + B.hole ** 2 * B.L * 0.6) * 0.785 * 1.14e-6 * 1000) / 1000; },
   },
   {
     id: "flare_union",

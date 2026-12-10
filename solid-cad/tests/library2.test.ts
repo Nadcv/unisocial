@@ -73,6 +73,7 @@ const VARIANTS: [string, Params[]][] = [
   ["eev_inline", [{}, { size: "xs", stator: "plug" }, { size: "xl", stator: "none" }, { size: "s", len: 3000 }, { size: "l", stator: "plug" }]],
   ["access_valve", [{}, { mount: "stub", len: 120, stubOd: "6", flare: "1/4\"" }, { mount: "stub", len: 200, stubOd: "12.7", flare: "3/8\"", cap: "brass" }, { mount: "tee", flare: "5/16\"", cap: "blue" }, { mount: "npt", flare: "3/8\"", cap: "red" }, { mount: "stub", stubOd: "7.94", flare: "5/16\"", len: 8 }]],
   ["flare_nut", [{}, { size: "1/4\"", type: "long", tube: "yes" }, { size: "3/4\"", type: "cap" }, { size: "5/8\"", tube: "yes", len: 300 }, { size: "5/16\"", type: "long" }, { size: "1/2\"", type: "cap", tube: "yes" }]],
+  ["snap_bush", [{}, { size: "3", t: 0.5, head: "wide" }, { size: "8", t: 4, panel: "yes" }, { size: "5", panel: "yes", color: "#26282b" }]],
   ["grommet", [{}, { size: "6", type: "closed" }, { size: "63", cable: "yes", panel: "yes", t: 5 }, { size: "custom", D: 120, color: "white" }, { size: "custom", D: 5, type: "closed" }]],
   ["membrane_grommet", [{}, { style: "low", size: "M40", cable: "yes", od: 20 }, { style: "low", size: "M16" }, { size: "M63", cable: "yes", od: 30, panel: "yes", color: "black" }, { size: "M16", t: 4, cable: "yes", od: 1 }]],
   ["lever_connector", [{}, { ways: "10", series: "10", levers: "open", wire: "10", colour: "ge" }, { ways: "3", series: "6", levers: "first", wires: "one", colour: "blue" }, { ways: "5", wires: "none" }]],

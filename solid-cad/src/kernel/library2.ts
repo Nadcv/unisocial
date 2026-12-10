@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1658,6 +1658,30 @@ export const BUILDERS2: Record<string, Builder> = {
       const ri = o / 2 - (o > 12 ? 1 : 0.8);
       out.push(tint(pipe(o / 2, ri, [0, -N.len, 0], [0, yS, 0]), COPPER));
       out.push(tint(revolveY([[ri, yS], [o / 2, yS], [rMin - 0.1, ySeat - 0.05], [rMin - 0.1, ySeat + 0.6], [rMin - 0.1 - (o / 2 - ri) * 1.4, ySeat + 0.6]]), COPPER));
+    }
+    return out;
+  },
+  snap_bush: (p) => {
+    const B = snapBushDims(p), { hole, L, ds, t } = B, out: S[] = [];
+    const r = hole / 2 - 0.1, ri = ds / 2, Dh = B.head === "wide" ? B.Dh * 1.35 : B.Dh, hh = B.head === "wide" ? B.hh * 0.7 : B.hh;
+    const R0 = Dh / 2, rb = r + Math.max(0.6, hole * 0.08), yb = -t - 0.3, sw = Math.max(0.9, hole * 0.12);
+    // cabeça (boleada por cima), corpo com dente de retenção por baixo da chapa e ponta boleada
+    const prof: ([number, number] | { mid: [number, number]; arc: [number, number] })[] = [
+      [ri, hh], [R0 - hh * 0.9, hh], { mid: [R0 - hh * 0.26, hh * 0.74], arc: [R0, 0.15] }, [R0 - 0.15, 0], [r, 0], [r, yb], [rb, yb - 0.25], [r + 0.15, -L * 0.62],
+      { mid: [r * 0.82, -L * 0.9], arc: [ri + 0.5, -L] }, [ri, -L],
+    ];
+    let b = revolveY(prof as never);
+    // quatro rasgos que separam as pétalas (até perto da chapa)
+    const ys = Math.min(yb - 0.8, -L * 0.3);
+    for (const a of [0, 90]) b = b.cut(box([-hole, -L - 1, -sw / 2], [hole, ys, sw / 2]).rotate(a + 45, [0, 0, 0], [0, 1, 0]) as S) as S;
+    // furo do parafuso, com boca escareada na cabeça
+    b = b.cut(revolveY([[0, -L - 1], [ri, -L - 1], [ri, hh - 0.6], [ri + 0.6, hh + 0.01], [ri + 0.6, hh + 1], [0, hh + 1]])) as S;
+    // pequeno resto do jito de injeção na borda da cabeça
+    b = b.fuse(cyl(0.45, [R0 - 0.3, hh * 0.45, 0], [R0 + 0.5, hh * 0.45, 0])) as S;
+    out.push(b);
+    if (B.panel) {
+      const w = Math.max(30, Dh * 2.4);
+      out.push(tint(box([-w / 2, -t, -w / 2], [w / 2, 0, w / 2]).cut(cyl(hole / 2, [0, -t - 1, 0], [0, 1, 0])) as S, "#c3c8cd"));
     }
     return out;
   },
