@@ -74,6 +74,16 @@ class App implements AppCtx {
     this.store.subscribe(() => this.onStore());
     this.onStore();
     window.addEventListener("keydown", (e) => this.onKey(e));
+    // No Windows o evento contextmenu chega DEPOIS de largar o botão: o menu do programa já está
+    // aberto e o browser abria o seu por cima. Fora das caixas de texto, só aparece o do programa.
+    window.addEventListener(
+      "contextmenu",
+      (e) => {
+        const t = e.target as HTMLElement | null;
+        if (!t?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']")) e.preventDefault();
+      },
+      true,
+    );
     window.addEventListener("beforeunload", () => this.store.save());
   }
 
