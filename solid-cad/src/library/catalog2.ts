@@ -592,6 +592,17 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** válvula de expansão eletrónica de corpo cilíndrico: orifício → Ø corpo, Ø caneca, altura caneca, entrada, saída */
+export const EEVC_SIZES: Record<string, [number, number, number, string, string]> = {
+  "1.0": [22, 18, 52, '1/4"', '1/4"'], "1.8": [24, 18, 52, '3/8"', '3/8"'], "2.4": [26, 20, 56, '3/8"', '1/2"'], "3.2": [28, 20, 56, '1/2"', '1/2"'],
+  "4.0": [32, 22, 60, '1/2"', '5/8"'], "5.5": [36, 26, 66, '5/8"', '7/8"'], "7.0": [42, 30, 72, '7/8"', '1-1/8"'],
+};
+export function eevcDims(p: Params) {
+  const [D, Dc, Hc, i, o] = EEVC_SIZES[String(p.orif)] ?? EEVC_SIZES["2.4"];
+  const hb = 0.9 * D + 12, yIn = hb * 0.55, yN = hb + 10, yTop = yN + Hc, coil = p.coil === "yes";
+  const cw = Dc + 22, ch = Math.min(Hc - 6, 46), cy0 = yTop - ch - 4;
+  return { D, Dc, Hc, i, o, oi: odOf(i), oo: odOf(o), hb, yIn, yN, yTop, coil, cw, ch, cy0, xIn: D / 2 + 50, yOut: 50, xCab: Dc / 2 + cw * 0.5 + 60 };
+}
 /** filtro de rede (EMI) monofásico em caixa metálica: corrente → largura (X, entre terminais), profundidade (Z), altura (Y) */
 export const EMI_SIZES: Record<string, [number, number, number]> = { "1": [50, 45, 25], "3": [58, 52, 30], "6": [68, 56, 34], "10": [80, 60, 38], "16": [95, 66, 42], "20": [110, 70, 45], "30": [130, 80, 52] };
 export function emiDims(p: Params) {
@@ -1379,6 +1390,26 @@ export const LIBRARY2: LibDef[] = [
     ports: (p) => { const F = drierDims(p); return [port("in", "Entrada", [-F.half, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [F.half, 0, 0], [1, 0, 0], p.size as string, 0)]; },
     color: "#1d1f22",
     mass: (p) => { const F = drierDims(p); return Math.round((0.25 + (F.D * F.Lc) / 25000) * 100) / 100; },
+  },
+  {
+    id: "eev_cyl",
+    cat: "valves",
+    name: t3("Válvula de expansão eletrónica de corpo cilíndrico (realista)", "Cylindrical-body electronic expansion valve (realistic)", "Válvula de expansión electrónica de cuerpo cilíndrico (realista)"),
+    desc: t3("Válvula de expansão eletrónica de motor passo a passo com corpo de latão cilíndrico, colar e caneca do rotor em inox com cordão de soldadura no topo, entrada de cobre de lado e saída de cobre em baixo (para brasar). Bobina com cabo opcional (sem bobina como vem montada na linha). Orifícios de 1,0 a 7,0 mm, ligações de 1/4\" a 1-1/8\". Sem marca.", "Stepper-motor electronic expansion valve with cylindrical brass body, collar and stainless rotor can with top weld seam, copper side inlet and bottom outlet (solder). Optional coil with cable (or without, as brazed into the line). Orifices 1.0 to 7.0 mm, connections 1/4\" to 1-1/8\". No brand.", "Válvula de expansión electrónica de motor paso a paso con cuerpo de latón cilíndrico, camisa de inox y conexiones para soldar; bobina opcional."),
+    keywords: "valvula expansao eletronica eev exv passo a passo stepper cilindrica latao inox caneca rotor bobina orificio brasar electronic expansion valve",
+    web: t3("válvula de expansão eletrónica passo a passo", "stepper electronic expansion valve", "válvula de expansión electrónica"),
+    params: [
+      P.select("orif", t3("Orifício / ligações", "Orifice / connections", "Orificio / conexiones"), "2.4", Object.entries(EEVC_SIZES).map(([k, v]): [string, T3] => [k, t3(`Ø${k.replace(".", ",")} mm · ${v[3]} × ${v[4]}`, `Ø${k} mm · ${v[3]} × ${v[4]}`, `Ø${k.replace(".", ",")} mm · ${v[3]} × ${v[4]}`)])),
+      P.select("coil", t3("Bobina", "Coil", "Bobina"), "no", [["no", t3("Sem bobina (só o corpo)", "No coil (body only)", "Sin bobina")], ["yes", t3("Com bobina e cabo", "With coil and cable", "Con bobina y cable")]]),
+    ],
+    ports: (p) => {
+      const V = eevcDims(p);
+      const ps = [port("in", `Entrada ${V.i} (brasar)`, [-V.xIn, V.yIn, 0], [-1, 0, 0], V.i, 0), port("out", `Saída ${V.o} (brasar)`, [0, -V.yOut, 0], [0, -1, 0], V.o, 0)];
+      if (V.coil) ps.push(eport("motor", "Cabo da bobina (4 fios)", [V.xCab, V.cy0 + V.ch * 0.3, 0], [1, 0, 0], 15, 6));
+      return ps;
+    },
+    color: "#c9a548",
+    mass: (p) => { const V = eevcDims(p); return Math.round((0.08 + (V.D / 30) ** 3 * 0.12 + (V.coil ? 0.15 : 0)) * 100) / 100; },
   },
   {
     id: "emi_filter",

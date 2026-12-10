@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, eevcDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -833,6 +833,27 @@ export const BUILDERS2: Record<string, Builder> = {
       const w = 30;
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
+    }
+    return out;
+  },
+  eev_cyl: (p) => {
+    const V = eevcDims(p), { D, Dc, hb, yIn, yN, yTop, oi, oo } = V, out: S[] = [];
+    const INOX = "#c3c6c9", COLL = "#a9774a", BLK = "#24272b", CAB = "#3a3d42";
+    // corpo de latão cilíndrico com chanfros, colar e caneca do rotor em inox
+    out.push(revolveY([[0, 0], [D / 2 - 1.5, 0], [D / 2, 1.5], [D / 2, hb - 1.5], [D / 2 - 1.5, hb], [0, hb]]));
+    out.push(tint(revolveY([[0, hb], [Dc / 2 + 3.5, hb], [Dc / 2 + 3.5, yN - 3], [Dc / 2 + 2, yN], [0, yN]]), COLL));
+    out.push(tint(revolveY([[0, yN - 2], [Dc / 2, yN - 2], [Dc / 2, yTop - 3], [Dc / 2 - 3, yTop], [0, yTop]]), INOX));
+    out.push(tint(pipe(Dc / 2 + 0.6, Dc / 2 - 1, [0, yTop - 5, 0], [0, yTop - 3, 0]), "#9ea2a6"));
+    for (let k = 0; k < 6; k++) out.push(tint(box([Dc / 2 - 0.2, yN + 4, -0.5], [Dc / 2 + 0.25, yTop - 8, 0.5]).rotate(k * 60 + 15, [0, 0, 0], [0, 1, 0]) as S, "#aeb2b6"));
+    // entrada de lado e saída em baixo, de cobre, com cordão de brasagem
+    out.push(tint(pipe(oi / 2, oi / 2 - 0.8, [-D / 2 + 3, yIn, 0], [-V.xIn, yIn, 0]), COPPER), tint(pipe(oi / 2 + 1.4, oi / 2, [-D / 2, yIn, 0], [-D / 2 - 3, yIn, 0]), "#c9a14a"));
+    out.push(tint(pipe(oo / 2, oo / 2 - 0.8, [0, 3, 0], [0, -V.yOut, 0]), COPPER), tint(pipe(oo / 2 + 1.4, oo / 2, [0, 0, 0], [0, -3, 0]), "#c9a14a"));
+    // bobina opcional: caixa preta enfiada na caneca, bucim e cabo
+    if (V.coil) {
+      const { cw, ch, cy0 } = V;
+      out.push(tint((RP.drawRoundedRectangle(cw, cw, 4).sketchOnPlane(new RP.Plane([0, cy0, 0], [1, 0, 0], [0, 1, 0])).extrude(ch) as S).cut(cyl(Dc / 2 + 0.4, [0, cy0 - 1, 0], [0, cy0 + ch + 1, 0])) as S, BLK));
+      out.push(tint(box([cw / 2, cy0 + 4, -8], [cw / 2 + 10, cy0 + ch * 0.55, 8]), BLK), tint(cyl(3, [cw / 2 + 10, cy0 + ch * 0.3, 0], [V.xCab, cy0 + ch * 0.3, 0]), CAB));
+      out.push(tint(box([-cw / 2 + 4, cy0 + ch - 0.01, -cw / 2 + 6], [cw / 2 - 4, cy0 + ch + 0.3, -cw / 2 + 10]), "#e8e8e2"));
     }
     return out;
   },
