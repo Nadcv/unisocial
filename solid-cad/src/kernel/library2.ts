@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -834,6 +834,41 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
     }
+    return out;
+  },
+  emi_filter: (p) => {
+    const E = emiDims(p), { W, D, H, fl, zt, yt, tab } = E, out: S[] = [];
+    const BLK = "#1b1c1e", TIN = "#d9dbd6", WHITE = "#f1f2ef";
+    const flat = new RP.Plane([0, 0, 0], [1, 0, 0], [0, 1, 0]); // plano XZ, normal +Y (y do esboço = -Z)
+    // caixa metálica com cantos arredondados e base com orelhas triangulares
+    out.push((RP.drawRoundedRectangle(W, D, 3).sketchOnPlane(flat).extrude(H) as S).translate([0, 1.2, 0]) as S);
+    const a = W * 0.42, tip = W * 0.12;
+    let base = RP.drawRoundedRectangle(W + 2, D + 2, 2).sketchOnPlane(flat).extrude(1.2) as S;
+    for (const sg of [-1, 1]) {
+      const y0 = sg * (D / 2), y1 = sg * (D / 2 + fl);
+      const ear = RP.draw([-a, y0]).lineTo([a, y0]).lineTo([tip, y1]).lineTo([-tip, y1]).close().sketchOnPlane(flat).extrude(1.2) as S;
+      base = base.fuse(ear) as S;
+      base = base.cut(cyl(2.7, [0, -1, -sg * (D / 2 + fl * 0.55)], [0, 3, -sg * (D / 2 + fl * 0.55)])) as S;
+      out.push(tint(pipe(4.8, 2.7, [0, 1.2, -sg * (D / 2 + fl * 0.55)], [0, 2.4, -sg * (D / 2 + fl * 0.55)]), "#b4b9bf"));
+    }
+    out.push(base);
+    // etiqueta branca no topo (sem marca) com linhas de texto simuladas
+    const lw = W * 0.62, ld = D * 0.6, yl = H + 1.2;
+    out.push(tint(box([-lw / 2, yl, -ld / 2], [lw / 2, yl + 0.2, ld / 2]), WHITE));
+    for (let k = 0; k < 5; k++) out.push(tint(box([-lw * 0.4, yl + 0.2, -ld * 0.38 + k * ld * 0.17], [lw * (0.05 + 0.06 * (k % 3)), yl + 0.3, -ld * 0.38 + k * ld * 0.17 + 1.6]), "#3a3c40"));
+    // terminais: casquilhos isolantes pretos e Faston (ou fios), lado LINHA +X e CARGA -X
+    for (const sx of [-1, 1]) for (const z of [-zt, zt]) {
+      const x0 = sx * W / 2;
+      out.push(tint(cyl(5.5, [x0 - sx * 1, yt, z], [x0 + sx * 6, yt, z]), BLK));
+      if (p.term === "wire") {
+        out.push(tint(cyl(1.6, [x0 + sx * 6, yt, z], [x0 + sx * (6 + tab), yt, z]), z < 0 ? "#6b4a2b" : "#2b5fb4"));
+      } else {
+        out.push(tint(box([Math.min(x0 + sx * 6, x0 + sx * (6 + tab)), yt - 0.4, z - 3.15], [Math.max(x0 + sx * 6, x0 + sx * (6 + tab)), yt + 0.4, z + 3.15]).cut(cyl(1.1, [x0 + sx * (6 + tab * 0.55), yt - 1, z], [x0 + sx * (6 + tab * 0.55), yt + 1, z])) as S, TIN));
+      }
+    }
+    // patilha de terra PE na caixa (lado LINHA)
+    const yp = yt * 0.7;
+    out.push(tint(box([W / 2 - 0.5, yp - 6, -4], [W / 2 + 4, yp + 6, 4]), TIN), tint(box([W / 2 + 4, yp - 0.4, -3.15], [W / 2 + 18, yp + 0.4, 3.15]).cut(cyl(1.1, [W / 2 + 12, yp - 1, 0], [W / 2 + 12, yp + 1, 0])) as S, TIN));
     return out;
   },
   sight_glass_flare: (p) => {

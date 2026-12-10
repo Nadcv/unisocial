@@ -592,6 +592,13 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** filtro de rede (EMI) monofásico em caixa metálica: corrente → largura (X, entre terminais), profundidade (Z), altura (Y) */
+export const EMI_SIZES: Record<string, [number, number, number]> = { "1": [50, 45, 25], "3": [58, 52, 30], "6": [68, 56, 34], "10": [80, 60, 38], "16": [95, 66, 42], "20": [110, 70, 45], "30": [130, 80, 52] };
+export function emiDims(p: Params) {
+  const [W, D, H] = EMI_SIZES[String(p.amp)] ?? EMI_SIZES["3"];
+  const fl = 12 + 0.1 * W, zt = D * 0.28, yt = H * 0.5, tab = p.term === "wire" ? 60 : 10;
+  return { W, D, H, fl, zt, yt, tab, xT: W / 2 + 6 + tab };
+}
 /** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
 export function sgDims(p: Params) {
   const o = odOf(p.size as string), Lb = 2.2 * o + 40, c = o / 2 + 11, rw = Math.max(15, o * 0.5 + 12);
@@ -1372,6 +1379,27 @@ export const LIBRARY2: LibDef[] = [
     ports: (p) => { const F = drierDims(p); return [port("in", "Entrada", [-F.half, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [F.half, 0, 0], [1, 0, 0], p.size as string, 0)]; },
     color: "#1d1f22",
     mass: (p) => { const F = drierDims(p); return Math.round((0.25 + (F.D * F.Lc) / 25000) * 100) / 100; },
+  },
+  {
+    id: "emi_filter",
+    cat: "electrical",
+    name: t3("Filtro de rede EMI monofásico (realista)", "Single-phase EMI mains filter (realistic)", "Filtro de red EMI monofásico (realista)"),
+    desc: t3("Filtro antiparasitário monofásico em caixa metálica, de 1 a 30 A: base com duas orelhas triangulares com furo de fixação, lado LINHA com fase, neutro e terra (patilha PE na caixa) e lado CARGA com fase e neutro, terminais Faston 6,3 mm em casquilhos isolantes pretos (ou fios), etiqueta branca sem marca.", "Single-phase EMI/RFI filter in metal case, 1 to 30 A: base with two triangular fixing ears, LINE side with L, N and earth (PE tab on the case) and LOAD side with L and N, 6.3 mm Faston terminals in black insulating bushes (or wire leads), blank white label.", "Filtro EMI monofásico en caja metálica de 1 a 30 A con orejas de fijación, terminales Faston y etiqueta sin marca."),
+    keywords: "filtro rede emi rfi antiparasitario ruido interferencia monofasico line filter mains filter faston linha carga line load pe terra quadro filtro de rede",
+    web: t3("filtro de rede EMI monofásico", "single phase EMI mains filter", "filtro de red EMI monofásico"),
+    params: [
+      P.select("amp", t3("Corrente nominal", "Rated current", "Corriente nominal"), "3", Object.entries(EMI_SIZES).map(([k, v]): [string, T3] => [k, t3(`${k} A · ${v[0]} × ${v[1]} × ${v[2]}`, `${k} A · ${v[0]} × ${v[1]} × ${v[2]}`, `${k} A`)])),
+      P.select("term", t3("Terminais", "Terminals", "Terminales"), "faston", [["faston", t3("Faston 6,3 mm", "6.3 mm Faston", "Faston 6,3 mm")], ["wire", t3("Fios", "Wire leads", "Cables")]]),
+    ],
+    ports: (p) => {
+      const E = emiDims(p);
+      return [
+        eport("line_l", "LINHA — fase (L)", [E.xT, E.yt, -E.zt], [1, 0, 0]), eport("line_n", "LINHA — neutro (N)", [E.xT, E.yt, E.zt], [1, 0, 0]), eport("pe", "Terra (PE)", [E.W / 2 + 18, E.yt * 0.7, 0], [1, 0, 0]),
+        eport("load_l", "CARGA — fase (L')", [-E.xT, E.yt, -E.zt], [-1, 0, 0]), eport("load_n", "CARGA — neutro (N')", [-E.xT, E.yt, E.zt], [-1, 0, 0]),
+      ];
+    },
+    color: "#c3c7cb",
+    mass: (p) => { const E = emiDims(p); return Math.round(E.W * E.D * E.H * 1.4e-6 * 100) / 100; },
   },
   {
     id: "sight_glass_flare",
