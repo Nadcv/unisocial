@@ -592,7 +592,28 @@ const BUILDERS: Record<string, Builder> = {
     const r = n(p, "D") / 2;
     return [cyl(r + 4, [0, 0, 0], [0, 20, 0]).cut(cyl(r, [0, -1, 0], [0, 21, 0])) as S, box([r, 2, -15], [r + 25, 18, 15]), ...stubs(ports)];
   },
-  temp_sensor: (_p, ports) => [cyl(3, [0, 0, 0], [40, 0, 0]), cyl(4, [40, 0, 0], [50, 0, 0]), ...stubs(ports)],
+  temp_sensor: (p) => {
+    // sonda real: bainha metálica com ponta fechada boleada e cravação junto à entrada do cabo; cabo de silicone/PVC
+    const D = Number(p.D) || 6, r = D / 2, Ls = Math.max(15, Number(p.Ls) || 40), Lc = Math.max(5, Number(p.Lc) || 80), rc = Math.min(r - 0.4, D <= 5 ? 1.9 : 2.4);
+    const out: S[] = [];
+    const prof: [number, number][] = [[0, 0], [0, r - 0.9], [0.18, r - 0.45], [0.6, r - 0.12], [1.1, r], [Ls - 7, r], [Ls - 6.6, r - 0.35], [Ls - 4.6, r - 0.35], [Ls - 4.2, r], [Ls - 0.4, r], [Ls, r - 0.4], [Ls, 0]];
+    out.push(revolveX(prof));
+    // cabo: entra na bainha e sai com uma pequena manga de proteção
+    const cc = String(p.cable || "#e48d7c");
+    out.push(tint(cyl(rc, [Ls - 3, 0, 0], [Ls + Lc, 0, 0]), cc));
+    out.push(tint(revolveX([[Ls - 0.01, 0], [Ls - 0.01, rc + 0.35], [Ls + 6, rc + 0.35], [Ls + 9, rc], [Ls + 9, 0]]), cc));
+    if (p.fix === "pipe") {
+      // presa ao tubo com duas braçadeiras de plástico (abraçam o tubo e a sonda)
+      const po = od(String(p.pipe || '7/8"')) / 2, yp = -(po + r);
+      out.push(tint(pipe(po, Math.max(0.5, po - 1), [-40, yp, 0], [Ls + 60, yp, 0]), "#c27a3e"));
+      const Rr = po + r + 0.3, yc = yp + r;
+      for (const x of [Ls * 0.25, Ls * 0.75]) {
+        out.push(tint(pipe(Rr + 1.2, Rr, [x - 1.8, yc, 0], [x + 1.8, yc, 0]), "#1b1c1e"));
+        out.push(tint(box([x - 2.6, yc + Rr - 0.5, -2.6], [x + 2.6, yc + Rr + 4, 2.6]), "#1b1c1e"));
+      }
+    }
+    return out;
+  },
 
   // ========================================================== mais componentes (1.2)
   four_way_valve: (p, ports) => {
