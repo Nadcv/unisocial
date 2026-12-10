@@ -624,6 +624,20 @@ export function roundCoilDims(p: Params) {
   return { D, Hc, Dc, rows, nh, Ro, Ri, gw, zIn, zOut, tray, base, Lt, ht, yT, fanD, liq, suc, zP, xL, xS, tubeY, heatY, r1: Ri + Dc * 0.3, r2: Ri + Dc * 0.7, rm: Ri + Dc * 0.5 };
 }
 
+/** Abraçadeira pesada de frio (série pesada, duas metades de plástico + chapa de cobertura + base de aço), medidas pelo tubo. */
+/** Tubo de cobre em polegadas acima de 2 1/8" (linhas grandes de aspiração), só para as abraçadeiras. */
+export const BIG_INCH: Record<string, number> = { '2-5/8"': 66.68, '3-1/8"': 79.38, '3-5/8"': 92.08, '4-1/8"': 104.78 };
+export function heavyClampDims(p: Params) {
+  const d = p.size === "custom" ? Math.max(6, Number(p.od) || 22) : BIG_INCH[p.size as string] ?? odOf(p.size as string);
+  const M = d <= 20 ? 6 : d <= 42 ? 8 : d <= 89 ? 10 : 12;
+  const wall = d <= 42 ? 6 : 8;
+  const T = d <= 42 ? 30 : d <= 89 ? 45 : 60;
+  const xb = d / 2 + wall + M * 0.9, W = 2 * (xb + M * 1.25), Hh = d / 2 + wall;
+  const base = String(p.base ?? "plate"), tb = base === "none" ? 0 : d <= 42 ? 4 : 6, tc = d <= 42 ? 3 : 5;
+  const yc = tb + Hh, yTop = tb + 2 * Hh;
+  return { d, M, wall, T, xb, W, Hh, base, tb, tc, yc, yTop };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1181,6 +1195,40 @@ export const LIBRARY2: LibDef[] = [
     color: "#3f6e9a",
     colorOf: (p) => String(p.color || "#3f6e9a"),
     mass: (p) => { const C = clampDims(p); return Math.round((C.n * C.W * C.H * C.T * 0.9e-6 * 0.6 + (C.bracket ? C.Lb * 60 * 2 * 7.9e-6 : 0)) * 100) / 100; },
+  },
+  {
+    id: "pipe_clamp_heavy",
+    cat: "fittings",
+    name: t3("Abraçadeira de frio pesada (duas metades)", "Heavy-duty refrigeration pipe clamp (two halves)", "Abrazadera de frío pesada (dos mitades)"),
+    desc: t3(
+      "Abraçadeira de tubagem frigorífica da série pesada, como as das unidades condensadoras: duas metades de plástico (polipropileno) com furo estriado e cantos boleados, chapa de cobertura de aço zincado com dois parafusos sextavados e anilhas, e base de aço: chapa de fixação com furo e parafuso de flange (como na obra), placa de soldar ou sem base. Todas as medidas de tubo em polegadas (1/4\" a 4 1/8\") ou outro diâmetro; parafusos, espessura e largura acompanham o tubo.",
+      "Heavy-series refrigeration pipe clamp as on condensing units: two polypropylene halves with ribbed bore and rounded corners, zinc-plated steel cover plate with two hex bolts and washers, and a steel base: mounting plate with hole and flange bolt, weld plate or none. Every inch tube size (1/4\" to 4 1/8\") or another diameter; bolts, thickness and width follow the tube.",
+      "Abrazadera de tubería frigorífica de serie pesada: dos mitades de polipropileno con agujero estriado, placa de cubierta de acero cincado con dos tornillos y base de acero (placa de fijación, de soldar o sin base). Todas las medidas en pulgadas.",
+    ),
+    keywords: "abracadeira abracadeiras frio frios frigorifica pesada duas metades plastico polipropileno azul chapa cobertura parafusos base soldar placa fixacao tubo cobre polegada polegadas din 3015 heavy duty pipe clamp twin block abrazadera",
+    web: t3("abraçadeira de tubo série pesada duas metades", "heavy duty twin pipe clamp DIN 3015", "abrazadera serie pesada dos mitades"),
+    params: [
+      P.select("size", t3("Medida do tubo", "Tube size", "Medida del tubo"), '7/8"', [
+        ...TUBE_SIZES.filter((t) => t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ...Object.keys(BIG_INCH).map((k): [string, T3] => [k, t3(k.replace("-", " "), k.replace("-", " "), k.replace("-", " "))]),
+        ...TUBE_SIZES.filter((t) => !t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ["custom", t3("Outro diâmetro", "Other diameter", "Otro diámetro")],
+      ]),
+      P.num("od", t3("Diâmetro (outro)", "Diameter (other)", "Diámetro (otro)"), 22, "mm", 6, 170, 0.5),
+      P.select("base", t3("Base", "Base", "Base"), "plate", [
+        ["plate", t3("Chapa de fixação com parafuso (como na obra)", "Mounting plate with bolt", "Placa de fijación con tornillo")],
+        ["weld", t3("Placa de soldar", "Weld plate", "Placa para soldar")],
+        ["none", t3("Sem base (só as metades)", "No base (halves only)", "Sin base")],
+      ]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#3f6e9a", CLAMP_COLORS),
+    ],
+    ports: (p) => {
+      const C = heavyClampDims(p);
+      return [wport("a", "Tubo (frente)", [0, C.yc, C.T / 2], [0, 0, 1], C.d, 0), wport("b", "Tubo (trás)", [0, C.yc, -C.T / 2], [0, 0, -1], C.d, 0)];
+    },
+    color: "#3f6e9a",
+    colorOf: (p) => String(p.color || "#3f6e9a"),
+    mass: (p) => { const C = heavyClampDims(p); return Math.round((C.W * 2 * C.Hh * C.T * 0.9e-6 * 0.6 + C.W * C.T * (C.tb + C.tc) * 7.9e-6) * 100) / 100; },
   },
   {
     id: "round_coil_unit",

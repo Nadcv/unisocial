@@ -5,7 +5,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -340,6 +340,51 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
 export const BUILDERS2: Record<string, Builder> = {
   access_valve: (p, ports) => schraderGeom(p, ports),
   // ---------------------------------------------------------- cobre
+  pipe_clamp_heavy: (p) => {
+    const C = heavyClampDims(p), { d, M, T, xb, W, Hh, tb, tc, yc, yTop } = C, out: S[] = [];
+    const ZINC = "#c9ced4", STEELc = "#9ea4aa";
+    const rr = Math.min(6, Hh * 0.35);
+    const blockAt = (y0: number, h: number) =>
+      R.drawRoundedRectangle(W, h, rr).translate(0, y0 + h / 2).sketchOnPlane(new R.Plane([0, 0, -T / 2], [1, 0, 0], [0, 0, 1])).extrude(T) as S;
+    for (const half of [0, 1]) {
+      const y0 = half ? yc + 0.4 : tb, h = Hh - 0.4;
+      let blk = blockAt(y0, h);
+      blk = blk.cut(cyl(d / 2, [0, yc, -T], [0, yc, T])) as S;
+      // boca do furo chanfrada e ranhuras de dentro (estrias)
+      for (const sz of [-1, 1]) blk = blk.cut(cyl(d / 2 + 1.2, [0, yc, sz * (T / 2 - 1.2)], [0, yc, sz * (T / 2 + 1)])) as S;
+      for (let z = -T / 2 + 4; z <= T / 2 - 4 + 1e-6; z += 3) blk = blk.cut(cyl(d / 2 + 0.7, [0, yc, z - 0.6], [0, yc, z + 0.6])) as S;
+      for (const sx of [-1, 1]) blk = blk.cut(cyl(M / 2 + 0.5, [sx * xb, y0 - 1, 0], [sx * xb, y0 + h + 1, 0])) as S;
+      // ressalto na junta (macho/fêmea), visível de lado como nas peças injetadas
+      const st = Math.min(2, Hh * 0.08);
+      blk = half ? blk.cut(box([-W / 2 - 1, y0 - 0.01, -T / 2 - 1], [-W / 2 + st, y0 + st, T / 2 + 1])) as S : blk.cut(box([W / 2 - st, y0 + h - st, -T / 2 - 1], [W / 2 + 1, y0 + h + 0.01, T / 2 + 1])) as S;
+      out.push(blk);
+    }
+    // chapa de cobertura de aço zincado (cantos boleados) com os furos dos parafusos
+    let cover = R.drawRoundedRectangle(W - 1, T - 1, Math.min(4, T * 0.12)).sketchOnPlane(new R.Plane([0, yTop, 0], [1, 0, 0], [0, 1, 0])).extrude(tc) as S;
+    for (const sx of [-1, 1]) cover = cover.cut(cyl(M / 2 + 0.5, [sx * xb, yTop - 1, 0], [sx * xb, yTop + tc + 1, 0])) as S;
+    out.push(tint(cover, ZINC));
+    // parafusos sextavados com anilha; a haste atravessa as metades até à base
+    for (const sx of [-1, 1]) {
+      const bx = sx * xb, yh = yTop + tc;
+      out.push(tint(cyl(M, [bx, yh, 0], [bx, yh + M * 0.16, 0]), ZINC));
+      out.push(tint(hexAt(M * 0.8, [bx, yh + M * 0.16, 0], [0, 1, 0], M * 0.68), ZINC));
+      out.push(tint(cyl(M / 2, [bx, Math.max(0, tb - 0.01), 0], [bx, yh, 0]), ZINC));
+    }
+    if (C.base === "weld") {
+      out.push(tint(R.drawRoundedRectangle(W, T, 2).sketchOnPlane(new R.Plane([0, 0, 0], [1, 0, 0], [0, 1, 0])).extrude(tb) as S, STEELc));
+    } else if (C.base === "plate") {
+      // chapa de fixação mais comprida para um lado, com furo e parafuso de flange (fixa à estrutura)
+      const ext = Math.max(34, M * 4), x0 = -W / 2 - 3, x1 = W / 2 + ext, zc = 0, Wp = T + 10;
+      let pl = R.drawRoundedRectangle(x1 - x0, Wp, 3).translate((x0 + x1) / 2, zc).sketchOnPlane(new R.Plane([0, 0, 0], [1, 0, 0], [0, 1, 0])).extrude(tb) as S;
+      const hx = W / 2 + ext / 2 + 2;
+      pl = pl.cut(cyl(M / 2 + 0.6, [hx, -1, 0], [hx, tb + 1, 0])) as S;
+      out.push(tint(pl, STEELc));
+      const fb = M + 2;
+      out.push(tint(revolveY([[0, tb], [fb * 1.05, tb], [fb * 1.05, tb + 1.2], [fb * 0.85, tb + 1.8], [0, tb + 1.8]]).translate([hx, 0, 0]) as S, ZINC));
+      out.push(tint(hexAt(fb * 0.62, [hx, tb + 1.8, 0], [0, 1, 0], fb * 0.55), ZINC));
+    }
+    return out;
+  },
   pipe_clamp_split: (p) => {
     const C = clampDims(p), { d, W, H, T, xb, rb, tp, yTop, yc } = C, out: S[] = [];
     const STEELc = "#c3c8ce", ZINC = "#d9dde2";
