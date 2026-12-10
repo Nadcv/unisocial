@@ -633,6 +633,17 @@ export function leverDims(p: Params) {
   const W = n * pitch + 2 * wall;
   return { n, pitch, L, H, e, wall, W, sec, dc, od, yc: H * 0.42, x: (i: number) => -W / 2 + wall + (i + 0.5) * pitch };
 }
+/** passa-cabos de membrana: tamanho → [furo, Ø aba, altura do cone, Ø bico, cabo mín., cabo máx.] */
+export const MGROM_SIZES: Record<string, [number, number, number, number, number, number]> = {
+  M16: [16.2, 23, 13, 9, 1, 7], M20: [20.4, 28, 16, 11.5, 1, 10], M25: [25.4, 34, 20, 15, 3, 13], M32: [32.4, 42, 24, 19, 5, 17], M40: [40.4, 51, 29, 24, 8, 22], M50: [50.5, 62, 34, 30, 10, 28], M63: [63.5, 76, 40, 38, 14, 36],
+};
+export function mgromDims(p: Params) {
+  const [D, Df, H, dn, cmin, cmax] = MGROM_SIZES[String(p.size)] ?? MGROM_SIZES.M20;
+  const t = Math.max(0.5, Math.min(4, Number(p.t) || 1.5)), cab = p.cable === "yes";
+  const od = Math.max(cmin, Math.min(cmax, Number(p.od) || (cmin + cmax) / 2));
+  const y1 = t + 3 + H, y2 = y1 + 2.5;
+  return { D, Df, H, dn, cmin, cmax, t, cab, od, y1, y2 };
+}
 /** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
 export function sgDims(p: Params) {
   const o = odOf(p.size as string), Lb = 2.2 * o + 40, c = o / 2 + 11, rw = Math.max(15, o * 0.5 + 12);
@@ -1455,6 +1466,28 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#c9a548",
     mass: (p) => { const V = eevcDims(p); return Math.round((0.08 + (V.D / 30) ** 3 * 0.12 + (V.coil ? 0.15 : 0)) * 100) / 100; },
+  },
+  {
+    id: "membrane_grommet",
+    cat: "electrical",
+    name: t3("Passa-cabos de membrana (realista)", "Membrane cable grommet (realistic)", "Pasacables de membrana (realista)"),
+    desc: t3("Passa-cabos cónico de membrana em borracha/TPE como os reais: lábio de retenção e ranhura para a chapa, aba larga, cone com bico e membrana fechada rebaixada que se fura para passar o cabo (vedação IP). Para furos M16 a M63 (16,2 a 63,5 mm), espessura de chapa à escolha, com ou sem cabo a passar e com ou sem bocado de chapa. Branco, preto ou cinzento.", "Conical membrane cable grommet in rubber/TPE as in reality: retaining lip and panel groove, wide flange, cone with nozzle and recessed closed membrane to pierce for the cable (IP sealing). For M16 to M63 holes (16.2–63.5 mm), selectable panel thickness, with or without a cable through and with or without a piece of panel. White, black or grey.", "Pasacables cónico de membrana: labio, ranura para la chapa, cono con membrana cerrada para perforar. Agujeros M16 a M63."),
+    keywords: "passa cabos passa-cabos membrana bucim membrana grommet membrane cable entry pasacables borracha tpe cone conico furo chapa quadro caixa vedacao ip m16 m20 m25 m32 m40 m50 m63",
+    web: t3("passa-cabos de membrana", "membrane cable grommet", "pasacables de membrana"),
+    params: [
+      P.select("size", t3("Tamanho (furo)", "Size (hole)", "Tamaño (agujero)"), "M20", Object.entries(MGROM_SIZES).map(([k, v]): [string, T3] => { const l = `${k} · furo ${String(v[0]).replace(".", ",")} mm · cabo ${v[4]}–${v[5]} mm`; return [k, t3(l, `${k} · hole ${v[0]} mm · cable ${v[4]}–${v[5]} mm`, l)]; })),
+      P.num("t", t3("Espessura da chapa", "Panel thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 4, 0.5),
+      P.select("cable", t3("Cabo", "Cable", "Cable"), "no", [["no", t3("Sem cabo (membrana fechada)", "No cable (closed membrane)", "Sin cable")], ["yes", t3("Com cabo a passar", "With cable through", "Con cable")]]),
+      P.num("od", t3("Ø do cabo", "Cable Ø", "Ø del cable"), 8, "mm", 1, 36, 0.5),
+      P.select("panel", t3("Mostrar chapa", "Show panel", "Mostrar chapa"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim", "Yes", "Sí")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "white", [["white", t3("Branco", "White", "Blanco")], ["black", t3("Preto", "Black", "Negro")], ["grey", t3("Cinzento", "Grey", "Gris")]]),
+    ],
+    ports: (p) => {
+      const G = mgromDims(p);
+      return [eport("out", "Saída do cabo", [0, G.y2, 0], [0, 1, 0], 15, G.od), eport("in", "Lado de dentro", [0, -3.5, 0], [0, -1, 0], 15, G.od)];
+    },
+    color: "#eef0ef",
+    mass: (p) => { const G = mgromDims(p); return Math.round(G.Df * G.Df * G.H * 4e-7 * 1000) / 1000; },
   },
   {
     id: "lever_connector",

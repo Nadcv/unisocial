@@ -62,6 +62,7 @@ const VARIANTS: [string, Params[]][] = [
   ["pn_cyl_iso", [{ bore: "320" }, { bore: "125", mount: "feet" }]],
   ["round_coil_unit", [{}, { tray: "no", nh: 0, rows: 3 }, { D: 1400, Hc: 500, base: "yes", rows: 10, nh: 9, gw: 400 }]],
   ["cable_gland", [{}, { M: "M12", cable: 2 }, { M: "M63", t: 4 }, { M: "PG7", showCable: "no" }, { M: "PG48", cable: 50, color: "#a5a8ab" }, { M: "PG13.5", panel: "yes" }]],
+  ["membrane_grommet", [{}, { size: "M63", cable: "yes", od: 30, panel: "yes", color: "black" }, { size: "M16", t: 4, cable: "yes", od: 1 }]],
   ["lever_connector", [{}, { ways: "10", series: "10", levers: "open", wire: "10", colour: "ge" }, { ways: "3", series: "6", levers: "first", wires: "one", colour: "blue" }, { ways: "5", wires: "none" }]],
   ["terminal_block", [{}, { size: "16", conn: "screw", entries: "4", pattern: "pe", ends: "stops", count: 4 }, { size: "custom", pitch: 5, pattern: "grey", markers: "no", ends: "none", count: 30 }]],
   ["pressure_switch_cartridge", [{}, { side: "low", cables: "single", cap: "no" }]],

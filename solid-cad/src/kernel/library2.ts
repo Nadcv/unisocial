@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims, tbDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -833,6 +833,25 @@ export const BUILDERS2: Record<string, Builder> = {
       const w = 30;
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
+    }
+    return out;
+  },
+  membrane_grommet: (p) => {
+    const G = mgromDims(p), { D, Df, dn, t, y1, y2 } = G, out: S[] = [];
+    const col = p.color === "black" ? "#1e1f21" : p.color === "grey" ? "#8f959a" : "#eef0ef", r = D / 2, w = Math.max(1.2, D * 0.05);
+    // corpo maciço: lábio de retenção, ranhura da chapa, aba, cone e bico
+    let g = revolveY([[0, -3.5], [r - 0.4, -3.5], [r + 1.6, -1.4], [r + 1.6, -0.3], [r, 0], [r, t], [Df / 2, t], [Df / 2, t + 1.6], [Df / 2 - 1, t + 2.4], [r + 1.4, t + 3], [dn / 2 + 0.6, y1 - 0.4], [dn / 2, y1], [dn / 2, y2], [0, y2]]);
+    // vazado por dentro, membrana de 1,2 mm no topo
+    g = g.cut(revolveY([[0, -4], [r - w, -4], [r - w, t + 2.4], [dn / 2 - w, y1 - 0.4], [dn / 2 - w, y2 - 2], [0, y2 - 2]])) as S;
+    // anéis de rigidez na base do cone e membrana rebaixada
+    g = g.cut(pipe(Df / 2 - 2.2, Df / 2 - 2.8, [0, t + 2.6, 0], [0, t + 3.5, 0])) as S;
+    g = g.cut(cyl(dn * 0.31, [0, y2 - 0.8, 0], [0, y2 + 1, 0])) as S;
+    if (G.cab) g = g.cut(cyl(G.od / 2, [0, -5, 0], [0, y2 + 2, 0])) as S;
+    out.push(tint(g, col));
+    if (G.cab) out.push(tint(cyl(G.od / 2 - 0.05, [0, -40, 0], [0, y2 + 40, 0]), "#2a2b2e"));
+    if (p.panel === "yes") {
+      const a = Df * 0.9;
+      out.push(tint(box([-a, 0, -a], [a, t, a]).cut(cyl(r, [0, -1, 0], [0, t + 1, 0])) as S, "#b9bec3"));
     }
     return out;
   },
