@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, rivnutDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1847,6 +1847,43 @@ export const BUILDERS2: Record<string, Builder> = {
       // colar: boca alargada, corpo direito e pescoço cónico até ao tubo
       const rm = Math.max(ri + 0.3, R - Math.max(0.35, R * 0.18));
       out.push(tint(toX(revolveY([[rm, -Lc], [R - 0.1, -Lc], [R, -Lc + 0.2], [R, -Lc * 0.32], [rt + 0.25, 0], [rt, 0], [rt, -Lc * 0.45], [rt + 0.35, -Lc * 0.5], [rt + 0.35, -Lc * 0.56], [ri + 0.05, -Lc * 0.62]])), F.col));
+    }
+    return out;
+  },
+  rivet_nut: (p) => {
+    const R = rivnutDims(p), { D, Dh, hh, M, pitch, t } = R, out: S[] = [];
+    const r = D / 2, rMin = M / 2 - pitch * 0.55, rb = Math.max(rMin + 0.3, r - Math.max(0.6, D * 0.1)); // furo liso de cima (a parte que deforma)
+    // cravado: o corpo encolhe e faz o bojo por baixo da chapa
+    const bh = R.fitted ? Math.min(R.L * 0.35, D * 0.6) : 0, L = R.L - bh * 0.55, yB = -L;
+    const yTh = yB + Math.min(L * 0.55, M * 1.6); // rosca na parte de baixo
+    // perfil: cabeça (plana, reduzida ou de embeber), corpo e ponta (aberta ou fechada)
+    const headProf: [number, number][] = R.head === "csk" ? [[r, -hh], [Dh / 2, 0]] : [[r, 0], [Dh / 2 - hh * 0.4, 0], [Dh / 2, hh * 0.5], [Dh / 2 - hh * 0.5, hh]];
+    const top = R.head === "csk" ? 0 : hh;
+    const prof: [number, number][] = [[rb, top], ...(R.head === "csk" ? [[Dh / 2, 0]] as [number, number][] : [[Dh / 2 - hh * 0.5, hh], [Dh / 2, hh * 0.5], [Dh / 2 - hh * 0.4, 0]] as [number, number][]), ...(R.head === "csk" ? [[r, -hh]] as [number, number][] : [[r, 0]] as [number, number][])];
+    void headProf;
+    if (R.fitted) prof.push([r, -t - 0.05], [r + D * 0.38, -t - bh * 0.45], [r, -t - bh]);
+    prof.push([r, yB + 0.5], [r - 0.5, yB]);
+    if (R.end === "closed") prof.push([0, yB], [0, yB + 1.2], [rMin, yB + 1.2]);
+    else prof.push([rMin, yB]);
+    prof.push([rMin, yTh], [rb, yTh + 0.8]);
+    let b = revolveY(prof);
+    if (R.end === "closed") b = b.fuse(revolveY([[0, yB - 0.01], [r - 0.5, yB - 0.01], [r - 1.2, yB - D * 0.18], [0, yB - D * 0.22]])) as S; // fundo boleado da ponta cega
+    if (R.body === "hex") b = b.intersect(hexAt(r * 1.04, [0, yB - D, 0], [0, 1, 0], D * 3).fuse(cyl(Dh, [0, -0.01, 0], [0, hh + 1, 0]))) as S;
+    out.push(b);
+    const col = String(p.color || "#c9cdd2");
+    // filetes da rosca interior (anéis à vista no furo, sem operações booleanas para ser rápido)
+    for (let y = yTh - 0.3; y > yB + (R.end === "closed" ? 1.6 : 0.4); y -= pitch) out.push(tint(pipe(rMin + 0.01, rMin - pitch * 0.3, [0, y - pitch * 0.45, 0], [0, y, 0]), col));
+    if (R.body === "knurl") {
+      // estrias longitudinais anti-rotação na parte de cima do corpo (nervuras salientes)
+      const n = Math.max(8, Math.round(D * 1.6)), y1 = R.fitted ? -t : 0, y0 = Math.max(yTh, y1 - Math.min(L * 0.5, D * 0.9));
+      for (let k = 0; k < n; k++) out.push(tint(box([r - 0.1, y0, -0.28], [r + 0.3, y1, 0.28]).rotate((360 * k) / n, [0, 0, 0], [0, 1, 0]) as S, col));
+    }
+    if (R.fitted) {
+      // chapa com o furo (escareado para a cabeça de embeber)
+      const w = Math.max(30, Dh * 3);
+      let pl = box([-w / 2, -t, -w / 2], [w / 2, 0, w / 2]).cut(cyl(r + 0.05, [0, -t - 1, 0], [0, 1, 0])) as S;
+      if (R.head === "csk") pl = pl.cut(revolveY([[0, -hh - 0.01], [r, -hh - 0.01], [Dh / 2, 0.01], [0, 0.01]])) as S;
+      out.push(tint(pl, "#aab0b6"));
     }
     return out;
   },

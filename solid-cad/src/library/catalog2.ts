@@ -822,6 +822,20 @@ export function ferruleDims(p: Params) {
   return { sec, id, w, L, Dc, Lc, rt, type, twin, ins, col, wire: !twin ? FERRULE_WIRES[sec] ?? "" : "" };
 }
 
+/** rebite roscado (porca rebite): rosca → [furo / Ø do corpo, Ø da cabeça plana, altura da cabeça plana, comprimento normal, passo] */
+export const RIVNUT_SIZES: Record<string, [number, number, number, number, number]> = {
+  M3: [5, 7, 0.8, 9, 0.5], M4: [6, 9, 1, 10.5, 0.7], M5: [7, 10, 1, 12, 0.8], M6: [9, 12, 1.5, 15, 1], M8: [11, 15, 1.5, 17, 1.25], M10: [13, 16.5, 2, 20, 1.5], M12: [15, 19, 2, 22.5, 1.75],
+};
+export function rivnutDims(p: Params) {
+  const th = RIVNUT_SIZES[String(p.size)] ? String(p.size) : "M6", [D, Dh0, hh0, L0, pitch] = RIVNUT_SIZES[th];
+  const head = String(p.head ?? "flat"), M = Number(th.slice(1));
+  const Dh = head === "reduced" ? D + Math.max(1, D * 0.14) : head === "csk" ? D * 1.55 : Dh0;
+  const hh = head === "reduced" ? Math.max(0.5, hh0 * 0.6) : head === "csk" ? (Dh - D) / 2 : hh0;
+  const L = p.len === "std" || !p.len ? L0 : Math.max(6, Math.min(40, Number(p.len)));
+  const t = Math.max(0.5, Math.min(6, Number(p.t) || 1.5)), fitted = p.fitted === "yes";
+  return { th, M, D, Dh, hh, L, pitch, head, body: String(p.body ?? "knurl"), end: String(p.end ?? "open"), t, fitted };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1163,6 +1177,32 @@ export const LIBRARY2: LibDef[] = [
     color: "#1d1e20",
     colorOf: (p) => ferruleDims(p).col,
     mass: (p) => { const F = ferruleDims(p); return Math.round((F.rt * 2 * Math.PI * F.w * F.L * 8.9e-6 + (F.ins ? F.Dc ** 2 * F.Lc * 0.5e-6 : 0)) * 100000) / 100000; },
+  },
+  {
+    id: "rivet_nut",
+    cat: "mechanical",
+    name: t3("Rebite roscado (porca rebite)", "Rivet nut (threaded insert)", "Remache roscado (tuerca remachable)"),
+    desc: t3(
+      "Porca rebite para chapa, colocada pelo lado de fora com a rebitadora: cabeça plana, reduzida ou de embeber, corpo estriado (anti-rotação), liso ou sextavado, rosca interior na parte de baixo e ponta aberta ou fechada (estanque). Roscas M3 a M12, comprimento normal ou à escolha. Solta, ou já cravada numa chapa (com o bojo de aperto por baixo, como fica depois de rebitada). Aço zincado, inox ou alumínio.",
+      "Rivet nut for sheet metal, set from one side with the riveting tool: flat, reduced or countersunk head, knurled (anti-rotation), smooth or hex body, internal thread at the bottom and open or closed (sealed) end. Threads M3 to M12, standard or chosen length. Loose, or already set in a sheet (with the clamping bulge underneath). Zinc-plated steel, stainless or aluminium.",
+      "Tuerca remachable para chapa: cabeza plana, reducida o avellanada, cuerpo moleteado, liso o hexagonal, M3 a M12, abierta o ciega, suelta o colocada en chapa.",
+    ),
+    keywords: "rebite roscado rebites roscados porca rebite rebitar rebitadora insert chapa m3 m4 m5 m6 m8 m10 m12 cabeca plana reduzida embeber escareada estriado liso sextavado cego fechado aberto zincado inox aluminio rivet nut rivnut threaded insert blind nut tuerca remachable",
+    web: t3("rebite roscado porca rebite", "rivet nut threaded insert", "tuerca remachable"),
+    params: [
+      P.select("size", t3("Rosca", "Thread", "Rosca"), "M6", Object.entries(RIVNUT_SIZES).map(([k, v]): [string, T3] => [k, t3(`${k} · furo Ø${v[0]}`, `${k} · Ø${v[0]} hole`, `${k} · agujero Ø${v[0]}`)])),
+      P.select("head", t3("Cabeça", "Head", "Cabeza"), "flat", [["flat", t3("Plana", "Flat", "Plana")], ["reduced", t3("Reduzida (pequena)", "Reduced (small)", "Reducida")], ["csk", t3("De embeber (90°)", "Countersunk (90°)", "Avellanada (90°)")]]),
+      P.select("body", t3("Corpo", "Body", "Cuerpo"), "knurl", [["knurl", t3("Estriado", "Knurled", "Moleteado")], ["smooth", t3("Liso", "Smooth", "Liso")], ["hex", t3("Sextavado", "Hex", "Hexagonal")]]),
+      P.select("end", t3("Ponta", "End", "Extremo"), "open", [["open", t3("Aberta", "Open", "Abierta")], ["closed", t3("Fechada (cega, estanque)", "Closed (blind, sealed)", "Ciega")]]),
+      P.select("len", t3("Comprimento", "Length", "Longitud"), "std", [["std", t3("Normal da rosca", "Standard", "Normal")], ...["8", "10", "12", "14", "16", "18", "20", "25", "30"].map((k): [string, T3] => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)])]),
+      P.select("fitted", t3("Montagem", "Mounting", "Montaje"), "no", [["no", t3("Solto", "Loose", "Suelto")], ["yes", t3("Cravado numa chapa", "Set in a sheet", "Colocado en chapa")]]),
+      P.num("t", t3("Espessura da chapa", "Sheet thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 6, 0.1),
+      P.select("color", t3("Material", "Material", "Material"), "#c9cdd2", [["#c9cdd2", t3("Aço zincado", "Zinc-plated steel", "Acero cincado")], ["#b8bcc0", t3("Inox", "Stainless", "Inox")], ["#dfe2e5", t3("Alumínio", "Aluminium", "Aluminio")], ["#d9c38a", t3("Zincado amarelo", "Yellow zinc", "Cincado amarillo")]]),
+    ],
+    ports: () => [],
+    color: "#c9cdd2",
+    colorOf: (p) => String(p.color || "#c9cdd2"),
+    mass: (p) => { const R = rivnutDims(p); return Math.round(((R.D ** 2 - R.M ** 2) * R.L + R.Dh ** 2 * R.hh) * 0.785 * 7.85e-6 * 1000) / 1000; },
   },
   {
     id: "flare_union",
