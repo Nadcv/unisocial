@@ -366,13 +366,15 @@ function tbGeom(p: Params) {
   const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse", screw = p.conn === "screw" || fuse;
   // posições das entradas (distância ao centro) de cada lado
   const ent = four ? [12.5 * s, 19.5 * s] : [12.5 * s];
+  // «1»: push-in só de um lado (+Y); do outro lado (−Y) há o poço da ficha com o pino da barra
+  const one = String(p.entries) === "1" && !screw, sides = one ? [1] : [-1, 1];
   const body = (ww: number, holes: boolean): S => {
       let b = box([0, yc - 12, 0], [ww, yc + 12, 5]).fuse(box([0, yc - hl, 3], [ww, yc + hl, zb])).fuse(box([0, yc - hs, zb - 1], [ww, yc + hs, zs])).fuse(box([0, yc - ht, zs - 1], [ww, yc + ht, zt])) as S;
       b = b.cut(box([-1, yc - 7.6, -1], [ww + 1, yc + 7.6, 1.2])) as S; // encaixe na calha
       b = b.cut(box([-1, yc - hs - 1, zs - 3 * s], [ww + 1, yc - hs + 2 * s, zs + 1])).cut(box([-1, yc + hs - 2 * s, zs - 3 * s], [ww + 1, yc + hs + 1, zs + 1])) as S; // chanfros
       if (!holes) return b;
       const hx0 = ww * 0.22, hx1 = ww * 0.78;
-      for (const sg of [-1, 1]) for (const d of ent) {
+      for (const sg of sides) for (const d of ent) {
         if (screw) {
           b = b.cut(box([hx0, yc + sg * hl - 8 * s, 8 * s], [hx1, yc + sg * hl + 1, 14 * s])) as S; // entrada lateral do cabo
           b = b.cut(cyl(Math.min(ww * 0.34, 2.6 * s), [ww / 2, yc + sg * d, 15 * s], [ww / 2, yc + sg * d, zs + 1])) as S; // poço do parafuso
@@ -380,11 +382,12 @@ function tbGeom(p: Params) {
           b = b.cut(box([hx0, yc + sg * (d - 2.5 * s), 12 * s], [hx1, yc + sg * (d + 2.5 * s), zs + 1])) as S; // entrada do cabo
         }
       }
-      if (!screw) for (const sg of [-1, 1]) b = b.cut(box([ww * 0.27, yc + sg * 7.2 * s - 1.8 * s, 22 * s], [ww * 0.73, yc + sg * 7.2 * s + 1.8 * s, zs + 1])) as S; // ranhura do botão
+      if (one) b = b.cut(box([ww * 0.2, yc - hs + 1.3 * s, zb * 0.45], [ww * 0.8, yc - 4.2 * s, zs + 1])) as S; // poço da ficha
+      if (!screw) for (const sg of sides) b = b.cut(box([ww * 0.27, yc + sg * 7.2 * s - 1.8 * s, 22 * s], [ww * 0.73, yc + sg * 7.2 * s + 1.8 * s, zs + 1])) as S; // ranhura do botão
       b = b.cut(box([ww * 0.12, yc - 5 * s, zt - 1], [ww * 0.88, yc + 5 * s, zt + 1])) as S; // sulco da etiqueta
       return b;
     };
-  return { w, s, four, hl, yc, hs, ht, zb, zs, zt, fuse, screw, ent, body };
+  return { w, s, four, hl, yc, hs, ht, zb, zs, zt, fuse, screw, ent, body, one, sides };
 }
 
 export const BUILDERS2: Record<string, Builder> = {
@@ -1164,7 +1167,7 @@ export const BUILDERS2: Record<string, Builder> = {
     return out;
   },
   terminal_block: (p) => {
-    const out: S[] = [], G = tbGeom(p), { w, s, hl, yc, hs, zb, zs, zt, fuse, screw, ent, body } = G, n = Math.max(1, Math.round(Number(p.count) || 1));
+    const out: S[] = [], G = tbGeom(p), { w, s, hl, yc, hs, zb, zs, zt, fuse, screw, ent, body, one, sides } = G, n = Math.max(1, Math.round(Number(p.count) || 1));
     const GREY = "#9ea3a7", BLUE = "#2b78b9", GREEN = "#3f9b45", YEL = "#e2c531", ORA = "#ef7a2c", WHITE = "#f3f4f5", MET = "#c9ccce";
     const wn = w - 0.25, tGrey = body(wn, true), extra = p.ends === "stops" ? 1.6 + 2 * 9.5 : p.ends === "cover" ? 1.6 : 0;
     let tOther: S | null = null;
@@ -1198,7 +1201,15 @@ export const BUILDERS2: Record<string, Builder> = {
         const xm0 = x + wn - dp + 0.3, xm1 = x + wn - 0.6, earth = col === GREEN && !fuse;
         // barra de corrente estanhada ao longo do borne, de uma entrada à outra
         const yb = ent[ent.length - 1] + 1.5 * s;
-        out.push(tint(box([xm0, yc - yb, zb * 0.62], [xm1, yc + yb, zb * 0.62 + 1.6 * s]), MET));
+        if (one) {
+          // barra em degrau: da mola desce junto ao centro até ao fundo e segue para o poço da ficha, onde acaba no pino
+          const zl = 3.2, tb = 0.8 * s, yp = yc - (hs - 1.3 * s + 4.2 * s) / 2;
+          out.push(tint(box([xm0, yc - 1.5 * s, zb * 0.62], [xm1, yc + yb, zb * 0.62 + 1.6 * s]), MET));
+          out.push(tint(box([xm0, yc - 1.5 * s, zl], [xm1, yc - 1.5 * s + tb, zb * 0.62]), MET));
+          out.push(tint(box([xm0, yp - 0.4 * s, zl], [xm1, yc - 1.5 * s + tb, zl + tb]), MET));
+          out.push(tint(box([xm0, yp - 0.4 * s, zl], [xm1, yp + 0.4 * s, zb * 0.45 + 2 * s]), MET));
+          for (let k = 1; k < 5; k++) out.push(tint(box([xm1 - 0.05, yc - 1.5 * s + 0.1, zl + (zb * 0.62 - zl) * k / 5], [xm1 + 0.02, yc - 1.5 * s + tb - 0.1, zl + (zb * 0.62 - zl) * k / 5 + 1.2 * s]), "#6f747a")); // marcas de corte da chapa
+        } else out.push(tint(box([xm0, yc - yb, zb * 0.62], [xm1, yc + yb, zb * 0.62 + 1.6 * s]), MET));
         if (earth) {
           // pé de terra de chapa zincada: desce da barra até à calha e acaba nos ganchos que a agarram
           const Z = "#aeb3b8";
@@ -1211,7 +1222,7 @@ export const BUILDERS2: Record<string, Builder> = {
           out.push(tint(cyl(0.9, [xm1 - 0.05, yc + 2, zb * 0.3], [xm1 + 0.05, yc + 2, zb * 0.3]), YEL)); // rebite de fixação
         }
         // molas de ligação (aço escuro) em cada entrada, com o botão laranja por cima nos push-in
-        for (const sg of [-1, 1]) for (const d of ent) {
+        for (const sg of sides) for (const d of ent) {
           const y = yc + sg * d;
           out.push(tint(box([xm0, y - 2.6 * s, zb * 0.62 + 1.6 * s], [xm1, y + 2.6 * s, zb * 0.62 + 6.5 * s]).cut(box([xm0 - 1, y - 1.2 * s, zb * 0.62 + 2.6 * s], [xm1 + 1, y + 1.2 * s, zb * 0.62 + 7 * s])) as S, "#2a2c30"));
           out.push(tint(box([xm0, y + sg * 2.6 * s - 0.25, zb * 0.62 + 4 * s], [xm1, y + sg * 2.6 * s + 0.25, zb * 0.62 + 9 * s]), "#9aa0a6"));
@@ -1219,7 +1230,7 @@ export const BUILDERS2: Record<string, Builder> = {
         // separador de chapa ao alto (encosta à ponte de ligação)
         out.push(tint(box([xm1 - 0.3, yc - 0.3, zb * 0.62 + 1.6 * s], [xm1, yc + 0.3, zs - 3 * s]), MET));
       }
-      if (!screw) for (const sg of [-1, 1]) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
+      if (!screw) for (const sg of sides) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
       else for (const sg of [-1, 1]) for (const d of ent) {
         const r = Math.min(wn * 0.3, 2.3 * s);
         // ligador de caixa (gaiola de chapa) à vista na entrada lateral do fio
@@ -1230,7 +1241,7 @@ export const BUILDERS2: Record<string, Builder> = {
         out.push(tint(cyl(r, [cx, yc + sg * d, zs - 5 * s], [cx, yc + sg * d, zs - 3.5 * s]).cut(box([cx - r - 1, yc + sg * d - 0.35 * s, zs - 4.2 * s], [cx + r + 1, yc + sg * d + 0.35 * s, zs])) as S, MET));
       }
       // contacto metálico à vista no fundo das entradas
-      for (const sg of [-1, 1]) for (const d of ent) if (!screw) out.push(tint(box([x + wn * 0.25, yc + sg * d - 2.2 * s, 12 * s], [x + wn * 0.75, yc + sg * d + 2.2 * s, 13 * s]), MET));
+      for (const sg of sides) for (const d of ent) if (!screw) out.push(tint(box([x + wn * 0.25, yc + sg * d - 2.2 * s, 12 * s], [x + wn * 0.75, yc + sg * d + 2.2 * s, 13 * s]), MET));
       if (fuse) {
         // alavanca basculante do porta-fusível com janela do fusível
         out.push(tint(box([x + wn * 0.08, yc - 9 * s, zt - 1], [x + wn * 0.92, yc + 9 * s, zt + 7 * s]), "#1a1b1d"));
