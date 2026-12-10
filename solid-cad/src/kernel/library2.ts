@@ -836,6 +836,48 @@ export const BUILDERS2: Record<string, Builder> = {
     }
     return out;
   },
+  pressure_switch_cartridge: (p) => {
+    const out: S[] = [], BR = "#d1ae4c", CUc = "#c27a45", WHITE = "#eef0f1", CAB = "#18191b";
+    // tubo capilar, porca flare fêmea 1/4" com rosca à vista em baixo, gola sextavada e copo cravado acobreado
+    if (p.cap !== "no") out.push(tint(pipe(3.175, 2.4, [0, 2, 0], [0, -40, 0]), COPPER));
+    out.push(tint(hexAt(8.5, [0, 0, 0], [0, 1, 0], 13, 3.3), BR), tint(pipe(9.3, 7.2, [0, 0.5, 0], [0, 4, 0]), BR));
+    out.push(tint(cyl(6.5, [0, 13, 0], [0, 16, 0]), BR), tint(hexAt(7.5, [0, 16, 0], [0, 1, 0], 7), BR));
+    out.push(tint(revolveY([[0, 23], [8, 23], [12.5, 26], [13.5, 29], [13.5, 36], [14.2, 37], [14.2, 39], [0, 39]]), CUc));
+    // corpo de plástico preto com etiqueta branca e risca de cor
+    out.push(revolveY([[0, 38], [14.4, 38], [14.4, 72], [13, 76], [0, 76]]));
+    out.push(tint(pipe(14.55, 14.3, [0, 44, 0], [0, 66, 0]).cut(box([-15, 43, -15], [15, 67, -6])) as S, WHITE));
+    out.push(tint(pipe(14.6, 14.5, [0, 47, 0], [0, 49, 0]).cut(box([-15, 46, -15], [15, 50, -6])) as S, p.side === "low" ? "#2f6fc0" : "#c63a32"));
+    // saída de cabo moldada e cabos
+    if (p.cables === "single") {
+      out.push(revolveY([[0, 75], [9, 75], [6, 86], [4.5, 92], [0, 92]]), tint(cyl(3.2, [0, 90, 0], [0, 140, 0]), CAB));
+    } else {
+      out.push(box([-10, 75, -5.5], [10, 84, 5.5]).intersect(cyl(13, [0, 74, 0], [0, 85, 0])) as S);
+      for (const x of [-5, 5]) out.push(cyl(3.6, [x, 83, 0], [x, 92, 0]), tint(cyl(2.4, [x, 90, 0], [x * 0.3, 140, 0]), CAB));
+    }
+    return out;
+  },
+  pressure_transmitter: (p) => {
+    const out: S[] = [], BR = "#d1ae4c", BLK = "#1b1c1e", ZN = "#c8ccd0";
+    // tubo capilar, porca flare fêmea 1/4", sextavado e corpo em inox com anel cravado
+    if (p.cap !== "no") out.push(tint(pipe(3.175, 2.4, [0, 2, 0], [0, -40, 0]), COPPER));
+    out.push(tint(hexAt(8.5, [0, 0, 0], [0, 1, 0], 11, 3.3), BR), tint(cyl(5, [0, 11, 0], [0, 15, 0]), BR));
+    out.push(hexAt(11, [0, 15, 0], [0, 1, 0], 9), cyl(8, [0, 24, 0], [0, 27, 0]));
+    out.push(revolveY([[0, 27], [12.5, 27], [13.2, 29], [13.2, 44], [12.6, 45], [12.6, 47], [13.4, 48], [13.4, 50], [0, 50]]));
+    for (let k = 0; k < 2; k++) out.push(tint(box([-6 + k * 1, 36 - k * 4, -13.25], [6 - k * 3, 37.2 - k * 4, -13.15]), "#7d8186"));
+    // ficha de plástico preta de 3 pinos (casquilho oco)
+    out.push(tint(revolveY([[0, 50], [12, 50], [11, 54], [9.5, 56], [9.5, 78], [0, 78]]), BLK));
+    out.push(tint((RP.drawRoundedRectangle(14, 10, 3).sketchOnPlane(new RP.Plane([0, 66, 0], [1, 0, 0], [0, 1, 0])).extrude(12.2) as S), "#0d0e0f"));
+    for (const x of [-4, 0, 4]) out.push(tint(cyl(0.8, [x, 66, 0], [x, 74, 0]), "#c9ccce"));
+    out.push(tint(box([8.6, 58, -2], [11, 74, 2]), BLK));
+    // abraçadeira de chapa: cinta à volta do corpo, orelha com furo e parafuso de aperto
+    if (p.bracket !== "no") {
+      out.push(tint(pipe(15, 13.3, [0, 33, 0], [0, 43, 0]), ZN));
+      out.push(tint(box([-30, 33, -14.8], [-13, 43, -13.3]).cut(cyl(3.2, [-24, 38, -16], [-24, 38, -12])) as S, ZN));
+      out.push(tint(box([13, 33, -6], [24, 43, -4.5]), ZN), tint(box([13, 33, 4.5], [24, 43, 6]), ZN));
+      out.push(tint(cyl(2.5, [20, 38, -10], [20, 38, 10]), ZN), tint(cyl(4.5, [20, 38, 10], [20, 38, 13]), ZN));
+    }
+    return out;
+  },
   cable_gland: (p) => {
     const G = glandDims(p), { d, SW, Lt, cab, t, yb1, hn, yn1, yTop } = G, out: S[] = [];
     const rc = cab / 2, BLK = "#151617", CAB = "#e4e3dc";

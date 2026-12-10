@@ -557,15 +557,6 @@ const BUILDERS: Record<string, Builder> = {
     const W = n(p, "W");
     return [box([-W / 2, 0, 0], [W / 2, 85, 60]), box([-W / 2 + 3, 20, 60], [W / 2 - 3, 65, 80]), box([-W / 2 - 2, 35, -7.5], [W / 2 + 2, 50, 0])];
   },
-  pressure_transmitter: (_p, ports) => [
-    cyl(9, [0, -10, 0], [0, 12, 0]),
-    hexPrism(22, 0, 12),
-    cyl(12, [0, 12, 0], [0, 70, 0]),
-    cyl(10, [0, 70, 0], [0, 95, 0]),
-    box([-8, 80, -10], [8, 95, -6]),
-    ...stubs(ports),
-  ],
-  pressure_switch_cartridge: (_p, ports) => [cyl(8, [0, -8, 0], [0, 2, 0]), hexPrism(19, 2, 10), cyl(14, [0, 10, 0], [0, 50, 0]), cyl(5, [-5, 50, 0], [-5, 65, 0]), cyl(5, [5, 50, 0], [5, 65, 0]), ...stubs(ports)],
   capacitor: (p, ports) => {
     const W = n(p, "W"), H = n(p, "H"), D = n(p, "D");
     if (p.shape === "cyl") {
