@@ -592,6 +592,15 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** ventilador axial de rotor externo: diâmetro da hélice → dimensões principais */
+export const FAN_SIZES = ["250", "300", "350", "400", "450", "500", "560", "630", "710", "800", "910"];
+export function fanRealDims(p: Params) {
+  const D = p.size === "custom" ? Math.max(150, Math.min(1250, Number(p.D) || 500)) : Number(p.size) || 500;
+  const Rv = D / 2 + 0.008 * D + 3, h = Math.round(Rv + 0.07 * D + 20), L = 0.14 * D, zi = 0.07 * D, Rm = 0.1 * D + 28;
+  const zr0 = zi - 0.07 * D, zs = zr0 - 0.05 * D, zc = zs + 0.025 * D, zg = L + 10, Rg = Rv + 0.05 * D;
+  const n = Math.max(3, Math.min(7, Math.round(Number(p.blades) || 5)));
+  return { D, Rv, h, L, zi, Rm, zr0, zs, zc, zg, Rg, n, guard: p.guard !== "no" };
+}
 /** tamanhos típicos (genéricos) de recipientes de líquido verticais: volume (L) → diâmetro, altura, entrada, saída */
 export const RECV_MODELS: Record<string, [number, number, string, string]> = {
   "1.5": [100, 260, '3/8"', '3/8"'], "2.5": [114, 330, '3/8"', '3/8"'], "4": [133, 380, '1/2"', '1/2"'], "6": [159, 400, '1/2"', '1/2"'],
@@ -1278,6 +1287,28 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#4a4e53",
     mass: (p) => { const C = roundCoilDims(p); return Math.round((Math.PI * C.D * C.Hc * C.Dc * 1.1e-6 * 0.35 + (C.tray ? C.Lt * C.Lt * 1.5 * 7.9e-6 * 1.6 : 0)) * 10) / 10; },
+  },
+  {
+    id: "fan_axial_real",
+    cat: "fans",
+    name: t3("Ventilador axial de rotor externo (realista)", "External-rotor axial fan (realistic)", "Ventilador axial de rotor externo (realista)"),
+    desc: t3("Ventilador axial de 250 a 910 mm ou à medida: placa de chapa com rebordos dobrados e furos de fixação, virola com entrada arredondada, hélice de pás em foice, motor de rotor externo (rotor preto com alhetas, flange de alumínio), suporte do motor com braços, grelha de proteção de anéis e raios no lado de saída e cabo cinzento. O ar sai em +Z. Sem marca.", "Axial fan 250 to 910 mm or custom: sheet plate with bent edges and fixing holes, venturi with rounded inlet, sickle-blade impeller, external-rotor motor (black finned rotor, aluminium flange), motor support with arms, ring-and-spoke guard on the outlet side and grey cable. Air leaves along +Z. No brand.", "Ventilador axial de 250 a 910 mm con placa, virola, hélice de palas en hoz, motor de rotor externo, soporte, rejilla y cable."),
+    keywords: "ventilador axial rotor externo realista foice helice pas placa virola grelha motor condensador ec ac fan axial external rotor sickle blades guard",
+    web: t3("ventilador axial rotor externo", "external rotor axial fan", "ventilador axial rotor externo"),
+    params: [
+      P.select("size", t3("Diâmetro da hélice", "Impeller diameter", "Diámetro de la hélice"), "500", [...FAN_SIZES.map((k): [string, T3] => [k, t3(`Ø${k} mm`, `Ø${k} mm`, `Ø${k} mm`)]), ["custom", t3("À medida", "Custom", "A medida")]]),
+      P.num("D", t3("Diâmetro (à medida)", "Diameter (custom)", "Diámetro (a medida)"), 500, "mm", 150, 1250, 10),
+      P.int("blades", t3("N.º de pás", "Blades", "N.º de palas"), 5, 3, 7),
+      P.select("guard", t3("Grelha de proteção", "Guard", "Rejilla"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("color", t3("Cor da placa", "Plate colour", "Color de la placa"), "#d9dcdf", [["#d9dcdf", t3("Cinzento claro", "Light grey", "Gris claro")], ["#c4c8cc", t3("Galvanizado", "Galvanised", "Galvanizado")], ["#2d3237", t3("Preto", "Black", "Negro")]]),
+    ],
+    ports: (p) => {
+      const F = fanRealDims(p);
+      return [eport("motor", "Cabo do motor", [F.h - 25, 0, F.zc], [1, 0, 0])];
+    },
+    color: "#d9dcdf",
+    colorOf: (p) => String(p.color || "#d9dcdf"),
+    mass: (p) => { const F = fanRealDims(p); return Math.round((2 + (F.D / 100) ** 2 * 0.55) * 10) / 10; },
   },
   {
     id: "scroll_real",

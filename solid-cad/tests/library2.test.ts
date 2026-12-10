@@ -31,6 +31,7 @@ const VARIANTS: [string, Params[]][] = [
   ["copper_fork", [{}, { size: '5/8"', W: 120, H: 40, Hc: 40, R: 20 }, { size: '3/8"', W: 600, H: 300, Hc: 100 }]],
   ["wall_elbow_tube", [{}, { size: '3/8"', thread: '3/4"', path: "40, 90, 30", R: 60 }, { path: "10" }, { path: "abc" }, { size: '1/8"', thread: '1/4"', path: "15,-170,15,170,15" }]],
   ["pipe_clamp_split", [{}, { bracket: "no", n: 1 }, { size: "custom", od: 60, n: 2 }, { size: '1/4"', n: 8, pitch: 20 }]],
+  ["fan_axial_real", [{}, { size: "300", blades: 3 }, { size: "custom", D: 1000, guard: "no" }]],
   ["scroll_real", [{}, { D: 180, H: 320, color: "#3d4650", suc: '1-1/8"' }]],
   ["receiver_rotalock", [{}, { D: 100, L: 200, size: '3/8"', osize: '5/8"' }]],
   ["drier_flare", [{}, { conn: "odf", clip: "no", size: '1/4"' }, { size: '7/8"', D: 110, L: 250 }]],

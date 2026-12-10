@@ -6,7 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -570,6 +570,62 @@ export const BUILDERS2: Record<string, Builder> = {
       }
     }
     if (C.base) out.push(tint(box([-C.Lt / 2 - 50, -2, -C.Lt / 2 - 50], [C.Lt / 2 + 50, 0, C.Lt / 2 + 150]), GALV));
+    return out;
+  },
+  fan_axial_real: (p) => {
+    const F = fanRealDims(p), { D, Rv, h, L, zi, Rm, zr0, zs, zc, zg, Rg, n } = F, out: S[] = [];
+    const BLK = "#1b1c1e", ROT = "#2a2c2f", ALU = "#a9aeb3", GRD = "#b9bdc1", CAB = "#c9ccd0", STEELc = "#b4b9bf";
+    const toZ = (s: S) => s.rotate(90, [0, 0, 0], [1, 0, 0]) as S; // eixo Y → eixo Z
+    // placa com rebordos dobrados e furos de fixação
+    let plate = box([-h, -h, 0], [h, h, 2]).cut(cyl(Rv + 0.05 * D, [0, 0, -1], [0, 0, 3])) as S;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) plate = plate.cut(cyl(5, [sx * (h - 14), sy * (h - 14), -1], [sx * (h - 14), sy * (h - 14), 3])) as S;
+    out.push(plate);
+    const fl = Math.min(30, 0.05 * D + 8);
+    out.push(box([-h, -h, -fl], [h, -h + 2, 0]), box([-h, h - 2, -fl], [h, h, 0]), box([-h, -h, -fl], [-h + 2, h, 0]), box([h - 2, -h, -fl], [h, h, 0]));
+    // virola: entrada arredondada na placa e tubo curto a jusante
+    const rf = 0.05 * D;
+    out.push(toZ(revolveY([[Rv, rf], { mid: [Rv + rf * 0.29, rf * 0.29], arc: [Rv + rf, 0] }, [Rv + rf, 2], { mid: [Rv + rf - 0.7071 * (rf + 2), rf + 2 - 0.7071 * (rf + 2)], arc: [Rv - 2, rf + 2] }, [Rv - 2, L], [Rv, L]])));
+    // hélice: pás em foice com passo, presas ao rotor
+    const r0 = Rm * 0.92, r1 = D / 2, le: [number, number][] = [], te: [number, number][] = [];
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8, r = r0 + t * (r1 - r0), w = D * (0.12 + 0.13 * t), sw = D * 0.16 * t * t;
+      le.push([r, -sw - w / 2]);
+      te.push([r, -sw + w / 2]);
+    }
+    let dr = RP.draw(le[0]);
+    for (const q of le.slice(1)) dr = dr.lineTo(q);
+    const tm = te[te.length - 1], lm = le[le.length - 1];
+    dr = dr.threePointsArcTo(tm, [r1 + 0.012 * D, (tm[1] + lm[1]) / 2]);
+    for (const q of te.slice(0, -1).reverse()) dr = dr.lineTo(q);
+    const blade0 = (dr.close().sketchOnPlane().extrude(Math.max(2, D * 0.005)) as S).translate([0, 0, -1.2]) as S;
+    const bl = blade0.rotate(28, [0, 0, 0], [1, 0, 0]).translate([0, 0, zi]) as S;
+    for (let k = 0; k < n; k++) out.push(tint(bl.clone().rotate((360 / n) * k, [0, 0, 0], [0, 0, 1]) as S, BLK));
+    // motor de rotor externo: rotor preto com alhetas e tampa, flange de alumínio
+    const zr1 = zi + 0.05 * D;
+    out.push(tint(cyl(Rm, [0, 0, zr0], [0, 0, zr1]), ROT), tint(cyl(Rm * 0.82, [0, 0, zr1], [0, 0, zr1 + 6]), ROT), tint(cyl(Rm * 0.3, [0, 0, zr1 + 6], [0, 0, zr1 + 9]), ALU));
+    for (let k = 0; k < 12; k++) out.push(tint(box([Rm * 0.84, -2, zr1 + 0.5], [Rm * 0.98, 2, zr1 + 4]).rotate(30 * k, [0, 0, 0], [0, 0, 1]) as S, ROT));
+    out.push(tint(pipe(Rm + 1.5, Rm - 1, [0, 0, zr0 + 4], [0, 0, zr0 + 9]), BLK));
+    out.push(tint(cyl(Rm * 0.93, [0, 0, zs + 4], [0, 0, zr0 - 1]), ALU), tint(cyl(Rm * 0.6, [0, 0, zr0 - 1], [0, 0, zr0]), ALU));
+    // suporte do motor: placa quadrada e 4 braços até aos cantos da placa
+    const a = Rm * 0.72;
+    out.push(tint(box([-a, -a, zs], [a, a, zs + 4]), STEELc));
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      out.push(tint(cyl(Math.max(4, D * 0.007), [sx * a * 0.85, sy * a * 0.85, zs + 2], [sx * (h - 30), sy * (h - 30), -2]), STEELc));
+      out.push(tint(hexAt(5, [sx * a * 0.6, sy * a * 0.6, zs], [0, 0, -1], 4), STEELc));
+    }
+    // cabo cinzento do motor até ao rebordo da placa
+    out.push(tint(cyl(4.5, [Rm * 0.85, 0, zc], [h - 25, 0, zc]), CAB), tint(box([h - 40, -6, zc - 6], [h - 30, 6, zc + 6]), "#e6e6e2"));
+    // grelha de proteção no lado de saída: anéis, raios e 4 pernas
+    if (F.guard) {
+      const wr = Math.max(1.6, D * 0.0035), step = Math.max(14, D * 0.035);
+      for (let r = Rm * 0.6; r <= Rg; r += step) out.push(tint(pipe(r + wr, r - wr, [0, 0, zg], [0, 0, zg + 2 * wr]), GRD));
+      for (let k = 0; k < 8; k++) out.push(tint(box([-wr, Rm * 0.4, zg + 2 * wr], [wr, Rg + 4, zg + 4 * wr]).rotate(22.5 + 45 * k, [0, 0, 0], [0, 0, 1]) as S, GRD));
+      out.push(tint(cyl(Rm * 0.62, [0, 0, zg], [0, 0, zg + 3]), GRD));
+      for (let k = 0; k < 4; k++) {
+        const an = ((45 + 90 * k) * Math.PI) / 180, rr = Rg + 2;
+        out.push(tint(cyl(wr * 1.4, [rr * Math.cos(an), rr * Math.sin(an), 2], [rr * Math.cos(an), rr * Math.sin(an), zg + 4 * wr]), GRD));
+      }
+    }
     return out;
   },
   scroll_real: (p) => {
