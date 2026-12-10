@@ -1626,14 +1626,19 @@ export const BUILDERS2: Record<string, Builder> = {
     const rBack = type === "cap" ? rf * 0.55 : Math.max(o / 2 + 1.6, rf * 0.55), ch = Math.min(1.4, H * 0.08);
     // parte de trás redonda (boleada) a crescer até ao sextavado; boca com os cantos chanfrados
     const prof: ([number, number] | { mid: [number, number]; arc: [number, number] })[] = [[0, 0], [rBack, 0]];
-    if (type === "long") prof.push([rf * 0.78, 0], [rf * 0.78, hb - rf * 0.25], { mid: [rf * 0.93, hb - rf * 0.08], arc: [rc, hb] });
+    if (type === "cap") {
+      // cúpula boleada, gola curta e degrau cónico até ao sextavado
+      const { rd, hd } = N;
+      prof.length = 0;
+      prof.push([0, 0], { mid: [rd * 0.7071, hd * (1 - 0.7071)], arc: [rd, hd] }, [rd, hb], [rc, hb + (rc - rd) * 0.75]);
+    } else if (type === "long") prof.push([rf * 0.78, 0], [rf * 0.78, hb - rf * 0.25], { mid: [rf * 0.93, hb - rf * 0.08], arc: [rc, hb] });
     else prof.push({ mid: [rBack + (rc - rBack) * 0.72, hb * 0.32], arc: [rc, hb] });
     prof.push([rc, H - ch], [rf - 0.2, H], [0, H]);
     let body = revolveY(prof as never);
     const hx = R.drawPolysides(rc, 6).sketchOnPlane(new R.Plane([0, -1, 0], [1, 0, 0], [0, 1, 0])).extrude(H + 2) as S;
     body = body.intersect(hx) as S;
     // por dentro: furo do tubo, assento cónico a 45°, rosca UNF com filetes até à boca
-    const rMin = Dt / 2 - pitch * 0.6, rMaj = Dt / 2 + 0.05, yS = type === "cap" ? H * 0.28 : hb * 0.55;
+    const rMin = Dt / 2 - pitch * 0.6, rMaj = Dt / 2 + 0.05, yS = type === "cap" ? N.hd * 0.8 : hb * 0.55;
     const ySeat = yS + Math.max(0.5, rMin - (o / 2 + 0.2));
     if (type === "cap") {
       // tampão: fundo fechado com o cone macho no meio (onde veda)

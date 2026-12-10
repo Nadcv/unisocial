@@ -764,10 +764,12 @@ export const FLARE_NUTS: Record<string, [number, number, number]> = {
 export function flareNutDims(p: Params) {
   const sz = FLARE_NUTS[String(p.size)] ? String(p.size) : '1/4"', [F, L0, pitch] = FLARE_NUTS[sz];
   const type = String(p.type ?? "short"), o = odOf(sz), Dt = SAE_FLARE[sz];
-  const H = type === "long" ? L0 * 1.55 : type === "cap" ? L0 * 0.95 : L0;
-  const hb = type === "long" ? H * 0.5 : H * 0.36; // parte de trás redonda
+  // tampão: fundo em cúpula mais estreita que o sextavado, com degrau até às faces
+  const rd = (F / 2) * 0.86, hd = rd * 0.78;
+  const H = type === "long" ? L0 * 1.55 : type === "cap" ? hd + 0.9 + L0 * 0.72 : L0;
+  const hb = type === "long" ? H * 0.5 : type === "cap" ? hd + 0.9 : H * 0.36; // parte de trás redonda
   const tube = type !== "cap" && p.tube === "yes", len = Math.max(10, Math.min(2000, Number(p.len) || 80));
-  return { sz, F, L0, pitch, type, o, Dt, H, hb, tube, len };
+  return { sz, F, L0, pitch, type, o, Dt, H, hb, tube, len, rd, hd };
 }
 
 /** bucha de plástico de encaixe (porca de expansão) para furo redondo em chapa: parafuso → [furo da chapa, Ø cabeça, altura da cabeça, comprimento, furo do parafuso] */
