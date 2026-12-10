@@ -788,12 +788,18 @@ export const PIT_SIZES: Record<string, [number, number, number, number, number, 
 };
 /** furo do olhal: perno → [Ø furo, Ø exterior do olhal] */
 export const PIT_STUDS: Record<string, [number, number]> = { M3: [3.2, 6], M3_5: [3.7, 6.6], M4: [4.3, 7.6], M5: [5.3, 9.5], M6: [6.4, 11.5], M8: [8.4, 14], M10: [10.5, 17] };
+/** patilha de encaixe (faston): largura → [largura, espessura da patilha, comprimento da fêmea, raio dos rebordos enrolados] */
+export const PIT_TABS: Record<string, [number, number, number, number]> = {
+  "2.8": [2.8, 0.5, 6, 0.6], "4.8": [4.8, 0.5, 7, 0.8], "4.8x0.8": [4.8, 0.8, 7, 0.9], "6.3": [6.3, 0.8, 8, 1.1], "9.5": [9.5, 1.2, 11, 1.5],
+};
 export function pitDims(p: Params) {
   const col = PIT_SIZES[String(p.color)] ? String(p.color) : "blue", [smin, smax, OD, Ls, bid, t, wire] = PIT_SIZES[col];
-  const st = PIT_STUDS[String(p.stud)] ? String(p.stud) : "M5", [hole, D] = PIT_STUDS[st];
-  const Ln = Math.max(3.5, D * 0.35), xb = -(D / 2 + Ln), xm = xb - 2.2, xEnd = xm - Ls; // fim do pescoço, casquilho à vista, boca da manga
+  const shape = String(p.shape ?? "ring"), faston = shape === "female" || shape === "male";
+  const tk = PIT_TABS[String(p.tab)] ? String(p.tab) : "6.3", [tw, tt, Lf, rcu] = PIT_TABS[tk];
+  const st = PIT_STUDS[String(p.stud)] ? String(p.stud) : "M5", [hole, D0] = PIT_STUDS[st], D = faston ? Lf : D0;
+  const Ln = faston ? 2.6 : Math.max(3.5, D * 0.35), xb = -(D / 2 + Ln), xm = xb - 2.2, xEnd = xm - Ls; // fim do pescoço, casquilho à vista, boca da manga
   const rbo = bid / 2 + t * 0.9, yc = rbo - t / 2, nylon = p.sleeve === "nylon"; // o casquilho assenta na chapa: eixo acima do plano do olhal
-  return { col, smin, smax, OD, Ls, bid, t, wire, st, hole, D, Ln, xb, xm, xEnd, rbo, yc, nylon, shape: String(p.shape ?? "ring") };
+  return { col, smin, smax, OD, Ls, bid, t, wire, st, hole, D, Ln, xb, xm, xEnd, rbo, yc, nylon, shape, faston, tk, tw, tt, Lf, rcu };
 }
 
 export const LIBRARY2: LibDef[] = [
@@ -1077,13 +1083,13 @@ export const LIBRARY2: LibDef[] = [
   {
     id: "insulated_terminal",
     cat: "electrical",
-    name: t3("Terminal pré-isolado de cravar (olhal ou forquilha)", "Pre-insulated crimp terminal (ring or fork)", "Terminal preaislado para crimpar (anilla u horquilla)"),
+    name: t3("Terminal pré-isolado de cravar (olhal, forquilha ou faston)", "Pre-insulated crimp terminal (ring, fork or faston)", "Terminal preaislado para crimpar (anilla, horquilla o faston)"),
     desc: t3(
-      "Terminal de cravar de cobre estanhado com manga isolante de cor: olhal (ou forquilha) de chapa estampada com furo para o perno, pescoço que estreita até ao casquilho e manga de PVC brilhante com degrau ou de nylon direita e translúcida, com a boca alargada por onde entra o fio. Vermelho (0,5–1,5 mm²), azul (1,5–2,5 mm²) ou amarelo (4–6 mm²), perno M3 a M10. Opcionalmente com o fio cravado, que na montagem fica solto para esticar, dobrar e ligar onde se quiser.",
+      "Terminal de cravar de cobre estanhado com manga isolante de cor: olhal (ou forquilha) de chapa estampada com furo para o perno, pescoço que estreita até ao casquilho e manga de PVC brilhante com degrau ou de nylon direita e translúcida, com a boca alargada por onde entra o fio. Também fêmea de encaixe (faston) com os rebordos enrolados, lingueta de mola e covinha de retenção, ou macho (patilha) com furo de retenção, nas patilhas 2,8, 4,8, 6,3 e 9,5 mm. Vermelho (0,5–1,5 mm²), azul (1,5–2,5 mm²) ou amarelo (4–6 mm²), perno M3 a M10. Opcionalmente com o fio cravado, que na montagem fica solto para esticar, dobrar e ligar onde se quiser.",
       "Tinned copper crimp terminal with coloured insulating sleeve: stamped ring (or fork) with stud hole, neck narrowing to the barrel and glossy PVC sleeve with a step and flared wire entry. Red (0.5–1.5 mm²), blue (1.5–2.5 mm²) or yellow (4–6 mm²), stud M3 to M10. Optionally with the crimped wire, loose in the assembly to stretch, bend and connect anywhere.",
       "Terminal preaislado de cobre estañado con manguito de color: rojo, azul o amarillo, perno M3 a M10, anilla u horquilla.",
     ),
-    keywords: "terminal pre isolado preisolado cravar olhal forquilha garfo anilha vermelho azul amarelo manga pvc cobre estanhado fio cabo perno m3 m4 m5 m6 m8 m10 ring fork insulated crimp terminal",
+    keywords: "terminal pre isolado preisolado cravar olhal forquilha garfo anilha vermelho azul amarelo manga pvc cobre estanhado fio cabo perno m3 m4 m5 m6 m8 m10 faston femea macho encaixe patilha lingueta 2,8 4,8 6,3 9,5 ring fork female male disconnect spade insulated crimp terminal",
     web: t3("terminal pré-isolado de olhal", "insulated ring terminal", "terminal preaislado de anilla"),
     params: [
       P.select("color", t3("Cor / secção", "Colour / section", "Color / sección"), "blue", [
@@ -1092,7 +1098,8 @@ export const LIBRARY2: LibDef[] = [
         ["yellow", t3("Amarelo · 4–6 mm²", "Yellow · 4–6 mm²", "Amarillo · 4–6 mm²")],
       ]),
       P.select("stud", t3("Perno (furo)", "Stud (hole)", "Perno (agujero)"), "M5", Object.entries(PIT_STUDS).map(([k, v]): [string, T3] => [k, t3(`${k.replace("_", ",")} · Ø${String(v[0]).replace(".", ",")}`, `${k.replace("_", ".")} · Ø${v[0]}`, `${k.replace("_", ",")} · Ø${String(v[0]).replace(".", ",")}`)])),
-      P.select("shape", t3("Forma", "Shape", "Forma"), "ring", [["ring", t3("Olhal", "Ring", "Anilla")], ["fork", t3("Forquilha", "Fork", "Horquilla")]]),
+      P.select("shape", t3("Forma", "Shape", "Forma"), "ring", [["ring", t3("Olhal", "Ring", "Anilla")], ["fork", t3("Forquilha", "Fork", "Horquilla")], ["female", t3("Fêmea de encaixe (faston)", "Female disconnect (faston)", "Hembra faston")], ["male", t3("Macho de encaixe (patilha)", "Male tab", "Macho faston")]]),
+      P.select("tab", t3("Patilha (fêmea / macho)", "Tab (female / male)", "Lengüeta"), "6.3", [["2.8", t3("2,8 × 0,5 mm", "2.8 × 0.5 mm", "2,8 × 0,5 mm")], ["4.8", t3("4,8 × 0,5 mm", "4.8 × 0.5 mm", "4,8 × 0,5 mm")], ["4.8x0.8", t3("4,8 × 0,8 mm", "4.8 × 0.8 mm", "4,8 × 0,8 mm")], ["6.3", t3("6,3 × 0,8 mm", "6.3 × 0.8 mm", "6,3 × 0,8 mm")], ["9.5", t3("9,5 × 1,2 mm", "9.5 × 1.2 mm", "9,5 × 1,2 mm")]]),
       P.select("sleeve", t3("Manga", "Sleeve", "Manguito"), "pvc", [["pvc", t3("PVC com degrau", "Stepped PVC", "PVC con escalón")], ["nylon", t3("Nylon direita, boca alargada", "Straight nylon, flared mouth", "Nylon recto, boca abocinada")]]),
       P.select("wire", t3("Fio cravado", "Crimped wire", "Cable crimpado"), "no", [["no", t3("Só o terminal", "Terminal only", "Solo el terminal")], ["yes", t3("Com fio (vermelho e azul)", "With wire (red and blue)", "Con cable")]]),
       P.select("wcol", t3("Cor do fio", "Wire colour", "Color del cable"), "wire_brown", [["wire_brown", t3("Castanho", "Brown", "Marrón")], ["wire_blue", t3("Azul", "Blue", "Azul")], ["wire_black", t3("Preto", "Black", "Negro")], ["wire_grey", t3("Cinzento", "Grey", "Gris")], ["wire_gy", t3("Verde-amarelo", "Green-yellow", "Verde-amarillo")], ["wire_red", t3("Vermelho", "Red", "Rojo")]]),
@@ -1100,7 +1107,7 @@ export const LIBRARY2: LibDef[] = [
     ],
     ports: (p) => {
       const T = pitDims(p);
-      return [eport("bolt", `Furo ${T.st.replace("_", ",")}`, [0, 0, 0], [0, 1, 0], 0, T.hole), eport("wire", "Entrada do fio", [T.xEnd, T.yc, 0], [-1, 0, 0], 0, T.bid)];
+      return [T.faston ? eport("tab", T.shape === "female" ? `Fêmea ${T.tk.replace(".", ",")} (entra a patilha)` : `Patilha ${T.tk.replace(".", ",")}`, [T.Lf / 2, 0, 0], [1, 0, 0], 0, T.tw) : eport("bolt", `Furo ${T.st.replace("_", ",")}`, [0, 0, 0], [0, 1, 0], 0, T.hole), eport("wire", "Entrada do fio", [T.xEnd, T.yc, 0], [-1, 0, 0], 0, T.bid)];
     },
     leads: (p) => { const T = pitDims(p); return p.wire === "yes" && T.wire ? [{ port: "wire", name: "Fio", size: T.wire, line: String(p.wcol || "wire_brown"), len: Math.max(50, Number(p.len) || 300) }] : []; },
     color: "#2f5fd0",

@@ -1695,11 +1695,39 @@ export const BUILDERS2: Record<string, Builder> = {
     const TIN = "#c4c8cc", SL = ({ red: "#c8322b", blue: "#2f5fd0", yellow: "#e3c021" } as Record<string, string>)[T.col];
     // olhal / forquilha de chapa estampada (no plano XZ), com o pescoço até ao casquilho
     const plane = new R.Plane([0, -t / 2, 0], [1, 0, 0], [0, 1, 0]);
-    let plate = R.drawCircle(D / 2).sketchOnPlane(plane).extrude(t) as S;
     const wb = Math.min(D * 0.62, OD * 0.78), wr = D * 0.72;
-    const d = R.draw([xb - 0.3, -wb / 2]).lineTo([-D * 0.3, -wr / 2]).lineTo([-D * 0.3, wr / 2]).lineTo([xb - 0.3, wb / 2]).close();
-    plate = plate.fuse(d.sketchOnPlane(plane).extrude(t) as S) as S;
-    plate = plate.cut(cyl(hole / 2, [0, -t, 0], [0, t, 0])) as S;
+    let plate: S;
+    if (T.faston) {
+      // fêmea: base com rebordos enrolados por cima (agarram a patilha), lingueta de mola e covinha; macho: patilha com furo de retenção
+      const { tw, tt, Lf, rcu } = T, wf = T.shape === "female" ? tw + 2 * t + 0.4 : tw, x1 = Lf / 2;
+      const wbf = Math.min(wb, wf * 0.9);
+      const neck = R.draw([xb - 0.3, -wbf / 2]).lineTo([-x1, -wf * 0.42]).lineTo([-x1, wf * 0.42]).lineTo([xb - 0.3, wbf / 2]).close();
+      plate = neck.sketchOnPlane(plane).extrude(t) as S;
+      if (T.shape === "female") {
+        plate = plate.fuse(box([-x1, -t / 2, -wf / 2], [x1, t / 2, wf / 2])) as S;
+        const yr = -t / 2 + rcu + tt * 0.5;
+        for (const sz of [-1, 1]) {
+          let curl = pipe(rcu, Math.max(0.15, rcu - t), [-x1 + 0.4, yr, sz * (wf / 2 - rcu)], [x1, yr, sz * (wf / 2 - rcu)]);
+          curl = curl.cut(box([-x1, yr - 0.05, sz > 0 ? -wf : wf / 2 - rcu - 0.05], [x1 + 1, yr + rcu + 1, sz > 0 ? wf / 2 - rcu + 0.05 : wf])) as S;
+          plate = plate.fuse(curl) as S;
+        }
+        // lingueta de mola levantada a meio da base e covinha de retenção
+        plate = plate.fuse(box([-x1 * 0.45, t / 2 - 0.01, -tw * 0.16], [x1 * 0.35, t / 2 + 0.25, tw * 0.16]).rotate(-4, [-x1 * 0.45, 0, 0], [0, 0, 1]) as S) as S;
+        plate = plate.fuse(cyl(Math.min(0.7, tw * 0.12), [x1 * 0.45, t / 2 - 0.1, 0], [x1 * 0.45, t / 2 + 0.25, 0])) as S;
+        // aba de batente no fundo (a patilha encosta aqui)
+        plate = plate.fuse(box([-x1, t / 2 - 0.01, -wf / 2 + rcu], [-x1 + t, yr + rcu * 0.4, wf / 2 - rcu])) as S;
+      } else {
+        let tab = box([-x1, -tt / 2, -tw / 2], [x1 - 1, tt / 2, tw / 2]) as S;
+        tab = tab.fuse(R.draw([x1 - 1, -tw / 2]).lineTo([x1, -tw / 2 + 0.6]).lineTo([x1, tw / 2 - 0.6]).lineTo([x1 - 1, tw / 2]).close().sketchOnPlane(new R.Plane([0, -tt / 2, 0], [1, 0, 0], [0, 1, 0])).extrude(tt) as S) as S;
+        tab = tab.cut(cyl(Math.min(0.9, tw * 0.14), [x1 * 0.2, -1, 0], [x1 * 0.2, 1, 0])) as S;
+        plate = plate.fuse(tab) as S;
+      }
+    } else {
+      plate = R.drawCircle(D / 2).sketchOnPlane(plane).extrude(t) as S;
+      const d = R.draw([xb - 0.3, -wb / 2]).lineTo([-D * 0.3, -wr / 2]).lineTo([-D * 0.3, wr / 2]).lineTo([xb - 0.3, wb / 2]).close();
+      plate = plate.fuse(d.sketchOnPlane(plane).extrude(t) as S) as S;
+      plate = plate.cut(cyl(hole / 2, [0, -t, 0], [0, t, 0])) as S;
+    }
     if (T.shape === "fork") {
       plate = plate.cut(box([0, -t, -hole / 2], [D, t, hole / 2])) as S;
       // pontas da forquilha viradas ligeiramente para dentro (dentes de retenção)
