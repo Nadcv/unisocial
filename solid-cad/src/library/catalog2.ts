@@ -1496,13 +1496,15 @@ export const LIBRARY2: LibDef[] = [
     id: "ball_valve_odf",
     cat: "valves",
     name: t3("Válvula de esfera de corte para refrigeração (soldar ODF)", "Refrigeration ball valve, shut-off (ODF solder)", "Válvula de bola de corte para refrigeración (soldar ODF)"),
-    desc: t3("Passagem total, bidirecional, para vários fluidos (HCFC/HFC/HFO/HC). Corpo em latão forjado, pontas de cobre prolongadas para soldar (ODF), veio com tampa de proteção vedante, pé de apoio, pontas com boca alargada e tampas de proteção, pipo no tubo de cobre (válvula Schrader 1/4\" flare com tampa serrilhada). Pressão máx. de serviço (MWP) típica 45 bar.", "Full bore, bi-flow, multi-refrigerant. Forged brass body, extended copper ODF solder ends, spindle with sealing cap and optional 1/4\" flare access port. Typical MWP 45 bar.", "Paso total, bidireccional, multirrefrigerante, extremos de cobre para soldar, tapa de protección y toma de acceso opcional."),
+    desc: t3("Passagem total, bidirecional, para vários fluidos (HCFC/HFC/HFO/HC). Corpo em latão forjado arredondado com anel de união roscado e ranhura, pontas de cobre prolongadas para soldar (ODF), veio com rosca da tampa e pino de fim de curso (com tampa vedante sextavada ou sem tampa, como montada), pé de apoio, pontas com boca alargada e tampas de proteção, pipo no tubo de cobre (válvula Schrader 1/4\" flare com tampa serrilhada). Pressão máx. de serviço (MWP) típica 45 bar.", "Full bore, bi-flow, multi-refrigerant. Forged brass body, extended copper ODF solder ends, spindle with sealing cap and optional 1/4\" flare access port. Typical MWP 45 bar.", "Paso total, bidireccional, multirrefrigerante, extremos de cobre para soldar, tapa de protección y toma de acceso opcional."),
     keywords: "valvula esfera corte bola fecho servico shut off ball valve odf soldar solda cobre refrigeracao refrigerante multiplo mwp 45 bar tomada acesso pipo obus schrader gbc gbc16s 009l7053 valvula de bola",
     web: t3("válvula de esfera refrigeração ODF", "refrigeration ball valve ODF", "válvula de bola refrigeración ODF"),
     params: [
       P.size("size", L.size, '5/8"'),
       P.select("caps", t3("Tampas de proteção nas pontas", "End protection caps", "Tapones de protección"), "yes", [["yes", t3("Sim (vermelhas)", "Yes (red)", "Sí (rojos)")], ["no", t3("Não", "No", "No")]]),
       P.select("access", t3("Tomada de acesso (pipo)", "Access port (Schrader)", "Toma de acceso (Schrader)"), "yes", [["yes", t3("Com pipo 1/4\" flare (válvula Schrader)", "With 1/4\" flare Schrader port", "Con toma Schrader 1/4\" flare")], ["no", t3("Sem pipo", "Without", "Sin")]]),
+
+      P.select("cap", t3("Tampa do veio", "Spindle cap", "Tapa del eje"), "no", [["no", t3("Sem tampa (rosca e veio à vista)", "No cap (thread and spindle visible)", "Sin tapa")], ["yes", t3("Com tampa sextavada", "Hex sealing cap", "Con tapa hexagonal")]]),
     ],
     ports: (p) => {
       const h = bvHalf(odOf(String(p.size)));

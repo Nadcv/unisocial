@@ -1410,11 +1410,12 @@ export const BUILDERS2: Record<string, Builder> = {
   ball_valve_odf: (p) => {
     const o = odOf(String(p.size)), rb = bvBody(o), hb = o * 1.1 + 22, half = bvHalf(o), w = Math.max(0.8, o * 0.06);
     const out: S[] = [];
-    // corpo forjado: zona da esfera, anel de união das duas metades (lado direito) e pé de apoio
-    out.push(revolveX([[-hb, 0], [-hb, o / 2 + 4], [-hb * 0.7, o / 2 + 5], [-hb * 0.45, rb], [hb * 0.3, rb], [hb * 0.45, rb * 0.9], [hb * 0.7, o / 2 + 5], [hb, o / 2 + 4], [hb, 0]]));
-    out.push(pipe(rb + 1.5, o / 2, [hb * 0.3, 0, 0], [hb * 0.52, 0, 0]));
-    out.push(pipe(o / 2 + 5.5, o / 2, [-hb * 0.75, 0, 0], [-hb * 0.6, 0, 0]));
-    out.push(box([-rb * 0.35, -rb - 6, -rb * 0.3], [rb * 0.35, -rb + 4, rb * 0.3]));
+    // corpo forjado arredondado (zona da esfera), anel de união roscado com ranhura (lado direito), gola do lado esquerdo e pé de apoio
+    out.push(revolveX([[-hb, 0], [-hb, o / 2 + 4], [-hb * 0.78, o / 2 + 5.5], { mid: [-hb * 0.45, rb * 0.9], arc: [0, rb] }, { mid: [hb * 0.25, rb * 0.97], arc: [hb * 0.42, rb * 0.9] }, [hb * 0.7, o / 2 + 5.5], [hb, o / 2 + 4], [hb, 0]]));
+    out.push(pipe(rb + 1.2, o / 2, [hb * 0.36, 0, 0], [hb * 0.47, 0, 0]), pipe(rb + 0.2, o / 2, [hb * 0.47, 0, 0], [hb * 0.5, 0, 0]), pipe(rb + 1.2, o / 2, [hb * 0.5, 0, 0], [hb * 0.6, 0, 0]));
+    out.push(pipe(o / 2 + 6, o / 2, [-hb * 0.8, 0, 0], [-hb * 0.66, 0, 0]), pipe(o / 2 + 4.5, o / 2, [hb * 0.66, 0, 0], [hb * 0.8, 0, 0]));
+    for (let i = 0; i < 4; i++) { const a2 = (i * Math.PI) / 2 + Math.PI / 4; out.push(cyl(1.4, [hb * 0.56, Math.cos(a2) * (rb + 1.3), Math.sin(a2) * (rb + 1.3)], [hb * 0.58, Math.cos(a2) * (rb + 1.3), Math.sin(a2) * (rb + 1.3)])); }
+    out.push(box([-rb * 0.3, -rb - 5, -rb * 0.25], [rb * 0.3, -rb + 4, rb * 0.25]));
     // pontas de cobre prolongadas: tubo do diâmetro da linha e boca alargada (ODF) na ponta
     const sock = Math.max(12, o * 0.9);
     for (const sgn of [-1, 1]) {
@@ -1424,12 +1425,20 @@ export const BUILDERS2: Record<string, Builder> = {
       // tampa vermelha de proteção
       if (p.caps !== "no") out.push(tint(pipe(o / 2 + w + 1.2, o / 2 - 1, [sgn * (half - 2), 0, 0], [sgn * (half + 1), 0, 0]), "#d0312d"));
     }
-    // veio e tampa de proteção vedante (latão) com sextavado grande
-    const ns = Math.max(7, o * 0.35);
-    out.push(cyl(ns, [0, rb - 3, 0], [0, rb + 6, 0]));
-    out.push(hexAt(ns + 6, [0, rb + 6, 0], [0, 1, 0], ns * 1.3 + 6, 0), revolveY([[0, rb + 12 + ns * 1.3], [ns + 6, rb + 12 + ns * 1.3], [ns + 4, rb + 16 + ns * 1.3], [0, rb + 17 + ns * 1.3]]));
-    // limitador de 90° (fim de curso)
-    out.push(box([-3, rb - 4, -ns - 6], [3, rb + 3, -ns - 1]));
+    // veio: bossa, rosca macho da tampa, e tampa vedante sextavada (ou veio à vista com pino de fim de curso)
+    const ns = Math.max(7, o * 0.35), yb0 = rb - 4, yb1 = rb + 4, yt1 = yb1 + ns * 1.1 + 4;
+    out.push(cyl(ns + 5, [0, yb0, 0], [0, yb1, 0]), cyl(ns + 2.6, [0, yb1, 0], [0, yt1, 0]));
+    for (let y = yb1 + 1; y < yt1 - 1; y += 2) out.push(pipe(ns + 3.6, ns + 2.4, [0, y, 0], [0, y + 1, 0]));
+    if (p.cap === "yes") {
+      out.push(hexAt(ns + 6, [0, yb1 + 1, 0], [0, 1, 0], ns * 1.3 + 6, 0), revolveY([[0, yb1 + 7 + ns * 1.3], [ns + 6, yb1 + 7 + ns * 1.3], [ns + 4, yb1 + 11 + ns * 1.3], [0, yb1 + 12 + ns * 1.3]]));
+    } else {
+      const rs = ns * 0.62, ys = yt1 + ns * 0.7;
+      out.push(tint(cyl(ns + 1.6, [0, yt1, 0], [0, yt1 + 1.5, 0]), "#b9bcc0"));
+      out.push(cyl(rs, [0, yt1, 0], [0, ys, 0]).cut(box([-rs - 1, ys - ns * 0.45, -rs - 1], [rs + 1, ys + 1, -rs * 0.35])) as S);
+      out.push(tint(box([-rs * 0.9, ys - 0.2, -0.5], [rs * 0.9, ys + 0.2, 0.5]), "#7c6a2c"));
+      out.push(tint(cyl(1.3, [ns + 0.5, yt1 - 1, ns * 0.3], [ns + 0.5, yt1 + ns * 0.6, ns * 0.3]), "#c6cacd"));
+    }
+    out.push(box([-3, rb - 6, -ns - 6], [3, rb + 1, -ns - 1.5]));
     if (p.access === "yes") {
       // pipo soldado no tubo de cobre: base, sextavado, rosca 1/4" flare, obus e tampa serrilhada de latão
       const xa = -(half * 0.72), y0 = o / 2 - 1;
