@@ -1432,6 +1432,26 @@ export const LIBRARY2: LibDef[] = [
     mass: (p) => 0.25 + 0.00002 * num(p, "W") * num(p, "L"),
   },
   {
+    id: "unit_controller",
+    cat: "controls",
+    name: t3("Controlador de grupo condensador (calha DIN)", "Condensing unit controller (DIN rail)", "Controlador de unidad condensadora (carril DIN)"),
+    desc: t3(
+      "Controlador genérico de unidade condensadora para calha DIN, com a disposição dos reais: caixa preta escalonada, visor de 3 dígitos vermelho e três teclas ovais à frente, fila de bornes de encaixe verdes em cima (entradas digitais DI1/DI2, transdutores de pressão Pc/Ps, sondas S2–S6, porta do visor remoto, RS485, saídas analógicas AO1/AO2 e Modbus) e em baixo (alimentação 230 V, ventilador, alarme, compressor, resistência de cárter, ventilador, auxiliar e DI3), com as caixas de numeração impressas. O visor mostra o valor que escrever.",
+      "Generic DIN-rail condensing unit controller laid out like the real ones: stepped black housing, red 3-digit display and three oval keys, green plug-in terminals on top (DI1/DI2, Pc/Ps transducers, S2–S6 probes, remote display port, RS485, AO1/AO2, Modbus) and below (230 V supply, fan, alarm, compressor, crankcase heater, fan, aux, DI3) with printed number boxes. The display shows the value you type.",
+      "Controlador genérico de unidad condensadora para carril DIN: caja negra escalonada, display rojo de 3 dígitos, tres teclas, bornas enchufables verdes arriba y abajo.",
+    ),
+    keywords: "controlador grupo condensador unidade condensadora calha din visor display bornes verdes sondas transdutor pressao pc ps rs485 modbus compressor ventilador carter alarme condensing unit controller",
+    web: t3("controlador unidade condensadora calha DIN", "condensing unit controller DIN rail", "controlador unidad condensadora"),
+    params: [P.text("disp", t3("Valor no visor", "Display value", "Valor en el display"), "-18")],
+    ports: () => [
+      eport("pwr", "Alimentação 230 V e saídas", [-60, -67, 40], [0, -1, 0], 15, 10),
+      eport("sens", "Sondas e transdutores", [-30, 67, 40], [0, 1, 0], 15, 8),
+      eport("bus", "RS485 / Modbus", [80, 67, 40], [0, 1, 0], 15, 6),
+    ],
+    color: "#1e2124",
+    mass: () => 0.6,
+  },
+  {
     id: "eev_driver",
     cat: "controls",
     name: t3("Controlador de válvula de expansão eletrónica", "Electronic expansion valve controller", "Controlador de válvula electrónica"),

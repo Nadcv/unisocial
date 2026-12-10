@@ -340,6 +340,86 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
 export const BUILDERS2: Record<string, Builder> = {
   access_valve: (p, ports) => schraderGeom(p, ports),
   // ---------------------------------------------------------- cobre
+  unit_controller: (p) => {
+    // X largura, Y altura (centro em 0), Z para fora da calha (encaixe em Z < 0)
+    const W = 210, H = 110, y0 = -H / 2, y1 = H / 2, D = 46, DF = 64;
+    const FRONT = "#141517", GREEN = "#2f9e4f", PRINT = "#d5d8db", DARK = "#0b0c0d", RED = "#ff3b2f";
+    const out: S[] = [];
+    out.push(box([-W / 2, y0, 0], [W / 2, y1, D]));
+    // degrau da frente (visor e teclas) e calha DIN atrás
+    out.push(tint(box([-W / 2 + 1, -26, D], [W / 2 - 1, 26, DF]), FRONT));
+    out.push(tint(box([-W / 2 + 6, -7.5, -7.5], [W / 2 - 6, 7.5, 0]), "#2a2d31"));
+    // furos de fixação nas pontas
+    for (const sx of [-1, 1]) for (const yy of [y1 - 9, y0 + 9]) out.push(tint(cyl(3, [sx * (W / 2 - 7), yy, D - 0.5], [sx * (W / 2 - 7), yy, D + 0.05]), DARK));
+    // bornes de encaixe verdes (passo 5 mm) com parafusos à frente e entradas dos fios por fora, e caixas de numeração impressas
+    const pitch = 5;
+    const row = (groups: (number | "port")[], top: boolean) => {
+      let x = -W / 2 + 16;
+      for (const g of groups) {
+        if (g === "port") {
+          // porta do visor remoto: tomada com moldura impressa
+          out.push(tint(box([x, top ? y1 - 0.01 : y0 - 6, 30], [x + 14, top ? y1 + 6 : y0 + 0.01, 42]), "#2a2d31"));
+          out.push(tint(box([x + 2, top ? y1 + 6 : y0 - 6.3, 32], [x + 12, top ? y1 + 6.3 : y0 - 6, 40]), DARK));
+          out.push(tint(box([x, top ? y1 - 14 : y0 + 9, D], [x + 14, top ? y1 - 9 : y0 + 14, D + 0.12]), PRINT));
+          x += 14 + 7;
+          continue;
+        }
+        const w = g * pitch;
+        const ya = top ? y1 - 0.01 : y0 - 12, yb = top ? y1 + 12 : y0 + 0.01;
+        let blk = box([x, ya, 28], [x + w, yb, 42]) as S;
+        for (let i = 0; i < g; i++) {
+          const cx = x + pitch * (i + 0.5);
+          // entrada do fio (por fora) e cabeça do parafuso (à frente)
+          blk = blk.cut(box([cx - 1.4, top ? yb - 5 : ya - 1, 33], [cx + 1.4, top ? yb + 1 : ya + 5, 37])) as S;
+          out.push(tint(cyl(1.5, [cx, top ? y1 + 6 : y0 - 6, 41.6], [cx, top ? y1 + 6 : y0 - 6, 42.4]), "#9aa0a6"));
+          out.push(tint(box([cx - 0.25, top ? y1 + 4.8 : y0 - 7.2, 42.3], [cx + 0.25, top ? y1 + 7.2 : y0 - 4.8, 42.6]), DARK));
+          // caixa do número impressa por baixo/por cima do borne
+          const yp = top ? y1 - 12 : y0 + 7;
+          for (const [a0, a1, b0, b1] of [[cx - 2.2, cx + 2.2, yp, yp + 0.35], [cx - 2.2, cx + 2.2, yp + 4.2, yp + 4.55], [cx - 2.2, cx - 1.85, yp, yp + 4.55], [cx + 1.85, cx + 2.2, yp, yp + 4.55]] as const)
+            out.push(tint(box([a0, b0, D], [a1, b1, D + 0.12]), PRINT));
+        }
+        out.push(tint(blk, GREEN));
+        // traço da legenda do grupo
+        const yl = top ? y1 - 15 : y0 + 13.5;
+        out.push(tint(box([x + 0.5, yl, D], [x + w - 0.5, yl + 0.35, D + 0.12]), PRINT));
+        x += w + 7;
+      }
+    };
+    row([4, 3, 3, 6, 4, "port", 3, 4, 3], true);
+    row([3, 3, 3, 4, 3, 3, 2], false);
+    // visor de 3 dígitos (sete segmentos) atrás de um vidro fumado vermelho escuro
+    const xd = 18, yd = -10;
+    out.push(tint(box([xd - 4, yd - 4, DF], [xd + 52, yd + 24, DF + 0.3]), "#2a0c0e"));
+    const SEG: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g", " ": "", E: "afged", A: "abcefg", L: "fed", H: "fbgec", P: "abfge", o: "cdeg", r: "eg", n: "ceg", F: "afge", d: "bcdeg", t: "fged", u: "cde", b: "fgedc", C: "afed", c: "ged" };
+    const txt = String(p.disp ?? "").slice(0, 6);
+    const chars: { c: string; dot: boolean }[] = [];
+    for (const ch of txt) {
+      if ((ch === "." || ch === ",") && chars.length) chars[chars.length - 1].dot = true;
+      else chars.push({ c: ch, dot: false });
+    }
+    const digs = chars.slice(-3);
+    while (digs.length < 3) digs.unshift({ c: " ", dot: false });
+    const dw = 10, dh = 16, t = 1.6, z = DF + 0.3;
+    digs.forEach(({ c, dot }, i) => {
+      const ox = xd + i * 16, oy = yd;
+      const seg: Record<string, [number, number, number, number]> = {
+        a: [ox + t, oy + dh - t, ox + dw - t, oy + dh], g: [ox + t, oy + dh / 2 - t / 2, ox + dw - t, oy + dh / 2 + t / 2], d: [ox + t, oy, ox + dw - t, oy + t],
+        f: [ox, oy + dh / 2 + t / 2, ox + t, oy + dh - t], b: [ox + dw - t, oy + dh / 2 + t / 2, ox + dw, oy + dh - t],
+        e: [ox, oy + t, ox + t, oy + dh / 2 - t / 2], c: [ox + dw - t, oy + t, ox + dw, oy + dh / 2 - t / 2],
+      };
+      for (const k of SEG[c] ?? SEG[c.toUpperCase()] ?? "") { const [a0, b0, a1, b1] = seg[k]; out.push(tint(box([a0, b0, z], [a1, b1, z + 0.3]), RED)); }
+      if (dot) out.push(tint(box([ox + dw + 1, oy, z], [ox + dw + 3, oy + 2, z + 0.3]), RED));
+    });
+    // três teclas ovais à direita, numa moldura
+    out.push(tint(box([76, -24, DF], [104, 24, DF + 0.6]), "#2b2e32"));
+    for (const yy of [14, 0, -14]) out.push(tint(R.drawRoundedRectangle(22, 9, 4.5).translate(90, yy).sketchOnPlane(new R.Plane([0, 0, DF + 0.6], [1, 0, 0], [0, 0, 1])).extrude(2.4) as S, "#3c4045"));
+    // etiqueta branca com código de barras (sem marca)
+    out.push(tint(box([-96, 8, DF], [-40, 20, DF + 0.2]), "#f2f3f4"));
+    for (let i = 0; i < 34; i++) { const bw = (i * 7) % 3 === 0 ? 0.9 : 0.45; out.push(tint(box([-93 + i * 1.5, 11.5, DF + 0.2], [-93 + i * 1.5 + bw, 18.5, DF + 0.35]), DARK)); }
+    // código bidimensional na faixa de baixo
+    out.push(tint(box([-W / 2 + 6, y0 + 16, D], [-W / 2 + 14, y0 + 24, D + 0.15]), PRINT));
+    return out;
+  },
   pipe_clamp_heavy: (p) => {
     const C = heavyClampDims(p), { d, M, T, xb, W, Hh, tb, tc, yc, yTop } = C, out: S[] = [];
     const ZINC = "#c9ced4", STEELc = "#9ea4aa";
