@@ -621,6 +621,18 @@ export function emiDims(p: Params) {
   const fl = 12 + 0.1 * W, zt = D * 0.28, yt = H * 0.5, tab = p.term === "wire" ? 60 : 10;
   return { W, D, H, fl, zt, yt, tab, xT: W / 2 + 6 + tab };
 }
+/** ligador de alavancas: série (secção máx. mm²) → [passo, comprimento, altura, lado da entrada] */
+export const LEVER_SERIES: Record<string, [number, number, number, number]> = { "4": [5.6, 18.3, 8.1, 4.2], "6": [7.6, 23, 10.5, 5], "10": [9.6, 28, 13, 6.2] };
+export const LEVER_WAYS = ["2", "3", "4", "5", "6", "8", "10"];
+export const LEVER_SECTIONS = ["0.5", "0.75", "1", "1.5", "2.5", "4", "6", "10"];
+export function leverDims(p: Params) {
+  const ser = String(p.series ?? "4"), [pitch, L, H, e] = LEVER_SERIES[ser] ?? LEVER_SERIES["4"];
+  const n = Math.max(2, Math.min(10, Math.round(Number(p.ways) || 2))), wall = 0.95 + pitch * 0.05;
+  const sec = Math.min(Number(ser), Number(p.wire) || 1.5), dc = 2 * Math.sqrt(sec / Math.PI);
+  const od = dc + 2 * (sec <= 1 ? 0.6 : sec <= 2.5 ? 0.7 : sec <= 6 ? 0.8 : 1);
+  const W = n * pitch + 2 * wall;
+  return { n, pitch, L, H, e, wall, W, sec, dc, od, yc: H * 0.42, x: (i: number) => -W / 2 + wall + (i + 0.5) * pitch };
+}
 /** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
 export function sgDims(p: Params) {
   const o = odOf(p.size as string), Lb = 2.2 * o + 40, c = o / 2 + 11, rw = Math.max(15, o * 0.5 + 12);
@@ -1443,6 +1455,29 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#c9a548",
     mass: (p) => { const V = eevcDims(p); return Math.round((0.08 + (V.D / 30) ** 3 * 0.12 + (V.coil ? 0.15 : 0)) * 100) / 100; },
+  },
+  {
+    id: "lever_connector",
+    cat: "electrical",
+    name: t3("Ligador de alavancas (realista)", "Lever splicing connector (realistic)", "Conector de palancas (realista)"),
+    desc: t3("Ligador rápido de alavancas para emendas, como os reais: caixa transparente, uma alavanca laranja por via (fechada ou aberta), entradas de cabo à frente e pinça metálica à vista atrás. 2, 3, 4, 5, 6, 8 ou 10 vias; séries até 4, 6 e 10 mm²; com ou sem fios metidos (0,5 a 10 mm², cores castanho, azul, verde/amarelo, preto, cinzento).", "Lever splicing connector as in reality: transparent housing, one orange lever per way (closed or open), wire entries at the front and metal clamp visible at the back. 2, 3, 4, 5, 6, 8 or 10 ways; series up to 4, 6 and 10 mm²; with or without inserted wires (0.5–10 mm², brown, blue, green/yellow, black, grey).", "Conector rápido de palancas: caja transparente, palancas naranjas, de 2 a 10 vías, series hasta 4, 6 y 10 mm², con o sin cables."),
+    keywords: "ligador alavanca alavancas lever connector conector palanca emenda ligacao rapida wago 221 222 borne de emenda caixa derivacao 2 3 4 5 6 8 10 vias fios cabos",
+    web: t3("ligador de alavancas", "lever splicing connector", "conector de palancas"),
+    params: [
+      P.select("ways", t3("N.º de vias", "Number of ways", "N.º de vías"), "2", LEVER_WAYS.map((k): [string, T3] => [k, t3(`${k} vias`, `${k} ways`, `${k} vías`)])),
+      P.select("series", t3("Série (secção máxima)", "Series (max. section)", "Serie (sección máx.)"), "4", Object.entries(LEVER_SERIES).map(([k, v]): [string, T3] => { const l = `até ${k} mm² · passo ${String(v[0]).replace(".", ",")} mm`; return [k, t3(l, `up to ${k} mm² · pitch ${v[0]} mm`, `hasta ${k} mm²`)]; })),
+      P.select("levers", t3("Alavancas", "Levers", "Palancas"), "closed", [["closed", t3("Fechadas", "Closed", "Cerradas")], ["open", t3("Abertas", "Open", "Abiertas")], ["first", t3("Só a 1.ª aberta", "Only the 1st open", "Sólo la 1.ª abierta")]]),
+      P.select("wires", t3("Fios", "Wires", "Cables"), "all", [["none", t3("Sem fios", "No wires", "Sin cables")], ["all", t3("Em todas as vias", "In every way", "En todas")], ["one", t3("Só na 1.ª via", "Only in the 1st way", "Sólo en la 1.ª")]]),
+      P.select("wire", t3("Secção do fio", "Wire section", "Sección del cable"), "1.5", LEVER_SECTIONS.map((k): [string, T3] => { const l = `${k.replace(".", ",")} mm²`; return [k, t3(l, `${k} mm²`, l)]; })),
+      P.select("colour", t3("Cor dos fios", "Wire colour", "Color de los cables"), "mix", [["mix", t3("Castanho/azul/verde-amarelo/preto/cinzento", "Brown/blue/green-yellow/black/grey", "Mezcla")], ["brown", t3("Castanho", "Brown", "Marrón")], ["blue", t3("Azul", "Blue", "Azul")], ["ge", t3("Verde/amarelo", "Green/yellow", "Verde/amarillo")], ["black", t3("Preto", "Black", "Negro")], ["grey", t3("Cinzento", "Grey", "Gris")]]),
+      P.num("len", t3("Comprimento dos fios à vista", "Visible wire length", "Longitud de cables"), 40, "mm", 5, 500, 5),
+    ],
+    ports: (p) => {
+      const D = leverDims(p);
+      return Array.from({ length: D.n }, (_, i) => eport(`w${i + 1}`, `Via ${i + 1}`, [D.x(i), D.yc, 0], [0, 0, -1], 10, D.od));
+    },
+    color: "#dde3e6",
+    mass: (p) => { const D = leverDims(p); return Math.round(D.W * D.L * D.H * 0.9e-6 * 1000) / 1000; },
   },
   {
     id: "emi_filter",

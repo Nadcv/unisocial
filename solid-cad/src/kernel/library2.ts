@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims, tbDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -833,6 +833,44 @@ export const BUILDERS2: Record<string, Builder> = {
       const w = 30;
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
+    }
+    return out;
+  },
+  lever_connector: (p) => {
+    const out: S[] = [], D = leverDims(p), { n, pitch, L, H, e, W, yc } = D;
+    const CLEAR = "#dfe6ea", ORA = "#f07c2e", MET = "#c8ccd0", CU = "#c98a52";
+    const WCOL: Record<string, string> = { brown: "#6b3f22", blue: "#2f6db5", ge: "#4c9a3e", black: "#1d1e20", grey: "#8d9298" };
+    const mix = ["brown", "blue", "ge", "black", "grey"];
+    // caixa transparente com arestas arredondadas
+    let hb = box([-W / 2, 0, 0], [W / 2, H, L]).fillet(Math.min(1.4, H * 0.15), (f) => f.inDirection("Z")) as S;
+    const zh = L * 0.84, yl = H - 1.3;
+    for (let i = 0; i < n; i++) {
+      const x = D.x(i);
+      hb = hb.cut(box([x - e / 2, yc - e / 2, -1], [x + e / 2, yc + e / 2, L * 0.6])) as S; // entrada do cabo
+      hb = hb.cut(box([x - pitch / 2 + 0.45, yl, L * 0.08], [x + pitch / 2 - 0.45, H + 1, L * 0.92])) as S; // canal da alavanca
+      hb = hb.cut(box([x - pitch / 2 + 0.7, H * 0.55, L * 0.9], [x + pitch / 2 - 0.7, H + 1, L - 1])) as S; // janela da pinça
+    }
+    out.push(tint(hb, CLEAR));
+    const leverOpen = (i: number) => p.levers === "open" || (p.levers === "first" && i === 0);
+    for (let i = 0; i < n; i++) {
+      const x = D.x(i), lw = pitch - 1.15;
+      // pinça metálica e barramento à vista
+      out.push(tint(box([x - lw / 2, H * 0.4, L * 0.86], [x + lw / 2, H - 0.8, L * 0.88]), MET));
+      out.push(tint(box([x - e / 2 + 0.2, yc - e / 2 - 0.6, L * 0.6], [x + e / 2 - 0.2, yc - e / 2, L * 0.92]), MET));
+      // alavanca laranja com ponta arredondada e eixo
+      let lev = box([x - lw / 2, yl, L * 0.1], [x + lw / 2, H + 0.35, zh + 1.6]).fillet(Math.min(lw * 0.45, 2), (f) => f.inDirection("Y").inBox([x - lw, yl - 1, L * 0.1 - 1], [x + lw, H + 1, L * 0.1 + 0.01])) as S;
+      lev = lev.fuse(cyl(1.4, [x - lw / 2, yl + 0.4, zh], [x + lw / 2, yl + 0.4, zh])) as S;
+      lev = lev.fuse(box([x - lw / 2, yl - 0.6, L * 0.1], [x + lw / 2, yl + 0.2, L * 0.2])) as S; // patilha de pegar
+      if (leverOpen(i)) lev = lev.rotate(82, [x, yl + 0.4, zh], [1, 0, 0]) as S;
+      out.push(tint(lev, ORA));
+      // fio: isolamento e condutor descarnado
+      if (p.wires === "all" || (p.wires === "one" && i === 0)) {
+        const col = WCOL[p.colour === "mix" ? mix[i % mix.length] : String(p.colour)] ?? WCOL.grey;
+        const lenW = Math.max(5, Number(p.len) || 40);
+        out.push(tint(cyl(D.od / 2, [x, yc, -lenW], [x, yc, L * 0.06]), col));
+        if (p.colour === "ge" || (p.colour === "mix" && mix[i % mix.length] === "ge")) for (let z = -lenW + 3; z < -1; z += 9) out.push(tint(pipe(D.od / 2 + 0.05, D.od / 2 - 0.1, [x, yc, z], [x, yc, Math.min(-0.5, z + 4)]), "#e3c52c"));
+        out.push(tint(cyl(D.dc / 2, [x, yc, L * 0.05], [x, yc, L * 0.58]), CU));
+      }
     }
     return out;
   },
