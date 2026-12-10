@@ -363,7 +363,7 @@ const plugBlock = (x0: number, x1: number, y0: number, y1: number, z0: number, z
 /** perfil dos bornes de calha (x de 0 a ww) e as cotas que os desenhos dos bornes e das tampas finais partilham */
 function tbGeom(p: Params) {
   const { w, s, four, hl } = tbDims(p);
-  const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse", screw = p.conn === "screw" || fuse;
+  const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse" || p.conn === "fuse_pi", screw = p.conn === "screw" || p.conn === "fuse";
   // posições das entradas (distância ao centro) de cada lado
   const ent = four ? [12.5 * s, 19.5 * s] : [12.5 * s];
   // «1»: push-in só de um lado (+Y); do outro lado (−Y) há o poço da ficha com o pino da barra
@@ -1201,7 +1201,14 @@ export const BUILDERS2: Record<string, Builder> = {
         const xm0 = x + wn - dp + 0.3, xm1 = x + wn - 0.6, earth = col === GREEN && !fuse;
         // barra de corrente estanhada ao longo do borne, de uma entrada à outra
         const yb = ent[ent.length - 1] + 1.5 * s;
-        if (one) {
+        if (fuse && !screw) {
+          // borne fusível: duas barras separadas, cada uma da sua mola sobe até à pinça do fusível no topo
+          for (const sg of [-1, 1]) {
+            const ya = yc + sg * yb, yf = yc + sg * 7.5 * s, zf = zt - 1 - 2 * s, tb = 0.8 * s;
+            out.push(tint(box([xm0, Math.min(ya, yf), zb * 0.62], [xm1, Math.max(ya, yf), zb * 0.62 + 1.6 * s]), MET));
+            out.push(tint(box([xm0, Math.min(yf, yf - sg * tb), zb * 0.62], [xm1, Math.max(yf, yf - sg * tb), zf]), MET));
+          }
+        } else if (one) {
           // barra em degrau: da mola desce junto ao centro até ao fundo e segue para o poço da ficha, onde acaba no pino
           const zl = 3.2, tb = 0.8 * s, yp = yc - (hs - 1.3 * s + 4.2 * s) / 2;
           out.push(tint(box([xm0, yc - 1.5 * s, zb * 0.62], [xm1, yc + yb, zb * 0.62 + 1.6 * s]), MET));
@@ -1228,7 +1235,7 @@ export const BUILDERS2: Record<string, Builder> = {
           out.push(tint(box([xm0, y + sg * 2.6 * s - 0.25, zb * 0.62 + 4 * s], [xm1, y + sg * 2.6 * s + 0.25, zb * 0.62 + 9 * s]), "#9aa0a6"));
         }
         // separador de chapa ao alto (encosta à ponte de ligação)
-        out.push(tint(box([xm1 - 0.3, yc - 0.3, zb * 0.62 + 1.6 * s], [xm1, yc + 0.3, zs - 3 * s]), MET));
+        if (!fuse) out.push(tint(box([xm1 - 0.3, yc - 0.3, zb * 0.62 + 1.6 * s], [xm1, yc + 0.3, zs - 3 * s]), MET));
       }
       if (!screw) for (const sg of sides) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
       else for (const sg of [-1, 1]) for (const d of ent) {
@@ -1243,13 +1250,24 @@ export const BUILDERS2: Record<string, Builder> = {
       // contacto metálico à vista no fundo das entradas
       for (const sg of sides) for (const d of ent) if (!screw) out.push(tint(box([x + wn * 0.25, yc + sg * d - 2.2 * s, 12 * s], [x + wn * 0.75, yc + sg * d + 2.2 * s, 13 * s]), MET));
       if (fuse) {
-        // alavanca basculante do porta-fusível com janela do fusível
-        out.push(tint(box([x + wn * 0.08, yc - 9 * s, zt - 1], [x + wn * 0.92, yc + 9 * s, zt + 7 * s]), "#1a1b1d"));
-        out.push(tint(box([x + wn * 0.3, yc - 3 * s, zt + 7 * s - 0.2], [x + wn * 0.7, yc + 3 * s, zt + 7 * s + 0.4]), "#f0f0f0"));
+        // alavanca basculante do porta-fusível com o fusível de vidro 5×20 lá dentro; articula na ponta +Y e pode ficar aberta (fusível à vista)
+        const lv: S[] = [], ly0 = yc - 10 * s, ly1 = yc + 10 * s, lz0 = zt - 1, lz1 = zt + 7 * s, rf = Math.min(wn * 0.32, 2.5);
+        lv.push(tint(box([x + wn * 0.08, ly0, lz0], [x + wn * 0.92, ly1, lz1]).cut(box([x + wn * 0.16, ly0 + 1.2 * s, lz0 - 1], [x + wn * 0.84, ly1 - 2 * s, lz0 + rf * 2 + 0.6])) as S, "#1a1b1d"));
+        lv.push(tint(box([x + wn * 0.3, yc - 3 * s, lz1 - 0.2], [x + wn * 0.7, yc + 3 * s, lz1 + 0.4]), "#f0f0f0")); // janela / etiqueta
+        lv.push(tint(box([x + wn * 0.08, ly0 - 2.5 * s, lz1 - 2.2 * s], [x + wn * 0.92, ly0 + 0.01, lz1]), "#1a1b1d")); // pega para abrir
+        const fz = lz0 + rf + 0.3, fy0 = ly0 + 2.2 * s, fy1 = ly1 - 3 * s;
+        lv.push(tint(cyl(rf * 0.85, [cx, fy0 + 1.6 * s, fz], [cx, fy1 - 1.6 * s, fz]), "#dfe8ec")); // vidro
+        lv.push(tint(cyl(rf * 0.35, [cx, fy0 + 1.6 * s, fz], [cx, fy1 - 1.6 * s, fz]), "#8e9499")); // fio do fusível
+        for (const [a, b2] of [[fy0, fy0 + 1.6 * s], [fy1 - 1.6 * s, fy1]]) lv.push(tint(cyl(rf, [cx, a, fz], [cx, b2, fz]), MET)); // casquilhos
+        const open = p.lever === "open";
+        for (const l of lv) out.push(open ? l.rotate(-140, [x, ly1 - 1.5 * s, lz0], [1, 0, 0]) as S : l);
+        // pinças de contacto do fusível no corpo (à vista com a alavanca aberta)
+        for (const yy of [fy0 + 0.8 * s, fy1 - 0.8 * s]) out.push(tint(box([x + wn * 0.22, yy - 0.5 * s, lz0 - 2 * s], [x + wn * 0.78, yy + 0.5 * s, lz0 + 0.2]), MET));
+        if (open) out.push(tint(cyl(1.3 * s, [x - 0.01, ly1 - 1.5 * s, lz0], [x + wn + 0.01, ly1 - 1.5 * s, lz0]), "#1a1b1d")); // eixo da articulação
       } else if (p.markers !== "no") out.push(tint(box([x + wn * 0.15, yc - 4.6 * s, zt - 0.6], [x + wn * 0.85, yc + 4.6 * s, zt + 1.2 * s]), WHITE));
     }
     // tampa final e batentes
-    if (p.ends === "cover" || p.ends === "stops") out.push(tint(body(1.6, false).translate([x0 + n * w - 0.25, 0, 0]) as S, GREY));
+    if (p.ends === "cover" || p.ends === "stops") out.push(tint(body(1.6, false).translate([x0 + n * w - 0.25, 0, 0]) as S, fuse ? "#26282b" : GREY));
     if (p.ends === "stops") for (const xs of [x0 - 9.5, x0 + n * w + 1.4]) {
       out.push(tint(box([xs, yc - 13, 0], [xs + 8, yc + 13, 26 * s]).cut(box([xs - 1, yc - 7.6, -1], [xs + 9, yc + 7.6, 1.2])).cut(box([xs - 1, yc - 14, 18 * s], [xs + 9, yc - 6, 27 * s])).cut(box([xs - 1, yc + 6, 18 * s], [xs + 9, yc + 14, 27 * s])) as S, GREY));
       out.push(tint(cyl(2.4, [xs + 4, yc, 26 * s - 0.5], [xs + 4, yc, 26 * s + 1.2]).cut(box([xs + 3.6, yc - 3, 26 * s], [xs + 4.4, yc + 3, 27 * s + 2])) as S, MET));
