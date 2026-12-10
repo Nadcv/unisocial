@@ -52,7 +52,7 @@ function libFor(d: PanelDev): [lib: string, params: Record<string, string | numb
     case "strip": {
       const st = d.strip!;
       const n = st.terms.length + st.spare;
-      return ["terminal_block", { count: Math.max(1, n), pitch: Math.max(4, Math.min(20, (d.w - 19 - 2.2 * st.plates.length) / Math.max(1, n))) }];
+      return ["terminal_block", { count: Math.max(1, n), size: "custom", ends: "none", pitch: Math.max(4, Math.min(20, (d.w - 19 - 2.2 * st.plates.length) / Math.max(1, n))) }];
     }
     case "door":
       if (d.sym === "e_controller") return ["controller", {}];

@@ -583,10 +583,6 @@ const BUILDERS: Record<string, Builder> = {
   rcd: (p) => [...din(18 * Math.max(2, Math.round(n(p, "poles"))), 90, 70), box([-4, 60, 70], [4, 68, 74])],
   motor_breaker: () => [...din(45, 90, 80), cyl(14, [0, 50, 80], [0, 50, 86]), box([-3, 50, 86], [3, 64, 92])],
   fuse_holder: (p) => din(17.5 * Math.max(1, Math.round(n(p, "poles"))), 81, 60),
-  terminal_block: (p) => {
-    const Wt = n(p, "count") * n(p, "pitch");
-    return [box([-Wt / 2, 0, 0], [Wt / 2, 50, 35]), box([-Wt / 2, 10, 35], [Wt / 2, 40, 45]), box([-Wt / 2, 17.5, -7.5], [Wt / 2, 32.5, 0])];
-  },
   din_rail: (p) => {
     const Ln = n(p, "L");
     return [box([-Ln / 2, 0, -7.5], [Ln / 2, 27, -6.5]), box([-Ln / 2, -4, -7.5], [Ln / 2, 0, 0]), box([-Ln / 2, 27, -7.5], [Ln / 2, 31, 0])];

@@ -235,6 +235,16 @@ const MSIZES: [string, T3][] = ["6", "8", "10", "12", "16", "20"].map((m) => [m,
 
 // ------------------------------------------------------------ definições
 
+/** Bornes de passagem: secção (mm²) → largura (mm), escala do perfil. */
+export const TB_SIZES: [string, number, number][] = [["1.5", 4.2, 0.92], ["2.5", 5.2, 1], ["4", 6.2, 1.05], ["6", 8.2, 1.15], ["10", 10.2, 1.25], ["16", 12.2, 1.38]];
+export function tbDims(p: Record<string, unknown>) {
+  const t = TB_SIZES.find(([k]) => k === String(p.size ?? "custom"));
+  const w = t ? t[1] : Math.max(4, Math.min(20, Number(p.pitch) || 6.2));
+  const s = t ? t[2] : Math.max(0.9, Math.min(1.45, 0.75 + w * 0.05));
+  const four = String(p.entries) === "4";
+  return { w, s, four, hl: (four ? 31 : 24) * s };
+}
+
 export const LIBRARY: LibDef[] = [
   {
     id: "condensing_unit",
@@ -1014,13 +1024,22 @@ export const LIBRARY: LibDef[] = [
   {
     id: "terminal_block",
     cat: "electrical",
-    name: t3("Bornes de ligação", "Terminal blocks", "Bornas de conexión"),
-    desc: t3("Régua de bornes de passagem para calha DIN.", "Feed-through terminal strip for DIN rail.", "Regleta de bornas de paso para carril DIN."),
-    keywords: "bornes borne terminal block regua clemas bornas din wago phoenix",
-    web: t3("borne de passagem calha DIN", "DIN rail terminal block", "borna de paso carril DIN"),
-    params: [P.int("count", t3("N.º de bornes", "Number of terminals", "N.º de bornas"), 12, 1, 100), P.num("pitch", t3("Largura de cada borne", "Width per terminal", "Ancho de cada borna"), 6.2, "mm", 4, 20, 0.1)],
+    name: t3("Bornes de ligação (realistas)", "Terminal blocks (realistic)", "Bornas de conexión (realistas)"),
+    desc: t3("Régua de bornes de passagem para calha DIN como os reais: corpo em plástico cinzento (ou azul para o neutro, verde/amarelo para a terra), torre central com etiqueta branca de marcação, entradas de cabo quadradas com botão laranja de desaperto (push-in) ou parafuso, pé de encaixe na calha, tampa final e batentes opcionais. Secções de 1,5 a 16 mm² (largura 4,2 a 12,2 mm) ou largura à medida, com 2 ou 4 ligações por borne.", "DIN rail feed-through terminal strip as in reality: grey plastic body (or blue for neutral, green/yellow for earth), central tower with white marker tag, square wire entries with orange push-in release button or screw, rail foot, optional end cover and end stops. Sections 1.5–16 mm² (width 4.2–12.2 mm) or custom width, 2 or 4 connections per terminal.", "Regleta de bornas de paso para carril DIN: cuerpo gris/azul/verde-amarillo, marcador blanco, entradas push-in con pulsador naranja o tornillo, tapa final y topes."),
+    keywords: "bornes borne terminal block regua clemas bornas din wago phoenix push-in push in mola parafuso neutro azul terra marcador etiqueta tampa final batente 2.5 4 6 10 16 mm2",
+    web: t3("borne de passagem push-in calha DIN", "push-in DIN rail terminal block", "borna de paso push-in carril DIN"),
+    params: [
+      P.int("count", t3("N.º de bornes", "Number of terminals", "N.º de bornas"), 12, 1, 100),
+      P.select("size", t3("Secção", "Section", "Sección"), "2.5", [...TB_SIZES.map(([k, w]): [string, T3] => { const l = `${k.replace(".", ",")} mm² (${String(w).replace(".", ",")} mm)`; return [k, t3(l, l.replace(",", "."), l)]; }), ["custom", t3("Largura à medida", "Custom width", "Ancho a medida")]]),
+      P.num("pitch", t3("Largura de cada borne (à medida)", "Width per terminal (custom)", "Ancho de cada borna (a medida)"), 6.2, "mm", 4, 20, 0.1),
+      P.select("conn", t3("Ligação", "Connection", "Conexión"), "pushin", [["pushin", t3("Push-in (botão laranja)", "Push-in (orange button)", "Push-in")], ["screw", t3("Parafuso", "Screw", "Tornillo")]]),
+      P.select("entries", t3("Ligações por borne", "Connections per terminal", "Conexiones por borna"), "2", [["2", t3("2", "2", "2")], ["4", t3("4", "4", "4")]]),
+      P.select("pattern", t3("Cores", "Colours", "Colores"), "alt", [["grey", t3("Todos cinzentos", "All grey", "Todos grises")], ["alt", t3("Cinzento/azul alternado", "Grey/blue alternating", "Gris/azul alterno")], ["blue", t3("Todos azuis (neutro)", "All blue (neutral)", "Todos azules")], ["pe", t3("Último de terra (verde/amarelo)", "Last one earth (green/yellow)", "Último de tierra")]]),
+      P.select("markers", t3("Etiquetas de marcação", "Marker tags", "Marcadores"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("ends", t3("Remates", "End parts", "Remates"), "cover", [["none", t3("Nenhum", "None", "Ninguno")], ["cover", t3("Tampa final", "End cover", "Tapa final")], ["stops", t3("Tampa final e batentes", "End cover and end stops", "Tapa y topes")]]),
+    ],
     ports: () => [],
-    color: "#8c939a",
+    color: "#9ea3a7",
     mass: (p) => 0.008 * num(p, "count"),
   },
   {
