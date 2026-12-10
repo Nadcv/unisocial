@@ -1710,8 +1710,14 @@ export const BUILDERS2: Record<string, Builder> = {
     out.push(tint(pipe(T.rbo, bid / 2, [xm - Ls * 0.55, yc, 0], [xb + 0.4, yc, 0]), TIN));
     // manga isolante: parte da frente mais estreita, degrau, parte de trás e boca alargada
     const r1 = OD * 0.44, r2 = OD / 2, ri = OD / 2 - 0.75, ys = Ls * 0.38;
-    const sleeve = revolveY([[bid / 2 + 0.05, 0], [r1 - 0.4, 0], [r1, 0.6], [r1, ys], [r2, ys + 0.7], [r2, Ls - 0.4], [r2 - 0.35, Ls], [ri, Ls], [ri - 0.25, Ls * 0.45], [bid / 2 + 0.05, Ls * 0.4]]);
-    out.push(tint(sleeve.rotate(90, [0, 0, 0], [0, 0, 1]).translate([xm, yc, 0]) as S, SL));
+    const rn = OD * 0.45, wn = 0.55; // nylon: tubo direito de parede fina com a boca alargada
+    const sleeve = T.nylon
+      ? revolveY([[bid / 2 + 0.05, 0], [rn - 0.3, 0], [rn, 0.4], [rn, Ls * 0.8], { mid: [rn + (r2 - rn) * 0.35, Ls * 0.92], arc: [r2, Ls] }, [r2 - wn, Ls], { mid: [rn - wn + (r2 - rn) * 0.3, Ls * 0.92], arc: [rn - wn, Ls * 0.8] }, [rn - wn, Ls * 0.4], [bid / 2 + 0.05, Ls * 0.35]] as never)
+      : revolveY([[bid / 2 + 0.05, 0], [r1 - 0.4, 0], [r1, 0.6], [r1, ys], [r2, ys + 0.7], [r2, Ls - 0.4], [r2 - 0.35, Ls], [ri, Ls], [ri - 0.25, Ls * 0.45], [bid / 2 + 0.05, Ls * 0.4]]);
+    const SLn = T.nylon ? ({ red: "#d8434c", blue: "#4a78dc", yellow: "#ecd04a" } as Record<string, string>)[T.col] : SL;
+    out.push(tint(sleeve.rotate(90, [0, 0, 0], [0, 0, 1]).translate([xm, yc, 0]) as S, SLn));
+    // casquilho por dentro da manga de nylon (vê-se a costura pela boca)
+    if (T.nylon) out.push(tint(pipe(rn - wn - 0.05, bid / 2, [xm - Ls * 0.78, yc, 0], [xm - 0.2, yc, 0]), TIN));
     return out;
   },
   flare_union: (p, ports) => {
