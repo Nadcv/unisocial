@@ -360,6 +360,33 @@ const plugBlock = (x0: number, x1: number, y0: number, y1: number, z0: number, z
   return out;
 };
 
+/** perfil dos bornes de calha (x de 0 a ww) e as cotas que os desenhos dos bornes e das tampas finais partilham */
+function tbGeom(p: Params) {
+  const { w, s, four, hl } = tbDims(p);
+  const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse", screw = p.conn === "screw" || fuse;
+  // posições das entradas (distância ao centro) de cada lado
+  const ent = four ? [12.5 * s, 19.5 * s] : [12.5 * s];
+  const body = (ww: number, holes: boolean): S => {
+      let b = box([0, yc - 12, 0], [ww, yc + 12, 5]).fuse(box([0, yc - hl, 3], [ww, yc + hl, zb])).fuse(box([0, yc - hs, zb - 1], [ww, yc + hs, zs])).fuse(box([0, yc - ht, zs - 1], [ww, yc + ht, zt])) as S;
+      b = b.cut(box([-1, yc - 7.6, -1], [ww + 1, yc + 7.6, 1.2])) as S; // encaixe na calha
+      b = b.cut(box([-1, yc - hs - 1, zs - 3 * s], [ww + 1, yc - hs + 2 * s, zs + 1])).cut(box([-1, yc + hs - 2 * s, zs - 3 * s], [ww + 1, yc + hs + 1, zs + 1])) as S; // chanfros
+      if (!holes) return b;
+      const hx0 = ww * 0.22, hx1 = ww * 0.78;
+      for (const sg of [-1, 1]) for (const d of ent) {
+        if (screw) {
+          b = b.cut(box([hx0, yc + sg * hl - 8 * s, 8 * s], [hx1, yc + sg * hl + 1, 14 * s])) as S; // entrada lateral do cabo
+          b = b.cut(cyl(Math.min(ww * 0.34, 2.6 * s), [ww / 2, yc + sg * d, 15 * s], [ww / 2, yc + sg * d, zs + 1])) as S; // poço do parafuso
+        } else {
+          b = b.cut(box([hx0, yc + sg * (d - 2.5 * s), 12 * s], [hx1, yc + sg * (d + 2.5 * s), zs + 1])) as S; // entrada do cabo
+        }
+      }
+      if (!screw) for (const sg of [-1, 1]) b = b.cut(box([ww * 0.27, yc + sg * 7.2 * s - 1.8 * s, 22 * s], [ww * 0.73, yc + sg * 7.2 * s + 1.8 * s, zs + 1])) as S; // ranhura do botão
+      b = b.cut(box([ww * 0.12, yc - 5 * s, zt - 1], [ww * 0.88, yc + 5 * s, zt + 1])) as S; // sulco da etiqueta
+      return b;
+    };
+  return { w, s, four, hl, yc, hs, ht, zb, zs, zt, fuse, screw, ent, body };
+}
+
 export const BUILDERS2: Record<string, Builder> = {
   access_valve: (p, ports) => schraderGeom(p, ports),
   // ---------------------------------------------------------- cobre
@@ -1116,38 +1143,42 @@ export const BUILDERS2: Record<string, Builder> = {
     }
     return out;
   },
+  terminal_end_cover: (p) => {
+    const G = tbGeom(p), { s, yc, body } = G, out: S[] = [], MET = "#c9ccce";
+    const t = G.w >= 10 ? 2.2 : 1.6, part = String(p.part ?? "cover");
+    if (part !== "stop") {
+      const c = body(t, false);
+      if (p.color === "earth") {
+        out.push(tint(c.clone().intersect(box([-1, -50, -5], [t * 0.35, 100, 100])) as S, "#e2c531"));
+        out.push(tint(c.intersect(box([t * 0.35, -50, -5], [t + 1, 100, 100])) as S, "#3f9b45"));
+      } else out.push(tint(c, String(p.color || "#9ea3a7")));
+    }
+    if (part !== "cover") {
+      // batente: bloco que agarra a calha, com o parafuso de aperto por cima
+      const xs = part === "both" ? t + 0.2 : 0, GREY = p.color === "earth" ? "#9ea3a7" : String(p.color || "#9ea3a7");
+      out.push(tint(box([xs, yc - 13, 0], [xs + 8, yc + 13, 26 * s]).cut(box([xs - 1, yc - 7.6, -1], [xs + 9, yc + 7.6, 1.2])).cut(box([xs - 1, yc - 14, 18 * s], [xs + 9, yc - 6, 27 * s])).cut(box([xs - 1, yc + 6, 18 * s], [xs + 9, yc + 14, 27 * s])) as S, GREY));
+      out.push(tint(cyl(2.4, [xs + 4, yc, 26 * s - 0.5], [xs + 4, yc, 26 * s + 1.2]).cut(box([xs + 3.6, yc - 3, 26 * s], [xs + 4.4, yc + 3, 27 * s + 2])) as S, MET));
+      // garras de mola que agarram as abas da calha
+      for (const sg of [-1, 1]) out.push(tint(box([xs + 0.5, yc + sg * 11.6 - (sg > 0 ? 1 : 0), -1.4], [xs + 7.5, yc + sg * 11.6 + (sg > 0 ? 0 : 1), 0.2]), GREY));
+    }
+    return out;
+  },
   terminal_block: (p) => {
-    const out: S[] = [], { w, s, four, hl } = tbDims(p), n = Math.max(1, Math.round(Number(p.count) || 1));
+    const out: S[] = [], G = tbGeom(p), { w, s, hl, yc, hs, zb, zs, zt, fuse, screw, ent, body } = G, n = Math.max(1, Math.round(Number(p.count) || 1));
     const GREY = "#9ea3a7", BLUE = "#2b78b9", GREEN = "#3f9b45", YEL = "#e2c531", ORA = "#ef7a2c", WHITE = "#f3f4f5", MET = "#c9ccce";
-    const yc = 25, hs = hl - 5 * s, ht = 6 * s, zb = 20 * s, zs = 32 * s, zt = 40 * s, fuse = p.conn === "fuse", screw = p.conn === "screw" || fuse;
-    // posições das entradas (distância ao centro) de cada lado
-    const ent = four ? [12.5 * s, 19.5 * s] : [12.5 * s];
-    // perfil do borne (sem furos), x de 0 a ww
-    const body = (ww: number, holes: boolean): S => {
-      let b = box([0, yc - 12, 0], [ww, yc + 12, 5]).fuse(box([0, yc - hl, 3], [ww, yc + hl, zb])).fuse(box([0, yc - hs, zb - 1], [ww, yc + hs, zs])).fuse(box([0, yc - ht, zs - 1], [ww, yc + ht, zt])) as S;
-      b = b.cut(box([-1, yc - 7.6, -1], [ww + 1, yc + 7.6, 1.2])) as S; // encaixe na calha
-      b = b.cut(box([-1, yc - hs - 1, zs - 3 * s], [ww + 1, yc - hs + 2 * s, zs + 1])).cut(box([-1, yc + hs - 2 * s, zs - 3 * s], [ww + 1, yc + hs + 1, zs + 1])) as S; // chanfros
-      if (!holes) return b;
-      const hx0 = ww * 0.22, hx1 = ww * 0.78;
-      for (const sg of [-1, 1]) for (const d of ent) {
-        if (screw) {
-          b = b.cut(box([hx0, yc + sg * hl - 8 * s, 8 * s], [hx1, yc + sg * hl + 1, 14 * s])) as S; // entrada lateral do cabo
-          b = b.cut(cyl(Math.min(ww * 0.34, 2.6 * s), [ww / 2, yc + sg * d, 15 * s], [ww / 2, yc + sg * d, zs + 1])) as S; // poço do parafuso
-        } else {
-          b = b.cut(box([hx0, yc + sg * (d - 2.5 * s), 12 * s], [hx1, yc + sg * (d + 2.5 * s), zs + 1])) as S; // entrada do cabo
-        }
-      }
-      if (!screw) for (const sg of [-1, 1]) b = b.cut(box([ww * 0.27, yc + sg * 7.2 * s - 1.8 * s, 22 * s], [ww * 0.73, yc + sg * 7.2 * s + 1.8 * s, zs + 1])) as S; // ranhura do botão
-      b = b.cut(box([ww * 0.12, yc - 5 * s, zt - 1], [ww * 0.88, yc + 5 * s, zt + 1])) as S; // sulco da etiqueta
-      return b;
-    };
     const wn = w - 0.25, tGrey = body(wn, true), extra = p.ends === "stops" ? 1.6 + 2 * 9.5 : p.ends === "cover" ? 1.6 : 0;
     let tOther: S | null = null;
     const x0 = -(n * w + extra) / 2 + (p.ends === "stops" ? 9.5 : 0);
     for (let i = 0; i < n; i++) {
       const x = x0 + i * w;
       const col = fuse ? "#26282b" : p.pattern === "earth" ? GREEN : p.pattern === "blue" ? BLUE : p.pattern === "alt" && i % 2 === 1 ? BLUE : p.pattern === "pe" && i === n - 1 ? GREEN : GREY;
-      const shape = col === GREY || fuse ? tGrey : (tOther ??= body(wn, true));
+      let shape = col === GREY || fuse ? tGrey : (tOther ??= body(wn, true));
+      const openSide = p.ends === "open" && i === n - 1, dp = wn * 0.5;
+      if (openSide) {
+        // sem tampa: o último borne fica com o lado aberto e o interior à vista (bolsas, nervuras e as peças de metal)
+        shape = shape.clone().cut(box([wn - dp, yc - hl + 1.6, 2.4], [wn + 1, yc + hl - 1.6, zb - 1.4])).cut(box([wn - dp, yc - hs + 1.4, zb - 2], [wn + 1, yc + hs - 1.4, zs - 2.2 * s])) as S;
+        for (const sg of [-1, 1]) shape = shape.fuse(box([wn - dp - 0.1, yc + sg * 3.2 - 0.7, 2.4], [wn - 0.05, yc + sg * 3.2 + 0.7, zb * 0.45])) as S; // nervuras
+      }
       if (col === GREEN && !fuse) {
         // borne de terra: corpo verde com a camada amarela de um dos lados (vê-se nas arestas) e pé metálico que aperta a calha
         const xs = x + wn * 0.28, sh = shape.clone().translate([x, 0, 0]) as S;
@@ -1163,6 +1194,31 @@ export const BUILDERS2: Record<string, Builder> = {
         }
       } else out.push(tint(shape.clone().translate([x, 0, 0]) as S, col));
       const cx = x + wn / 2;
+      if (openSide) {
+        const xm0 = x + wn - dp + 0.3, xm1 = x + wn - 0.6, earth = col === GREEN && !fuse;
+        // barra de corrente estanhada ao longo do borne, de uma entrada à outra
+        const yb = ent[ent.length - 1] + 1.5 * s;
+        out.push(tint(box([xm0, yc - yb, zb * 0.62], [xm1, yc + yb, zb * 0.62 + 1.6 * s]), MET));
+        if (earth) {
+          // pé de terra de chapa zincada: desce da barra até à calha e acaba nos ganchos que a agarram
+          const Z = "#aeb3b8";
+          out.push(tint(box([xm0, yc - 3.5, 1.2], [xm1, yc + 3.5, zb * 0.62]), Z));
+          for (const sg of [-1, 1]) {
+            out.push(tint(box([xm0, yc + sg * 3.5 - (sg > 0 ? 0 : 7.6), 1.2], [xm1, yc + sg * 3.5 + (sg > 0 ? 7.6 : 0), 3.2]), Z));
+            out.push(tint(box([xm0, yc + sg * 11.1 - 0.9, -1.2], [xm1, yc + sg * 11.1 + 0.9, 3.2]), Z));
+            out.push(tint(box([xm0, yc + sg * 11.1 - (sg > 0 ? 2.6 : -0.9), -1.2], [xm1, yc + sg * 11.1 + (sg > 0 ? -0.9 : 2.6), -0.4]), Z));
+          }
+          out.push(tint(cyl(0.9, [xm1 - 0.05, yc + 2, zb * 0.3], [xm1 + 0.05, yc + 2, zb * 0.3]), YEL)); // rebite de fixação
+        }
+        // molas de ligação (aço escuro) em cada entrada, com o botão laranja por cima nos push-in
+        for (const sg of [-1, 1]) for (const d of ent) {
+          const y = yc + sg * d;
+          out.push(tint(box([xm0, y - 2.6 * s, zb * 0.62 + 1.6 * s], [xm1, y + 2.6 * s, zb * 0.62 + 6.5 * s]).cut(box([xm0 - 1, y - 1.2 * s, zb * 0.62 + 2.6 * s], [xm1 + 1, y + 1.2 * s, zb * 0.62 + 7 * s])) as S, "#2a2c30"));
+          out.push(tint(box([xm0, y + sg * 2.6 * s - 0.25, zb * 0.62 + 4 * s], [xm1, y + sg * 2.6 * s + 0.25, zb * 0.62 + 9 * s]), "#9aa0a6"));
+        }
+        // separador de chapa ao alto (encosta à ponte de ligação)
+        out.push(tint(box([xm1 - 0.3, yc - 0.3, zb * 0.62 + 1.6 * s], [xm1, yc + 0.3, zs - 3 * s]), MET));
+      }
       if (!screw) for (const sg of [-1, 1]) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
       else for (const sg of [-1, 1]) for (const d of ent) {
         const r = Math.min(wn * 0.3, 2.3 * s);
