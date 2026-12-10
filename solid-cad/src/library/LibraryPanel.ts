@@ -10,6 +10,7 @@ import { CATEGORIES, LANGS, SHOP_SOURCES, WEB_SOURCES, buyQuery, defaultParams, 
 import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
 import { splitAny } from "./splitModel.ts";
+import { createPreview } from "./preview.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 
@@ -93,7 +94,8 @@ export function openLibrary(opts: LibraryOptions) {
   const back = h("div", { class: "modal-back" });
   const box = h("div", { class: "modal library" });
   back.append(box);
-  const close = () => back.remove();
+  const preview = createPreview(opts.kernel);
+  const close = () => (preview.dispose(), back.remove());
   back.addEventListener("pointerdown", (e) => e.target === back && close());
   document.body.append(back);
 
@@ -345,6 +347,7 @@ export function openLibrary(opts: LibraryOptions) {
       "div",
       { class: "lib-detail" },
       h("h3", {}, d.name[lang]),
+      (preview.show(libraryPart(d, params, lang, opts.assemblyId ?? undefined)), preview.el),
       h("p", { class: "muted" }, d.desc[lang]),
       fields.length ? h("div", { class: "group" }, h("div", { class: "group-title" }, L("params")), h("div", { class: "group-body" }, fields)) : null,
       h(
