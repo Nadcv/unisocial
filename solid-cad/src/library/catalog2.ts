@@ -578,10 +578,19 @@ export function txvKitDims(p: Params) {
 
 // ------------------------------------------------------------ peças realistas da unidade condensadora (compressor scroll, recipiente, filtro, visor)
 export const SHELL_COLORS: [string, T3][] = [["#1f5fb4", t3("Azul", "Blue", "Azul")], ["#3d4650", t3("Cinzento escuro", "Dark grey", "Gris oscuro")], ["#1d1f22", t3("Preto", "Black", "Negro")], ["#2f6d3a", t3("Verde", "Green", "Verde")], ["#b8bcc2", t3("Cinzento claro", "Light grey", "Gris claro")]];
+/** tamanhos típicos de compressores scroll herméticos (genéricos): diâmetro, altura, aspiração, descarga */
+export const SCROLL_MODELS: Record<string, [number, number, string, string]> = {
+  "2": [200, 380, '3/4"', '1/2"'], "3": [225, 410, '3/4"', '1/2"'], "4": [245, 440, '7/8"', '1/2"'], "5": [245, 465, '7/8"', '1/2"'],
+  "6": [245, 495, '1-1/8"', '3/4"'], "7.5": [265, 520, '1-1/8"', '3/4"'], "10": [265, 555, '1-3/8"', '7/8"'], "13": [285, 600, '1-3/8"', '7/8"'],
+  "15": [300, 640, '1-5/8"', '1-1/8"'], "20": [335, 700, '1-5/8"', '1-1/8"'], "25": [360, 740, '2-1/8"', '1-3/8"'],
+};
 export function scrollDims(p: Params) {
-  const D = Math.max(120, Number(p.D) || 245), H = Math.max(200, Number(p.H) || 450), R = D / 2;
-  const os = odOf(p.suc as string), od = odOf(p.dis as string);
-  return { D, H, R, os, od, yb: 22, ySuc: 0.36 * H, yTerm: 0.6 * H, yTop: H };
+  const m = SCROLL_MODELS[String(p.model)];
+  const D = m ? m[0] : Math.max(120, Number(p.D) || 245), R = D / 2;
+  const H = Math.max(m ? m[1] : Math.max(200, Number(p.H) || 450), D * 1.2);
+  const os = odOf(m ? m[2] : (p.suc as string)), od = odOf(m ? m[3] : (p.dis as string));
+  const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
+  return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
 export function recvDims(p: Params) {
   const D = Math.max(80, Number(p.D) || 160), Lh = Math.max(150, Number(p.L) || 420), R = D / 2, y0 = 45, y1 = y0 + Lh, hd = 0.26 * D;
@@ -1266,13 +1275,19 @@ export const LIBRARY2: LibDef[] = [
     id: "scroll_real",
     cat: "compressors",
     name: t3("Compressor scroll (realista)", "Scroll compressor (realistic)", "Compresor scroll (realista)"),
-    desc: t3("Carcaça hermética vertical com cúpula e cordões de soldadura, base com 4 pés e apoios de borracha, resistência de cárter em cinta, caixa de terminais com tampa preta, aspiração de cobre de lado e descarga no topo. Cor da pintura à escolha.", "Vertical hermetic shell with dome and weld beads, base with 4 feet and rubber grommets, crankcase heater band, terminal box with black cover, copper suction on the side and discharge on top. Paint colour selectable.", "Carcasa hermética vertical con cúpula, base con 4 pies y gomas, resistencia de cárter, caja de bornes, aspiración lateral y descarga arriba."),
-    keywords: "compressor scroll hermetico realista azul base pes borracha caixa terminais resistencia carter aspiracao descarga compresor scroll realistic",
+    desc: t3("Compressor scroll hermético vertical, de 2 a 25 CV ou à medida: corpo de baixo e carcaça de cima sobreposta com cúpula, pés fundidos com apoios de borracha e parafusos, caixa de terminais com tampa preta e cabo, aspiração de cobre numa bossa lateral, descarga no topo, visor de óleo e tomada de equalização, resistência de cárter e etiqueta (sem marca). Cor da pintura à escolha.", "Vertical hermetic scroll compressor, 2 to 25 HP or custom: lower body and overlapping upper shell with dome, cast feet with rubber grommets and bolts, terminal box with black cover and cable, copper suction on a side boss, top discharge, oil sight glass and equalisation port, crankcase heater and blank label. Paint colour selectable.", "Compresor scroll hermético vertical de 2 a 25 CV o a medida, con pies, caja de bornes, visor de aceite y resistencia de cárter."),
+    keywords: "compressor scroll hermetico realista azul base pes borracha caixa terminais resistencia carter aspiracao descarga visor oleo cv hp tamanhos compresor scroll realistic",
     web: t3("compressor scroll", "scroll compressor", "compresor scroll"),
-    params: [P.num("D", L.D, 245, "mm", 120, 600, 5), P.num("H", L.H, 450, "mm", 200, 1000, 5), P.size("suc", t3("Aspiração", "Suction", "Aspiración"), '7/8"'), P.size("dis", t3("Descarga", "Discharge", "Descarga"), '5/8"'), P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS)],
+    params: [
+      P.select("model", t3("Tamanho", "Size", "Tamaño"), "custom", [["custom", t3("À medida (D, H e ligações abaixo)", "Custom (D, H and connections below)", "A medida")], ...Object.entries(SCROLL_MODELS).map(([k, v]): [string, T3] => [k, t3(`${k.replace(".", ",")} CV · Ø${v[0]} × ${v[1]} · ${v[2]} / ${v[3]}`, `${k} HP · Ø${v[0]} × ${v[1]} · ${v[2]} / ${v[3]}`, `${k.replace(".", ",")} CV · Ø${v[0]} × ${v[1]}`)])]),
+      P.num("D", L.D, 245, "mm", 120, 600, 5), P.num("H", L.H, 450, "mm", 200, 1000, 5), P.size("suc", t3("Aspiração", "Suction", "Aspiración"), '7/8"'), P.size("dis", t3("Descarga", "Discharge", "Descarga"), '5/8"'),
+      P.select("oil", t3("Visor de óleo", "Oil sight glass", "Visor de aceite"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("heater", t3("Resistência de cárter", "Crankcase heater", "Resistencia de cárter"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS),
+    ],
     ports: (p) => {
       const C = scrollDims(p);
-      return [port("suction", "Aspiração", [C.R + 40, C.ySuc, 0], [1, 0, 0], p.suc as string, 0), port("discharge", "Descarga", [0, C.H + 38, 0], [0, 1, 0], p.dis as string, 0), eport("power", "Caixa de terminais", [-C.R - 40, C.yTerm, 0], [-1, 0, 0])];
+      return [port("suction", "Aspiração", [C.R + 40, C.ySuc, 0], [1, 0, 0], C.suc, 0), port("discharge", "Descarga", [0, C.H + 38, 0], [0, 1, 0], C.dis, 0), eport("power", "Caixa de terminais", [-C.R - 43, C.yTerm, 0], [-1, 0, 0])];
     },
     color: "#1f5fb4",
     colorOf: (p) => String(p.color || "#1f5fb4"),
