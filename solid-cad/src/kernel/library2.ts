@@ -840,12 +840,18 @@ export const BUILDERS2: Record<string, Builder> = {
     const G = mgromDims(p), { D, Df, dn, t, y1, y2 } = G, out: S[] = [];
     const col = p.color === "black" ? "#1e1f21" : p.color === "grey" ? "#8f959a" : "#eef0ef", r = D / 2, w = Math.max(1.2, D * 0.05);
     // corpo maciço: lábio de retenção, ranhura da chapa, aba, cone e bico
-    let g = revolveY([[0, -3.5], [r - 0.4, -3.5], [r + 1.6, -1.4], [r + 1.6, -0.3], [r, 0], [r, t], [Df / 2, t], [Df / 2, t + 1.6], [Df / 2 - 1, t + 2.4], [r + 1.4, t + 3], [dn / 2 + 0.6, y1 - 0.4], [dn / 2, y1], [dn / 2, y2], [0, y2]]);
-    // vazado por dentro, membrana de 1,2 mm no topo
-    g = g.cut(revolveY([[0, -4], [r - w, -4], [r - w, t + 2.4], [dn / 2 - w, y1 - 0.4], [dn / 2 - w, y2 - 2], [0, y2 - 2]])) as S;
-    // anéis de rigidez na base do cone e membrana rebaixada
+    const base: [number, number][] = [[0, -3.5], [r - 0.4, -3.5], [r + 1.6, -1.4], [r + 1.6, -0.3], [r, 0], [r, t], [Df / 2, t], [Df / 2, t + 1.6], [Df / 2 - 1, t + 2.4], [r + 1.4, t + 3]];
+    const rm = dn * 0.33, deep = G.low ? 2.4 : 0.8;
+    const top: [number, number][] = G.low
+      ? [[dn / 2, y1], [dn / 2, y2 - 1.4], [dn / 2 - 0.5, y2 - 0.4], [dn / 2 - 1.4, y2], [rm + 1.6, y2], [rm + 0.5, y2 - 0.5], [rm, y2 - 1.4], [rm, y2 - deep], [0, y2 - deep]]
+      : [[dn / 2 + 0.6, y1 - 0.4], [dn / 2, y1], [dn / 2, y2], [rm, y2], [rm, y2 - deep], [0, y2 - deep]];
+    let g = revolveY([...base, ...top]);
+    // vazado por dentro, membrana de 1,2 mm no fundo do rebaixo
+    const ym = y2 - deep - 1.2;
+    g = g.cut(revolveY([[0, -4], [r - w, -4], [r - w, t + 2.4], ...(ym > y1 - 0.3 ? [[dn / 2 - w, y1 - 0.4] as [number, number]] : []), [dn / 2 - w, ym], [0, ym]])) as S;
+    // anel de rigidez na base do cone e pequenas marcas de molde no bico (formato baixo)
     g = g.cut(pipe(Df / 2 - 2.2, Df / 2 - 2.8, [0, t + 2.6, 0], [0, t + 3.5, 0])) as S;
-    g = g.cut(cyl(dn * 0.31, [0, y2 - 0.8, 0], [0, y2 + 1, 0])) as S;
+    if (G.low) for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3 + 0.3, rr = (dn / 2 + rm + 1.6) / 2 + 0.6; g = g.cut(cyl(0.35, [rr * Math.cos(a), y2 - 0.6, rr * Math.sin(a)], [rr * Math.cos(a), y2 + 1, rr * Math.sin(a)])) as S; }
     if (G.cab) g = g.cut(cyl(G.od / 2, [0, -5, 0], [0, y2 + 2, 0])) as S;
     out.push(tint(g, col));
     if (G.cab) out.push(tint(cyl(G.od / 2 - 0.05, [0, -40, 0], [0, y2 + 40, 0]), "#2a2b2e"));

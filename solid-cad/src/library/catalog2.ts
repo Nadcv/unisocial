@@ -641,8 +641,9 @@ export function mgromDims(p: Params) {
   const [D, Df, H, dn, cmin, cmax] = MGROM_SIZES[String(p.size)] ?? MGROM_SIZES.M20;
   const t = Math.max(0.5, Math.min(4, Number(p.t) || 1.5)), cab = p.cable === "yes";
   const od = Math.max(cmin, Math.min(cmax, Number(p.od) || (cmin + cmax) / 2));
-  const y1 = t + 3 + H, y2 = y1 + 2.5;
-  return { D, Df, H, dn, cmin, cmax, t, cab, od, y1, y2 };
+  const low = p.style === "low", Hc = low ? H * 0.5 : H, dnc = low ? Math.max(dn, Df * 0.56) : dn;
+  const y1 = t + 3 + Hc, y2 = y1 + (low ? 3.2 : 2.5);
+  return { D, Df, H: Hc, dn: dnc, cmin, cmax, t, cab, od, y1, y2, low };
 }
 /** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
 export function sgDims(p: Params) {
@@ -1471,11 +1472,12 @@ export const LIBRARY2: LibDef[] = [
     id: "membrane_grommet",
     cat: "electrical",
     name: t3("Passa-cabos de membrana (realista)", "Membrane cable grommet (realistic)", "Pasacables de membrana (realista)"),
-    desc: t3("Passa-cabos cónico de membrana em borracha/TPE como os reais: lábio de retenção e ranhura para a chapa, aba larga, cone com bico e membrana fechada rebaixada que se fura para passar o cabo (vedação IP). Para furos M16 a M63 (16,2 a 63,5 mm), espessura de chapa à escolha, com ou sem cabo a passar e com ou sem bocado de chapa. Branco, preto ou cinzento.", "Conical membrane cable grommet in rubber/TPE as in reality: retaining lip and panel groove, wide flange, cone with nozzle and recessed closed membrane to pierce for the cable (IP sealing). For M16 to M63 holes (16.2–63.5 mm), selectable panel thickness, with or without a cable through and with or without a piece of panel. White, black or grey.", "Pasacables cónico de membrana: labio, ranura para la chapa, cono con membrana cerrada para perforar. Agujeros M16 a M63."),
+    desc: t3("Passa-cabos cónico de membrana em borracha/TPE como os reais: lábio de retenção e ranhura para a chapa, aba larga, cone com bico e membrana fechada rebaixada que se fura para passar o cabo (vedação IP); formato alto de bico estreito ou baixo de bico largo com rebordo redondo. Para furos M16 a M63 (16,2 a 63,5 mm), espessura de chapa à escolha, com ou sem cabo a passar e com ou sem bocado de chapa. Branco, preto ou cinzento.", "Conical membrane cable grommet in rubber/TPE as in reality: retaining lip and panel groove, wide flange, cone with nozzle and recessed closed membrane to pierce for the cable (IP sealing). For M16 to M63 holes (16.2–63.5 mm), selectable panel thickness, with or without a cable through and with or without a piece of panel. White, black or grey.", "Pasacables cónico de membrana: labio, ranura para la chapa, cono con membrana cerrada para perforar. Agujeros M16 a M63."),
     keywords: "passa cabos passa-cabos membrana bucim membrana grommet membrane cable entry pasacables borracha tpe cone conico furo chapa quadro caixa vedacao ip m16 m20 m25 m32 m40 m50 m63",
     web: t3("passa-cabos de membrana", "membrane cable grommet", "pasacables de membrana"),
     params: [
       P.select("size", t3("Tamanho (furo)", "Size (hole)", "Tamaño (agujero)"), "M20", Object.entries(MGROM_SIZES).map(([k, v]): [string, T3] => { const l = `${k} · furo ${String(v[0]).replace(".", ",")} mm · cabo ${v[4]}–${v[5]} mm`; return [k, t3(l, `${k} · hole ${v[0]} mm · cable ${v[4]}–${v[5]} mm`, l)]; })),
+      P.select("style", t3("Formato", "Shape", "Forma"), "cone", [["cone", t3("Cone alto com bico estreito", "Tall cone, narrow nozzle", "Cono alto")], ["low", t3("Baixo com bico largo e rebordo", "Low, wide nozzle with bead", "Bajo con boca ancha")]]),
       P.num("t", t3("Espessura da chapa", "Panel thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 4, 0.5),
       P.select("cable", t3("Cabo", "Cable", "Cable"), "no", [["no", t3("Sem cabo (membrana fechada)", "No cable (closed membrane)", "Sin cable")], ["yes", t3("Com cabo a passar", "With cable through", "Con cable")]]),
       P.num("od", t3("Ø do cabo", "Cable Ø", "Ø del cable"), 8, "mm", 1, 36, 0.5),
