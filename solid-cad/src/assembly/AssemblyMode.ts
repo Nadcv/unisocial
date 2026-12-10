@@ -442,6 +442,12 @@ export class AssemblyMode implements Mode {
       this.okMate();
       return true;
     }
+    // R = rodar 90° à volta da vertical (Shift+R ao contrário); T = tombar 90° (X); E = rodar no plano (Z)
+    if (!this.pm && !this.tubePM && !e.ctrlKey && !e.metaKey && !e.altKey && this.selComps().length) {
+      const k = e.key.toLowerCase();
+      const ax = k === "r" ? "y" : k === "t" ? "x" : k === "e" ? "z" : null;
+      if (ax) return this.rotateSel(ax, e.shiftKey ? -90 : 90), true;
+    }
     if (e.key === "f" || e.key === "F") {
       this.ctx.vp.fit();
       return true;
@@ -470,6 +476,7 @@ export class AssemblyMode implements Mode {
             b("move", "Mover componente", () => this.startMove("translate"), { disabled: !one, active: this.moving?.mode === "translate" }),
             b("rotate", "Rodar componente", () => this.startMove("rotate"), { disabled: !one, active: this.moving?.mode === "rotate" }),
             b("move", "Arrastar com o rato", () => ((this.dragOn = !this.dragOn), this.ctx.refreshRibbon()), { active: this.dragOn, title: "Arraste qualquer peça (não fixa) com o botão esquerdo para a mover e com o botão direito para a rodar; Shift = só no plano horizontal / só à volta da vertical; Alt = só na vertical / só à volta da horizontal. Com várias selecionadas, mexem-se juntas" }),
+            b("rotate", "Rodar 90° / ângulo", () => this.rotateDialog(), { disabled: !this.sel.length, title: "Roda a peça selecionada um ângulo qualquer (até 360°) em X, Y ou Z. Teclas: R = 90° na vertical, T = 90° em X, E = 90° em Z (Shift = ao contrário)" }),
             b("rotate", "Rodar com o rato", () => ((this.rotOn = !this.rotOn), (this.dragOn ||= this.rotOn), this.ctx.refreshRibbon()), { active: this.rotOn, title: "O botão esquerdo passa a rodar a peça em vez de a mover (útil no touchpad). O botão direito roda sempre a peça; Ctrl = passos de 15°" }),
           ],
           [
@@ -666,6 +673,10 @@ export class AssemblyMode implements Mode {
       { label: "Abrir peça", icon: "part", action: () => this.ctx.store.silent((p) => (p.activeId = c.partId)) },
       { label: "Mover", icon: "move", action: () => (this.setSel([c.id]), this.startMove("translate")), disabled: c.fixed },
       { label: "Rodar", icon: "rotate", action: () => (this.setSel([c.id]), this.startMove("rotate")), disabled: c.fixed },
+      { label: "Rodar 90° na vertical (R)", icon: "rotate", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.rotateSel("y", 90)), disabled: c.fixed },
+      { label: "Tombar 90° em X (T)", icon: "rotate", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.rotateSel("x", 90)), disabled: c.fixed },
+      { label: "Tombar 90° em Z (E)", icon: "rotate", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.rotateSel("z", 90)), disabled: c.fixed },
+      { label: "Rodar um ângulo…", icon: "rotate", action: () => (this.sel.includes(c.id) || this.setSel([c.id]), this.rotateDialog()), disabled: c.fixed },
       { label: c.fixed ? "Libertar" : "Fixar", icon: "origin", action: () => this.update((d) => {
         const k = d.components.find((q) => q.id === c.id);
         if (k) k.fixed = !k.fixed;
@@ -961,7 +972,9 @@ export class AssemblyMode implements Mode {
 
   private grabRotate(e: PointerEvent, g: NonNullable<typeof this.grab>, R: NonNullable<NonNullable<typeof this.grab>["rot"]>) {
     const st = e.ctrlKey ? 15 : 1;
-    let a = (e.clientX - g.x) * 0.5, b = (e.clientY - g.y) * 0.5;
+    // meia largura da janela = uma volta completa (360°), sem limite: pode dar várias voltas
+    const k = 720 / Math.max(400, this.ctx.vp.el.clientWidth || 800);
+    let a = (e.clientX - g.x) * k, b = (e.clientY - g.y) * k;
     if (g.mode === "horizontal") b = 0;
     if (g.mode === "vertical") a = 0;
     a = Math.round(a / st) * st;
@@ -983,7 +996,59 @@ export class AssemblyMode implements Mode {
       R.out.set(id, t);
       vp.setBodyMatrix(id, matrixOf(t));
     }
-    this.ctx.hint(`Rodar: ${fmt(a, 0)}° à volta da vertical · ${fmt(b, 0)}° à volta da horizontal do ecrã · Shift = só vertical · Alt = só horizontal · Ctrl = passos de 15°`);
+    const m = (v: number) => fmt(((v % 360) + 360) % 360, 0);
+    this.ctx.hint(`Rodar: ${m(a)}° à volta da vertical · ${m(b)}° à volta da horizontal do ecrã · Shift = só vertical · Alt = só horizontal · Ctrl = passos de 15° · teclas R/T/E = 90°`);
+  }
+
+  private selComps() {
+    return this.asm.components.filter((c) => this.sel.includes(c.id) && !c.fixed);
+  }
+
+  /** Roda os componentes selecionados (não fixos) à volta do centro do conjunto, num eixo do mundo. */
+  private rotateSel(axis: "x" | "y" | "z", deg: number) {
+    const comps = this.selComps();
+    if (!comps.length) return toast(this.sel.length ? "Os componentes selecionados estão fixos: botão direito → Libertar." : "Selecione primeiro a peça a rodar.");
+    const ids = comps.map((c) => c.id);
+    const bx = [...this.itemBoxes(ids).values()];
+    const pivot = bx.length
+      ? new THREE.Vector3(...[0, 1, 2].map((k) => (Math.min(...bx.map((b) => b.min[k])) + Math.max(...bx.map((b) => b.max[k]))) / 2))
+      : new THREE.Vector3(...comps[0].transform.position);
+    const qd = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(axis === "x" ? 1 : 0, axis === "y" ? 1 : 0, axis === "z" ? 1 : 0), deg * DEG);
+    this.update((d) => {
+      for (const c of d.components) {
+        if (!ids.includes(c.id)) continue;
+        const o = c.transform.rotation;
+        const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(o[0] * DEG, o[1] * DEG, o[2] * DEG, "ZYX"));
+        const eu = new THREE.Euler().setFromQuaternion(qd.clone().multiply(q0), "ZYX");
+        const p = new THREE.Vector3(...c.transform.position).sub(pivot).applyQuaternion(qd).add(pivot);
+        c.transform = {
+          position: [p.x, p.y, p.z].map((v) => Math.round(v * 1e4) / 1e4) as Vec3,
+          rotation: [eu.x, eu.y, eu.z].map((v) => Math.round((v / DEG) * 1e3) / 1e3 + 0) as Vec3,
+        };
+      }
+      if (d.mates.some((m) => ids.includes(m.a.componentId) || ids.includes(m.b.componentId)))
+        for (const [cid, t] of solveMates(d)) {
+          const c = d.components.find((x) => x.id === cid);
+          if (c) c.transform = t;
+        }
+    });
+    this.ctx.hint(`Rodado ${deg > 0 ? "+" : ""}${deg}° em ${axis.toUpperCase()} · R/T/E = 90° em Y/X/Z · Shift ao contrário`);
+  }
+
+  /** Janela para rodar um ângulo qualquer (até 360°) num eixo. */
+  private rotateDialog() {
+    if (!this.selComps().length) return this.rotateSel("y", 0);
+    let ang = 90;
+    let axis: "x" | "y" | "z" = "y";
+    const body = h(
+      "div",
+      {},
+      numField("Ângulo", ang, (v) => (ang = v), { unit: "°", step: 15 }),
+      selectField("Eixo", axis, [["y", "Y — à volta da vertical"], ["x", "X — tombar para a frente/trás"], ["z", "Z — tombar para os lados"]], (v) => (axis = v as typeof axis)),
+      h("div", { class: "btnrow", style: "flex-wrap:wrap;gap:4px;margin-top:6px" }, [45, 90, 180, 270, -90].map((a) => h("button", { class: "btn", onclick: () => this.rotateSel(axis, a) }, `${a > 0 ? "+" : ""}${a}°`))),
+      h("p", { class: "muted", style: "font-size:12px" }, "Roda à volta do centro da peça (ou do grupo selecionado). Pode carregar várias vezes; Ctrl+Z desfaz."),
+    );
+    modal("Rodar componente", body, [{ label: "Fechar" }, { label: "Rodar", primary: true, action: () => (this.rotateSel(axis, ang), false) }]);
   }
 
   private grabEnd() {
