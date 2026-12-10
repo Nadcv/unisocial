@@ -69,6 +69,7 @@ const VARIANTS: [string, Params[]][] = [
   ["eev_driver_din", [{}, { W: "105" }]],
   ["terminal_block", [{ conn: "fuse", count: 2 }, { pattern: "earth", count: 3 }]],
   ["solenoid_coil", [{}, { size: "small", cap: "no", wire: "1x0.75" }, { size: "large", wcol: "wire_brown", wire: "1x1.5" }]],
+  ["pipe_clamp_light", [{}, { size: "6x1", stud: 0, head: "cross", bore: "ribbed" }, { size: "custom", od: 168, head: "hex", base: "weld", stud: 40 }, { size: "4-1/8\"" }, { size: "1/4\"", head: "cross" }]],
   ["grommet", [{}, { size: "6", type: "closed" }, { size: "63", cable: "yes", panel: "yes", t: 5 }, { size: "custom", D: 120, color: "white" }, { size: "custom", D: 5, type: "closed" }]],
   ["membrane_grommet", [{}, { style: "low", size: "M40", cable: "yes", od: 20 }, { style: "low", size: "M16" }, { size: "M63", cable: "yes", od: 30, panel: "yes", color: "black" }, { size: "M16", t: 4, cable: "yes", od: 1 }]],
   ["lever_connector", [{}, { ways: "10", series: "10", levers: "open", wire: "10", colour: "ge" }, { ways: "3", series: "6", levers: "first", wires: "one", colour: "blue" }, { ways: "5", wires: "none" }]],

@@ -732,6 +732,19 @@ export function heavyClampDims(p: Params) {
   return { d, M, wall, T, xb, W, Hh, base, tb, tc, yc, yTop };
 }
 
+/** Abraçadeira de duas metades da série leve (sem chapa de cobertura): blocos de plástico boleados, dois parafusos de cabeça embutida cujas pontas roscadas saem por baixo. */
+export function lightClampDims(p: Params) {
+  const d = p.size === "custom" ? Math.max(6, Number(p.od) || 22) : BIG_INCH[p.size as string] ?? odOf(p.size as string);
+  const M = d <= 12 ? 5 : d <= 48 ? 6 : d <= 89 ? 8 : 10;
+  const wall = Math.max(4, d * 0.12);
+  const Hh = d / 2 + wall, xb = d / 2 + wall * 0.55 + M * 0.85, W = 2 * (xb + M * 1.25);
+  const T = d <= 48 ? 30 : d <= 89 ? 36 : 45;
+  const stud = Math.max(0, Math.min(60, Number(p.stud ?? 12)));
+  const base = String(p.base ?? "none"), tb = base === "weld" ? 3 : 0;
+  const yc = tb + Hh, yTop = tb + 2 * Hh, rec = Math.min(M * 0.75, wall + Hh * 0.25);
+  return { d, M, wall, Hh, xb, W, T, stud, base, tb, yc, yTop, rec };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1323,6 +1336,49 @@ export const LIBRARY2: LibDef[] = [
     color: "#3f6e9a",
     colorOf: (p) => String(p.color || "#3f6e9a"),
     mass: (p) => { const C = heavyClampDims(p); return Math.round((C.W * 2 * C.Hh * C.T * 0.9e-6 * 0.6 + C.W * C.T * (C.tb + C.tc) * 7.9e-6) * 100) / 100; },
+  },
+  {
+    id: "pipe_clamp_light",
+    cat: "fittings",
+    name: t3("Abraçadeira de duas metades (série leve, parafusos à vista)", "Twin-block pipe clamp (light series, exposed screws)", "Abrazadera de dos mitades (serie ligera)"),
+    desc: t3(
+      "Abraçadeira de tubagem de duas metades de polipropileno, da série leve e sem chapa de cobertura: blocos com cantos boleados e junta a meio, furo liso ou estriado, dois rebaixos por cima onde ficam embutidas as cabeças dos parafusos (fenda, cruz ou sextavado) e as pontas roscadas zincadas a sair por baixo, com o comprimento que quiser, para aparafusar a uma calha, porca ou placa de soldar. Todas as medidas de tubo, em mm e em polegadas, ou outro diâmetro; parafusos e blocos acompanham o tubo.",
+      "Polypropylene twin-block pipe clamp, light series without cover plate: rounded blocks split in the middle, smooth or ribbed bore, two recesses on top with the screw heads sunk in (slotted, cross or hex) and the zinc threaded ends sticking out below at any length, to fix to a rail, nut or weld plate. Every metric and inch tube size or another diameter; screws and blocks follow the tube.",
+      "Abrazadera de dos mitades de polipropileno, serie ligera sin placa: bloques redondeados, cabezas de tornillo embutidas arriba y extremos roscados que salen por debajo. Todas las medidas en mm y pulgadas.",
+    ),
+    keywords: "abracadeira abracadeiras duas metades serie leve plastico polipropileno azul parafusos embutidos rosca perno pontas tubo cobre polegada polegadas mm din 3015 twin block pipe clamp light series abrazadera",
+    web: t3("abraçadeira de tubo duas metades série leve", "light series twin block pipe clamp DIN 3015", "abrazadera serie ligera dos mitades"),
+    params: [
+      P.select("size", t3("Medida do tubo", "Tube size", "Medida del tubo"), "22x1", [
+        ...TUBE_SIZES.filter((t) => !t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ...TUBE_SIZES.filter((t) => t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ...Object.keys(BIG_INCH).map((k): [string, T3] => [k, t3(k.replace("-", " "), k.replace("-", " "), k.replace("-", " "))]),
+        ["custom", t3("Outro diâmetro", "Other diameter", "Otro diámetro")],
+      ]),
+      P.num("od", t3("Diâmetro (outro)", "Diameter (other)", "Diámetro (otro)"), 22, "mm", 6, 170, 0.5),
+      P.num("stud", t3("Rosca a sair por baixo", "Thread below", "Rosca por debajo"), 12, "mm", 0, 60, 1),
+      P.select("head", t3("Cabeça dos parafusos", "Screw heads", "Cabeza de tornillos"), "slot", [
+        ["slot", t3("Fenda", "Slotted", "Ranura")],
+        ["cross", t3("Cruz", "Cross", "Cruz")],
+        ["hex", t3("Sextavada", "Hex", "Hexagonal")],
+      ]),
+      P.select("bore", t3("Furo", "Bore", "Agujero"), "smooth", [
+        ["smooth", t3("Liso", "Smooth", "Liso")],
+        ["ribbed", t3("Estriado", "Ribbed", "Estriado")],
+      ]),
+      P.select("base", t3("Base", "Base", "Base"), "none", [
+        ["none", t3("Sem base (pontas à vista)", "None (ends showing)", "Sin base")],
+        ["weld", t3("Placa de soldar", "Weld plate", "Placa para soldar")],
+      ]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#2f6db3", [["#2f6db3", t3("Azul vivo", "Bright blue", "Azul vivo")], ...CLAMP_COLORS]),
+    ],
+    ports: (p) => {
+      const C = lightClampDims(p);
+      return [wport("a", "Tubo (frente)", [0, C.yc, C.T / 2], [0, 0, 1], C.d, 0), wport("b", "Tubo (trás)", [0, C.yc, -C.T / 2], [0, 0, -1], C.d, 0)];
+    },
+    color: "#2f6db3",
+    colorOf: (p) => String(p.color || "#2f6db3"),
+    mass: (p) => { const C = lightClampDims(p); return Math.round((C.W * 2 * C.Hh * C.T * 0.8e-6 * 0.6 + C.W * C.T * C.tb * 7.9e-6) * 100) / 100; },
   },
   {
     id: "round_coil_unit",

@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -483,6 +483,65 @@ export const BUILDERS2: Record<string, Builder> = {
       const fb = M + 2;
       out.push(tint(revolveY([[0, tb], [fb * 1.05, tb], [fb * 1.05, tb + 1.2], [fb * 0.85, tb + 1.8], [0, tb + 1.8]]).translate([hx, 0, 0]) as S, ZINC));
       out.push(tint(hexAt(fb * 0.62, [hx, tb + 1.8, 0], [0, 1, 0], fb * 0.55), ZINC));
+    }
+    return out;
+  },
+  pipe_clamp_light: (p) => {
+    const C = lightClampDims(p), { d, M, Hh, xb, W, T, stud, tb, yc, yTop, rec } = C, out: S[] = [];
+    const ZINC = "#cfd4da", DARK = "#9aa1a8", STEELc = "#9ea4aa";
+    const rr = Math.min(Hh * 0.55, W * 0.2), rs = Math.min(1.5, Hh * 0.08);
+    const blockAt = (y0: number, h: number, top: boolean) => {
+      // metade com cantos de fora bem boleados e cantos da junta pouco boleados
+      const x0 = -W / 2, x1 = W / 2, yB = y0, yT = y0 + h, ra = top ? rs : rr, rb = top ? rr : rs;
+      const sk = R.draw([x0 + ra, yB]).lineTo([x1 - ra, yB]).tangentArcTo([x1, yB + ra]).lineTo([x1, yT - rb]).tangentArcTo([x1 - rb, yT])
+        .lineTo([x0 + rb, yT]).tangentArcTo([x0, yT - rb]).lineTo([x0, yB + ra]).tangentArcTo([x0 + ra, yB]).close();
+      return sk.sketchOnPlane(new R.Plane([0, 0, -T / 2], [1, 0, 0], [0, 0, 1])).extrude(T) as S;
+    };
+    const rbH = M / 2 + 0.4, rHead = M * 0.9, rRec = M * 1.05;
+    for (const half of [0, 1]) {
+      const y0 = half ? yc + 0.3 : tb, h = Hh - 0.3;
+      let blk = blockAt(y0, h, !!half);
+      blk = blk.cut(cyl(d / 2, [0, yc, -T], [0, yc, T])) as S;
+      for (const sz of [-1, 1]) blk = blk.cut(cyl(d / 2 + 0.8, [0, yc, sz * (T / 2 - 0.8)], [0, yc, sz * (T / 2 + 1)])) as S;
+      if (p.bore === "ribbed") for (let z = -T / 2 + 3.5; z <= T / 2 - 3.5 + 1e-6; z += 2.6) blk = blk.cut(cyl(d / 2 + 0.6, [0, yc, z - 0.5], [0, yc, z + 0.5])) as S;
+      for (const sx of [-1, 1]) {
+        blk = blk.cut(cyl(rbH, [sx * xb, y0 - 1, 0], [sx * xb, y0 + h + 1, 0])) as S;
+        // rebaixo por cima para a cabeça do parafuso (boca chanfrada)
+        if (half) blk = blk.cut(revolveY([[0, yTop - rec], [rRec, yTop - rec], [rRec, yTop - 0.8], [rRec + 0.8, yTop + 0.01], [rRec + 0.8, yTop + 1], [0, yTop + 1]]).translate([sx * xb, 0, 0]) as S) as S;
+      }
+      // bolsas laterais (rebaixos de injeção) nas faces da frente e de trás
+      const pw = Math.min(xb - rRec - d / 2 - 1.5, 6);
+      if (pw > 1.5) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const xc = sx * (d / 2 + 1 + pw / 2 + (xb - rRec - d / 2 - 1 - pw) / 2);
+        blk = blk.cut(box([xc - pw / 2, half ? yc + 2 : tb + 2.5, sz > 0 ? T / 2 - 1.2 : -T / 2 - 1], [xc + pw / 2, half ? yTop - 2.5 : yc - 2, sz > 0 ? T / 2 + 1 : -T / 2 + 1.2])) as S;
+      }
+      out.push(blk);
+    }
+    // parafusos: cabeça embutida no rebaixo, haste a atravessar e ponta roscada por baixo
+    const yh = yTop - rec, hh = M * 0.6, yEnd = tb - stud;
+    for (const sx of [-1, 1]) {
+      const bx = sx * xb;
+      if (p.head === "hex") {
+        out.push(tint(cyl(rHead * 0.98, [bx, yh, 0], [bx, yh + 0.6, 0]), ZINC));
+        out.push(tint(hexAt(M * 0.8, [bx, yh + 0.6, 0], [0, 1, 0], hh), ZINC));
+      } else {
+        let hd = revolveY([[0, yh], [rHead, yh], [rHead, yh + hh * 0.55], { mid: [rHead * 0.78, yh + hh * 0.92], arc: [rHead * 0.45, yh + hh] }, [0, yh + hh]]).translate([bx, 0, 0]) as S;
+        const sw = Math.max(0.8, M * 0.16), sd = hh * 0.55;
+        hd = hd.cut(box([bx - rHead - 1, yh + hh - sd, -sw / 2], [bx + rHead + 1, yh + hh + 1, sw / 2])) as S;
+        if (p.head === "cross") hd = hd.cut(box([bx - sw / 2, yh + hh - sd, -rHead * 0.6], [bx + sw / 2, yh + hh + 1, rHead * 0.6])) as S;
+        out.push(tint(hd, ZINC));
+      }
+      out.push(tint(cyl(M / 2 - 0.02, [bx, Math.min(tb, yEnd), 0], [bx, yh, 0]), ZINC));
+      // rosca: filetes na parte à vista, ponta chanfrada
+      if (stud > 0) {
+        const pitch = M <= 5 ? 0.8 : M <= 6 ? 1 : M <= 8 ? 1.25 : 1.5;
+        for (let y = tb - 0.6; y > yEnd + 1; y -= pitch) out.push(tint(pipe(M / 2 + 0.12, M / 2 - 0.1, [bx, y - pitch * 0.45, 0], [bx, y, 0]), DARK));
+        out.push(tint(revolveY([[0, yEnd - 0.6], [M / 2 - 0.6, yEnd - 0.6], [M / 2, yEnd + 0.1], [0, yEnd + 0.1]]).translate([bx, 0, 0]) as S, ZINC));
+      }
+    }
+    if (C.base === "weld") {
+      const pl = R.drawRoundedRectangle(W + 4, T, 2).sketchOnPlane(new R.Plane([0, 0, 0], [1, 0, 0], [0, 1, 0])).extrude(tb) as S;
+      out.push(tint(pl, STEELc));
     }
     return out;
   },
