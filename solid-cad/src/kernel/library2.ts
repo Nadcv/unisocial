@@ -1148,12 +1148,29 @@ export const BUILDERS2: Record<string, Builder> = {
       const x = x0 + i * w;
       const col = fuse ? "#26282b" : p.pattern === "earth" ? GREEN : p.pattern === "blue" ? BLUE : p.pattern === "alt" && i % 2 === 1 ? BLUE : p.pattern === "pe" && i === n - 1 ? GREEN : GREY;
       const shape = col === GREY || fuse ? tGrey : (tOther ??= body(wn, true));
-      out.push(tint(shape.clone().translate([x, 0, 0]) as S, col));
-      if (col === GREEN && !fuse) out.push(tint(box([x + 0.05, yc - hl + 0.5, zb - 3 * s], [x + wn - 0.05, yc + hl - 0.5, zb - 1.2 * s]), YEL));
+      if (col === GREEN && !fuse) {
+        // borne de terra: corpo verde com a camada amarela de um dos lados (vê-se nas arestas) e pé metálico que aperta a calha
+        const xs = x + wn * 0.28, sh = shape.clone().translate([x, 0, 0]) as S;
+        out.push(tint(sh.clone().intersect(box([x - 1, -50, -5], [xs, 100, 100])) as S, YEL));
+        out.push(tint(sh.intersect(box([xs, -50, -5], [x + wn + 1, 100, 100])) as S, GREEN));
+        const fx0 = x + wn * 0.12, fx1 = x + wn * 0.88;
+        out.push(tint(box([fx0, yc - 11.6, 0.15], [fx1, yc + 11.6, 1.15]), MET));
+        for (const sg of [-1, 1]) {
+          // garras do pé: descem e agarram as abas da calha, com a mola de chapa à vista de lado
+          out.push(tint(box([fx0, yc + sg * 11.6 - (sg > 0 ? 1.1 : 0), -1.4], [fx1, yc + sg * 11.6 + (sg > 0 ? 0 : 1.1), 1.15]), MET));
+          out.push(tint(box([fx0, yc + sg * 11.6 - (sg > 0 ? 2.4 : -1.1), -1.4], [fx1, yc + sg * 11.6 + (sg > 0 ? -1.1 : 2.4), -0.6]), MET));
+          out.push(tint(box([fx0, yc + sg * (hl - 1.2) - 0.6, 4 * s], [fx1, yc + sg * (hl - 1.2) + 0.6, zb - 2 * s]).cut(box([x - 1, yc - 12, -5], [x + wn + 1, yc + 12, 100])) as S, MET));
+        }
+      } else out.push(tint(shape.clone().translate([x, 0, 0]) as S, col));
       const cx = x + wn / 2;
       if (!screw) for (const sg of [-1, 1]) out.push(tint(box([x + wn * 0.3, yc + sg * 7.2 * s - 1.5 * s, 23 * s], [x + wn * 0.7, yc + sg * 7.2 * s + 1.5 * s, zs + 0.8 * s]), ORA));
       else for (const sg of [-1, 1]) for (const d of ent) {
         const r = Math.min(wn * 0.3, 2.3 * s);
+        // ligador de caixa (gaiola de chapa) à vista na entrada lateral do fio
+        if (!fuse && d === ent[0]) {
+          const hx0 = x + wn * 0.22, hx1 = x + wn * 0.78, ye = yc + sg * hl;
+          out.push(tint(box([hx0 + 0.1, ye - sg * 8 * s, 8 * s + 0.1], [hx1 - 0.1, ye - sg * 0.6, 14 * s - 0.1]).cut(box([hx0 + 0.55, ye - sg * 9 * s, 8.9 * s], [hx1 - 0.55, ye + sg * 1, 13.1 * s])) as S, MET));
+        }
         out.push(tint(cyl(r, [cx, yc + sg * d, zs - 5 * s], [cx, yc + sg * d, zs - 3.5 * s]).cut(box([cx - r - 1, yc + sg * d - 0.35 * s, zs - 4.2 * s], [cx + r + 1, yc + sg * d + 0.35 * s, zs])) as S, MET));
       }
       // contacto metálico à vista no fundo das entradas
