@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1688,6 +1688,30 @@ export const BUILDERS2: Record<string, Builder> = {
       const w = Math.max(30, Dh * 2.4);
       out.push(tint(box([-w / 2, -t, -w / 2], [w / 2, 0, w / 2]).cut(cyl(hole / 2, [0, -t - 1, 0], [0, 1, 0])) as S, "#c3c8cd"));
     }
+    return out;
+  },
+  insulated_terminal: (p) => {
+    const T = pitDims(p), { OD, Ls, bid, t, hole, D, xb, xm, yc } = T, out: S[] = [];
+    const TIN = "#c4c8cc", SL = ({ red: "#c8322b", blue: "#2f5fd0", yellow: "#e3c021" } as Record<string, string>)[T.col];
+    // olhal / forquilha de chapa estampada (no plano XZ), com o pescoço até ao casquilho
+    const plane = new R.Plane([0, -t / 2, 0], [1, 0, 0], [0, 1, 0]);
+    let plate = R.drawCircle(D / 2).sketchOnPlane(plane).extrude(t) as S;
+    const wb = Math.min(D * 0.62, OD * 0.78), wr = D * 0.72;
+    const d = R.draw([xb - 0.3, -wb / 2]).lineTo([-D * 0.3, -wr / 2]).lineTo([-D * 0.3, wr / 2]).lineTo([xb - 0.3, wb / 2]).close();
+    plate = plate.fuse(d.sketchOnPlane(plane).extrude(t) as S) as S;
+    plate = plate.cut(cyl(hole / 2, [0, -t, 0], [0, t, 0])) as S;
+    if (T.shape === "fork") {
+      plate = plate.cut(box([0, -t, -hole / 2], [D, t, hole / 2])) as S;
+      // pontas da forquilha viradas ligeiramente para dentro (dentes de retenção)
+      for (const sz of [-1, 1]) plate = plate.fuse(cyl(0.45, [D / 2 - 0.9, -t / 2, sz * (hole / 2 - 0.1)], [D / 2 - 0.9, t / 2, sz * (hole / 2 - 0.1)])) as S;
+    }
+    out.push(tint(plate, TIN));
+    // casquilho de cobre estanhado: sai do pescoço (dobrado em tubo), com a costura visível
+    out.push(tint(pipe(T.rbo, bid / 2, [xm - Ls * 0.55, yc, 0], [xb + 0.4, yc, 0]), TIN));
+    // manga isolante: parte da frente mais estreita, degrau, parte de trás e boca alargada
+    const r1 = OD * 0.44, r2 = OD / 2, ri = OD / 2 - 0.75, ys = Ls * 0.38;
+    const sleeve = revolveY([[bid / 2 + 0.05, 0], [r1 - 0.4, 0], [r1, 0.6], [r1, ys], [r2, ys + 0.7], [r2, Ls - 0.4], [r2 - 0.35, Ls], [ri, Ls], [ri - 0.25, Ls * 0.45], [bid / 2 + 0.05, Ls * 0.4]]);
+    out.push(tint(sleeve.rotate(90, [0, 0, 0], [0, 0, 1]).translate([xm, yc, 0]) as S, SL));
     return out;
   },
   flare_union: (p, ports) => {
