@@ -1643,7 +1643,12 @@ export const BUILDERS2: Record<string, Builder> = {
       body = body.cut(revolveY([[0, -1], [o / 2 + 0.2, -1], [o / 2 + 0.2, yS], [rMin, ySeat], [rMin, H + 1], [0, H + 1]])) as S;
     }
     for (let y = H - 0.6; y > ySeat + pitch; y -= pitch) body = body.cut(pipe(rMaj, rMin - 0.1, [0, y - pitch * 0.5, 0], [0, y, 0])) as S;
+    // boca: escareado a 45° na entrada da rosca (o anel claro maquinado que se vê de frente)
+    const rCs = Math.min(rMaj + 0.9, rf - 1.2), cs = rCs - rMin;
+    body = body.cut(revolveY([[0, H - cs], [rMin, H - cs], [rCs, H + 0.01], [rCs, H + 1], [0, H + 1]])) as S;
     out.push(tint(body, BR));
+    // face maquinada da boca (anel liso e mais claro à volta do escareado)
+    out.push(tint(pipe(Math.min(rf - 0.3, rCs + (rf - rCs) * 0.45), rCs, [0, H - 0.02, 0], [0, H + 0.03, 0]), "#e2c873"));
     if (N.tube) {
       // tubo de cobre abocardado: a boca alarga a 45° e fica sentada no cone da porca
       const ri = o / 2 - (o > 12 ? 1 : 0.8);
