@@ -4,7 +4,7 @@
 
 import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
-import { tubeSize } from "../piping/catalog.ts";
+import { TUBE_SIZES, tubeSize } from "../piping/catalog.ts";
 import { LIBRARY2 } from "./catalog2.ts";
 import { LIBRARY_PNEU } from "./catalogPneu.ts";
 import { LIBRARY_MORE } from "./catalogMore.ts";
@@ -86,6 +86,9 @@ export interface LibDef {
 // ------------------------------------------------------------ ajudas
 
 export const od = (key: string | number) => tubeSize(String(key))?.od ?? 12.7;
+/** Tubos de cobre grandes em polegadas (aspiração), para as abraçadeiras. */
+export const CLAMP_BIG_INCH: Record<string, number> = { '2-5/8"': 66.68, '3-1/8"': 79.38, '3-5/8"': 92.08, '4-1/8"': 104.78 };
+export const clampOd = (p: Params) => (p.size === "custom" ? Math.max(6, Number(p.od) || 22) : CLAMP_BIG_INCH[String(p.size)] ?? od(String(p.size)));
 const num = (p: Params, k: string) => Number(p[k]);
 const port = (id: string, name: string, pos: Vec3, dir: Vec3, size: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: od(size), stub });
 /** Entrada de cabo (bucim): ligação elétrica. */
@@ -681,14 +684,31 @@ export const LIBRARY: LibDef[] = [
   {
     id: "pipe_clamp",
     cat: "mechanical",
-    name: t3("Abraçadeira de tubo (isolada)", "Pipe clamp (insulated)", "Abrazadera de tubo (aislada)"),
-    desc: t3("Abraçadeira com borracha para tubo de cobre; eixo do tubo segundo X à altura indicada.", "Rubber-lined clamp for copper pipe; pipe axis along X at the given height.", "Abrazadera con goma para tubo de cobre; eje del tubo según X a la altura indicada."),
-    keywords: "abracadeira clamp abrazadera tubo pipe suporte soporte support isolada",
-    web: t3("abraçadeira isofónica tubo cobre", "rubber lined pipe clamp", "abrazadera isofónica tubo cobre"),
-    params: [P.size("size", L.size, '5/8"'), P.num("H", t3("Altura do eixo", "Axis height", "Altura del eje"), 40, "mm", 10, 500, 5), P.num("ins", t3("Isolamento", "Insulation", "Aislamiento"), 9, "mm", 0, 50, 1)],
+    name: t3("Abraçadeira de tubo isofónica (com borracha)", "Rubber-lined pipe clamp", "Abrazadera isofónica (con goma)"),
+    desc: t3(
+      "Abraçadeira de duas metades de chapa zincada (ou inox) com borracha EPDM e lábios nas bordas, orelhas com dois parafusos combinados de cabeça redonda (fenda e cruz) e anilha, e porca combinada M8/M10 soldada, como as reais. Montada num varão roscado com porca ou só a abraçadeira. Muitos tamanhos: tubos em polegadas de 1/4\" a 4 1/8\", métricos ou outro diâmetro, com isolamento opcional. Eixo do tubo segundo X à altura indicada; fixação em Y = 0.",
+      "Two-half zinc-plated (or stainless) clamp with EPDM rubber lining and edge lips, ears with two combination pan-head screws and washers, and a welded M8/M10 combination nut, like the real ones. On a threaded rod with nut or clamp only. Many sizes: 1/4\" to 4 1/8\" inch tubes, metric or other diameter, optional insulation. Pipe axis along X at the given height; fixing at Y = 0.",
+      "Abrazadera de dos mitades de chapa cincada con goma EPDM, orejas con dos tornillos y tuerca M8/M10 soldada, sobre varilla roscada. Muchos tamaños en pulgadas y métricos.",
+    ),
+    keywords: "abracadeira clamp abrazadera tubo pipe suporte soporte support isolada isofonica borracha epdm zincada inox varao roscado m8 m10 porca soldada parafusos orelhas duas metades polegada polegadas",
+    web: t3("abraçadeira isofónica com borracha M8/M10", "rubber lined pipe clamp M8/M10", "abrazadera isofónica M8/M10"),
+    params: [
+      P.select("size", L.size, '5/8"', [
+        ...TUBE_SIZES.filter((t) => t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ...Object.keys(CLAMP_BIG_INCH).map((k): [string, T3] => [k, t3(k.replace("-", " "), k.replace("-", " "), k.replace("-", " "))]),
+        ...TUBE_SIZES.filter((t) => !t.key.includes('"')).map((t): [string, T3] => [t.key, t3(t.label, t.label, t.label)]),
+        ["custom", t3("Outro diâmetro", "Other diameter", "Otro diámetro")],
+      ]),
+      P.num("od", t3("Diâmetro (outro)", "Diameter (other)", "Diámetro (otro)"), 22, "mm", 6, 170, 0.5),
+      P.num("ins", t3("Isolamento", "Insulation", "Aislamiento"), 0, "mm", 0, 50, 1),
+      P.num("H", t3("Altura do eixo", "Axis height", "Altura del eje"), 80, "mm", 10, 1000, 5),
+      P.select("rod", t3("Fixação", "Fixing", "Fijación"), "M8", [["M8", t3("Varão roscado M8 com porca", "M8 threaded rod with nut", "Varilla M8 con tuerca")], ["M10", t3("Varão roscado M10 com porca", "M10 threaded rod with nut", "Varilla M10 con tuerca")], ["none", t3("Só a abraçadeira", "Clamp only", "Solo la abrazadera")]]),
+      P.select("mat", t3("Material", "Material", "Material"), "#c9ced4", [["#c9ced4", t3("Aço zincado", "Zinc-plated steel", "Acero cincado")], ["#dfe2e5", t3("Inox", "Stainless steel", "Inox")]]),
+    ],
     ports: () => [],
-    color: "#9aa1a8",
-    mass: () => 0.08,
+    color: "#c9ced4",
+    colorOf: (p) => String(p.mat || "#c9ced4"),
+    mass: (p) => Math.round((0.04 + clampOd(p) * 0.0025) * 100) / 100,
   },
   {
     id: "profile_angle",

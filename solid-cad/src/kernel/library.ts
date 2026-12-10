@@ -6,7 +6,7 @@
 import * as R from "replicad";
 import type { Vec3 } from "../core/types.ts";
 import { add, cross, dist, norm, scale, sub } from "../core/math.ts";
-import { RACK_U, WP_WALL, dnOd, forkDims, headerDims, libDef, od, teeDims, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
+import { RACK_U, WP_WALL, clampOd, dnOd, forkDims, headerDims, libDef, od, teeDims, pvcWall, rackH, vesselDims, whD, type LibPort, type Params } from "../library/catalog.ts";
 import { tubeSize } from "../piping/catalog.ts";
 import { pointAtFlat, sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import { cleanPolyline, tubeGeometry } from "../piping/route.ts";
@@ -435,15 +435,54 @@ const BUILDERS: Record<string, Builder> = {
     return [cyl(D / 2, [0, 2, 0], [0, H - 2, 0]), cyl(D / 2, [0, 0, 0], [0, 2, 0]), cyl(D / 2, [0, H - 2, 0], [0, H, 0]), cyl(m / 2, [0, H, 0], [0, H + 2 * m, 0]), cyl(m / 2, [0, -2 * m, 0], [0, 0, 0])];
   },
   pipe_clamp: (p) => {
-    const o = od(p.size as string) + 2 * n(p, "ins"), Hh = n(p, "H");
-    const ring = pipe(o / 2 + 3, o / 2, [-10, Hh, 0], [10, Hh, 0]);
-    return [
-      ring,
-      box([-10, Hh - 3, o / 2], [10, Hh + 3, o / 2 + 15]),
-      box([-10, Hh - 3, -o / 2 - 15], [10, Hh + 3, -o / 2]),
-      cyl(4, [0, 0, 0], [0, Math.max(1, Hh - o / 2 - 2), 0]),
-      hexPrism(13, 0, 8, 4),
-    ];
+    // abraçadeira isofónica real: duas metades de chapa com borracha, orelhas com parafusos e porca M8/M10 soldada
+    const o = clampOd(p) + 2 * (Number(p.ins) || 0), ri = o / 2;
+    const big = o > 60, tr = o <= 22 ? 3.2 : big ? 4.5 : 4, t = big ? 2 : 1.5, b = big ? 25 : 20, g = 2;
+    const R1 = ri + tr, R2 = R1 + t, E = big ? 20 : 15, zs = R1 + E * 0.55, nh = 10;
+    const rod = String(p.rod || "M8"), M = rod === "M10" ? 10 : 8;
+    const Hh = Math.max(Number(p.H) || 80, R2 + g / 2 + nh + (rod === "none" ? 0 : 12));
+    const RUB = "#1b1c1e", ZN = "#c9ced4";
+    const out: S[] = [];
+    const halfCut = (sh: S, up: boolean, y: number, big2: number) => sh.cut(up ? box([-big2, y - big2 * 2, -big2], [big2, y, big2]) : box([-big2, y, -big2], [big2, y + big2 * 2, big2])) as S;
+    const L = R2 + E + 10;
+    for (const up of [true, false]) {
+      const s1 = up ? 1 : -1, yo = Hh + (s1 * g) / 2;
+      // meia cinta de chapa + orelhas
+      let band = halfCut(pipe(R2, R1, [-b / 2, yo, 0], [b / 2, yo, 0]), up, yo, L);
+      for (const sz of [-1, 1]) {
+        const z0 = sz > 0 ? R1 + 0.2 : -(R1 + E), z1 = sz > 0 ? R1 + E : -(R1 + 0.2);
+        let ear = box([-b / 2, up ? yo : yo - t, z0], [b / 2, up ? yo + t : yo, z1]) as S;
+        ear = ear.cut(cyl(M === 10 ? 3.4 : 3.3, [0, yo - 5, sz * zs], [0, yo + 5, sz * zs])) as S;
+        band = band.fuse(ear) as S;
+        // nervura de reforço na dobra da orelha
+        band = band.fuse(box([-b / 2 + 3, up ? yo + t : yo - t - 1, sz > 0 ? R1 - 0.5 : -(R1 + 3.5)], [b / 2 - 3, up ? yo + t + 1 : yo - t, sz > 0 ? R1 + 3.5 : -(R1 - 0.5)])) as S;
+      }
+      out.push(band);
+      // borracha EPDM com lábios a cobrir as bordas da cinta
+      let rub = halfCut(pipe(R1, ri, [-b / 2 - 1, yo, 0], [b / 2 + 1, yo, 0]), up, yo, L);
+      for (const sx of [-1, 1]) rub = rub.fuse(halfCut(pipe(R1 + 1.4, R1 - 0.01, [sx > 0 ? b / 2 : -b / 2 - 1, yo, 0], [sx > 0 ? b / 2 + 1 : -b / 2, yo, 0]), up, yo, L)) as S;
+      // estrias por dentro
+      for (let x = -b / 2 + 2.5; x < b / 2 - 1; x += 3) rub = rub.cut(halfCut(pipe(ri + 0.6, ri - 1, [x, yo, 0], [x + 1, yo, 0]), up, yo, L)) as S;
+      out.push(tint(rub, RUB));
+    }
+    // parafusos combinados: cabeça redonda por baixo com fenda e cruz, anilha, haste com filetes por cima
+    for (const sz of [-1, 1]) {
+      const z = sz * zs, yb = Hh - g / 2 - t, yt = Hh + g / 2 + t, sl = M === 10 ? 30 : 25;
+      out.push(tint(cyl(6.5, [0, yb - 1.2, z], [0, yb, z]), ZN));
+      let head = revolveY([[0, yb - 1.2], [5.5, yb - 1.2], [5.2, yb - 3.2], [3.8, yb - 4.4], [0, yb - 4.6]]).translate([0, 0, z]) as S;
+      head = head.cut(box([-4.5, yb - 5, z - 0.5], [4.5, yb - 3.2, z + 0.5])).cut(box([-0.5, yb - 5, z - 4.5], [0.5, yb - 3.2, z + 4.5])) as S;
+      out.push(tint(head, ZN));
+      out.push(tint(cyl(2.9, [0, yb - 1.2, z], [0, yt + sl - (yt - yb), z]), ZN));
+      for (let y = yt + 1; y < yb - 1.2 + sl; y += 1.25) out.push(tint(pipe(3, 2.85, [0, y, z], [0, y + 0.5, z]), ZN));
+    }
+    // porca combinada M8/M10 soldada por baixo da metade de baixo
+    const yn1 = Hh - g / 2 - R2 + 0.8, yn0 = yn1 - nh;
+    out.push(tint(hexPrism(17, yn0, nh, 4.2), ZN));
+    if (rod !== "none") {
+      out.push(tint(cyl(M / 2, [0, 0, 0], [0, yn1 - 2, 0]), ZN));
+      out.push(tint(hexPrism(M === 10 ? 17 : 13, 0, M * 0.8, M / 2), ZN));
+    }
+    return out;
   },
   profile_angle: (p) => {
     const Ln = n(p, "L"), a = n(p, "a"), t = n(p, "t");
