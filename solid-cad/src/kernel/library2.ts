@@ -274,7 +274,71 @@ function fitting(type: string, D: number): S[] {
   }
 }
 
+/**
+ * Pipo (válvula de acesso Schrader) 1/4" SAE como os reais: ponta de cobre brasada, casquilho e sextavado
+ * de latão, rosca 7/16"-20 UNF com filetes, nariz de flare a 45°, obus com pino e tampa opcional.
+ * Origem: ponto onde a ponta encosta ao tubo (eixo Y para cima).
+ */
+function schraderGeom(p: Params, ports: LibPort[]): S[] {
+  const BRASS = "#c8a23c", SOLDER = "#d6cfbf", CORE = "#8d949b", RUB = "#1b1c1e";
+  const mount = String(p.mount ?? "stub");
+  const so = String(p.stubOd ?? "6.35") === "9.52" ? 9.52 / 2 : 6.35 / 2;
+  const out: S[] = [];
+  // altura onde começa o latão (a ponta de cobre fica por baixo)
+  const yb = mount === "npt" ? 9 : 18;
+  if (mount === "npt") {
+    // rosca cónica 1/8" NPT macho (entra na bucha do reservatório) com filetes
+    const prof: [number, number][] = [[2.2, 0], [4.9, 0]];
+    for (let i = 0; i < 9; i++) {
+      const y = i * 0.94, r = 4.9 + i * 0.03;
+      prof.push([r, y + 0.25], [r + 0.55, y + 0.5], [r, y + 0.75]);
+    }
+    prof.push([5.3, 9], [2.2, 9]);
+    out.push(revolveY(prof));
+  } else {
+    const y0 = mount === "tee" ? -1.2 : 0;
+    out.push(tint(pipe(so, so - 0.7, [0, y0, 0], [0, yb + 4, 0]), COPPER));
+    if (mount === "tee") {
+      // tubo onde foi brasado (o pipo fica em cima) e cordão de solda de prata à volta da ponta
+      const od = odOf(String(p.pipe ?? '7/8"')), w = od > 20 ? 1.2 : 1;
+      out.push(tint(pipe(od / 2, od / 2 - w, [-80, -od / 2, 0], [80, -od / 2, 0]), COPPER));
+      out.push(tint(revolveY([[so, -0.4], [so + 2.6, -0.4], [so + 0.2, 2.4], [so, 2.4]]), SOLDER));
+    }
+  }
+  // casquilho cravado na ponta, sextavado 14 mm, colarinho
+  if (mount !== "npt") out.push(pipe(so + 1.5, so, [0, yb, 0], [0, yb + 4.5, 0]));
+  out.push(hexAt(7, [0, yb + 4, 0], [0, 1, 0], 7, 0));
+  // rosca 7/16"-20 UNF (passo 1,27) com filetes e nariz de flare a 45°, furo do obus
+  const y1 = yb + 11, prof: [number, number][] = [[2.6, y1], [4.6, y1], [4.6, y1 + 0.8]];
+  for (let i = 0; i < 8; i++) {
+    const y = y1 + 0.8 + i * 1.27;
+    prof.push([4.85, y + 0.1], [5.55, y + 0.45], [5.55, y + 0.7], [4.85, y + 1.05]);
+  }
+  const y2 = y1 + 0.8 + 8 * 1.27;
+  prof.push([4.9, y2 + 0.2], [3.1, y2 + 2.0], [2.6, y2 + 2.0]);
+  out.push(revolveY(prof));
+  // obus: corpo roscado no furo, vedante e pino central
+  out.push(tint(pipe(2.6, 1.3, [0, y1 + 2, 0], [0, y2 + 0.4, 0]), CORE));
+  out.push(tint(pipe(2.6, 1.3, [0, y1 + 0.6, 0], [0, y1 + 2, 0]), RUB));
+  out.push(tint(cyl(0.75, [0, y1 + 1, 0], [0, y2 + 1.3, 0]), CORE));
+  const cap = String(p.cap ?? "none");
+  if (cap !== "none") {
+    // tampa: serrilhada de latão (com vedante) ou de plástico com nervuras
+    const col = cap === "brass" ? BRASS : cap === "blue" ? "#2f6db5" : cap === "red" ? "#c8322b" : "#eef0f2";
+    const r = cap === "brass" ? 7.2 : 7.6, ya = y1 + 1.5, yt = y2 + 4.2;
+    out.push(tint(revolveY([[5.6, ya], [r, ya], [r, yt - 0.8], [r - 0.8, yt], [0, yt], [0, yt - 1.6], [5.6, yt - 1.6]]), col));
+    const nRib = cap === "brass" ? 24 : 12;
+    for (let i = 0; i < nRib; i++) {
+      const a2 = (i / nRib) * Math.PI * 2;
+      out.push(tint(cyl(cap === "brass" ? 0.55 : 0.8, [Math.cos(a2) * r, ya + 1, Math.sin(a2) * r], [Math.cos(a2) * r, yt - 1.4, Math.sin(a2) * r]), col));
+    }
+  }
+  void ports;
+  return out;
+}
+
 export const BUILDERS2: Record<string, Builder> = {
+  access_valve: (p, ports) => schraderGeom(p, ports),
   // ---------------------------------------------------------- cobre
   pipe_clamp_split: (p) => {
     const C = clampDims(p), { d, W, H, T, xb, rb, tp, yTop, yc } = C, out: S[] = [];

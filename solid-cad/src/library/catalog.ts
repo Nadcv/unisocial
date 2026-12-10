@@ -1169,14 +1169,42 @@ export const LIBRARY: LibDef[] = [
   {
     id: "access_valve",
     cat: "valves",
-    name: t3("Válvula de acesso (Schrader)", "Access valve (Schrader)", "Válvula de acceso (Schrader)"),
-    desc: t3("Tomada de carga 1/4\" SAE com tampa; brasa-se no tubo pela ponta de baixo.", "1/4\" SAE charging port with cap; brazed to the pipe at the bottom end.", "Toma de carga 1/4\" SAE con tapón; se suelda al tubo por abajo."),
-    keywords: "valvula acesso schrader access valve carga charging port obus toma",
+    name: t3("Pipo / válvula de acesso (Schrader)", "Access valve (Schrader)", "Válvula de acceso (Schrader)"),
+    desc: t3(
+      "Pipo de carga 1/4\" SAE como os reais: ponta de cobre para brasar, casquilho e sextavado de latão de 14 mm, rosca 7/16\"-20 UNF com nariz de flare a 45° e obus com pino. Solto, já brasado num tubo (em T) ou roscado 1/8\" NPT num reservatório; tampa de latão serrilhada, de plástico ou sem tampa.",
+      "Real-looking 1/4\" SAE charging port: copper stub to braze, brass sleeve and 14 mm hex, 7/16\"-20 UNF thread with 45° flare nose and valve core with pin. Loose, brazed on a pipe (tee) or 1/8\" NPT threaded into a receiver; knurled brass cap, plastic cap or none.",
+      "Toma de carga 1/4\" SAE realista: punta de cobre para soldar, hexágono de latón de 14 mm, rosca 7/16\"-20 UNF con nariz flare a 45° y obús. Suelta, soldada en un tubo (en T) o roscada 1/8\" NPT; tapón de latón, de plástico o sin tapón.",
+    ),
+    keywords: "valvula acesso schrader access valve carga charging port obus toma pipo pipos tomada pressao flare sae 1/4 7/16 unf brasar tubo t tampa",
     web: t3("válvula schrader 1/4 SAE", "schrader access valve 1/4 SAE", "válvula schrader 1/4 SAE"),
-    params: [],
-    ports: () => [port("pipe", "Tubo", [0, -20, 0], [0, -1, 0], '1/4"', 20)],
+    params: [
+      P.select("mount", t3("Montagem", "Mounting", "Montaje"), "tee", [
+        ["stub", t3("Solto, com ponta de cobre", "Loose, copper stub", "Suelto, punta de cobre")],
+        ["tee", t3("Brasado num tubo (em T)", "Brazed on a pipe (tee)", "Soldado en un tubo (en T)")],
+        ["npt", t3("Roscado 1/8\" NPT (reservatório)", "1/8\" NPT threaded (receiver)", "Roscado 1/8\" NPT (depósito)")],
+      ]),
+      P.size("pipe", t3("Tubo onde está brasado", "Pipe it is brazed on", "Tubo donde está soldado"), '7/8"'),
+      P.select("stubOd", t3("Ponta de cobre", "Copper stub", "Punta de cobre"), "6.35", [["6.35", t3("1/4\" (6,35 mm)", "1/4\" (6.35 mm)", "1/4\" (6,35 mm)")], ["9.52", t3("3/8\" (9,52 mm)", "3/8\" (9.52 mm)", "3/8\" (9,52 mm)")]]),
+      P.select("cap", t3("Tampa", "Cap", "Tapón"), "none", [
+        ["none", t3("Sem tampa (rosca à vista)", "No cap (thread visible)", "Sin tapón")],
+        ["brass", t3("Latão serrilhada", "Knurled brass", "Latón moleteado")],
+        ["white", t3("Plástico branco", "White plastic", "Plástico blanco")],
+        ["blue", t3("Plástico azul (baixa)", "Blue plastic (low side)", "Plástico azul (baja)")],
+        ["red", t3("Plástico vermelho (alta)", "Red plastic (high side)", "Plástico rojo (alta)")],
+      ]),
+    ],
+    ports: (p) => {
+      const top = p.mount === "npt" ? 33 : 42;
+      const acc = port("acc", 'Tomada 1/4" flare', [0, top, 0], [0, 1, 0], '1/4"', 0);
+      if (p.mount === "tee") {
+        const d = od(String(p.pipe));
+        return [port("in", "Tubo (entrada)", [-80, -d / 2, 0], [-1, 0, 0], p.pipe, 0), port("out", "Tubo (saída)", [80, -d / 2, 0], [1, 0, 0], p.pipe, 0), acc];
+      }
+      if (p.mount === "npt") return [port("pipe", 'Rosca 1/8" NPT', [0, 0, 0], [0, -1, 0], '1/4"', 0), acc];
+      return [port("pipe", "Ponta de cobre (brasar)", [0, 0, 0], [0, -1, 0], p.stubOd === "9.52" ? '3/8"' : '1/4"', 0), acc];
+    },
     color: "#c8a23c",
-    mass: () => 0.03,
+    mass: (p) => (p.mount === "tee" ? 0.25 : 0.03),
   },
   {
     id: "safety_valve",
