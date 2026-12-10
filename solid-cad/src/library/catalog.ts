@@ -97,9 +97,9 @@ export const GLAND_SIZES: Record<string, [number, number, number, number, number
 export function glandDims(p: Params) {
   const [d, SW, cmin, cmax, Lt] = GLAND_SIZES[String(p.M)] ?? GLAND_SIZES.M20;
   const cab = Math.min(cmax, Math.max(cmin, Number(p.cable) || (cmin + cmax) / 2)), t = Math.max(0.5, Math.min(10, Number(p.t) || 1.5));
-  const dome = p.cap !== "hex", gap = 1.6;
-  const hb = 0.3 * SW, yb1 = 1.5 + hb, hn = (dome ? 0.34 : 0.42) * SW, yn1 = yb1 + gap + hn, yTop = yn1 + (dome ? 0.3 : 0.2) * SW, showCable = p.showCable !== "no";
-  return { d, SW, cmin, cmax, Lt, cab, t, hb, yb1, gap, hn, yn1, yTop, dome, showCable, yEnd: showCable ? yTop + 45 : yTop };
+  const dome = p.cap !== "hex", long = p.cap === "long", gap = 1.6;
+  const hb = 0.3 * SW, yb1 = 1.5 + hb, hn = (dome ? 0.34 : 0.42) * SW, yn1 = yb1 + gap + hn, yTop = yn1 + (long ? 0.42 : dome ? 0.3 : 0.2) * SW, showCable = p.showCable !== "no";
+  return { d, SW, cmin, cmax, Lt, cab, t, hb, yb1, gap, hn, yn1, yTop, dome, long, showCable, yEnd: showCable ? yTop + 45 : yTop };
 }
 /** válvula de corte do recipiente (corpo forjado): medidas a partir da saída */
 export function shutDims(p: Params) {
@@ -1162,12 +1162,12 @@ export const LIBRARY: LibDef[] = [
     id: "cable_gland",
     cat: "electrical",
     name: t3("Bucim com rosca e contraporca (realista)", "Cable gland with thread and lock nut (realistic)", "Prensaestopas con rosca y contratuerca (realista)"),
-    desc: t3("Bucim de poliamida como os reais, em rosca métrica (M12 a M63) ou PG (PG7 a PG48): corpo sextavado com junta tórica contra a chapa, rosca de entrada e contraporca do lado de dentro, porca de aperto em cúpula redonda alta com nervuras de pega (ou sextavada de cúpula baixa), dedos de aperto à vista, vedante de borracha com lábio e o cabo a passar (diâmetro dentro da gama de aperto de cada número). Preto ou cinzento. A face da chapa fica em y = 0 (de fora para cima).", "Polyamide cable gland as in reality, metric (M12 to M63) or PG (PG7 to PG48) thread: hex body with O-ring against the panel, entry thread and lock nut inside, domed cap nut with seal and the cable passing through (diameter within each size's clamping range). Black or grey. The panel face is at y = 0 (outside upwards).", "Prensaestopas de poliamida métrico (M12 a M63) o PG (PG7 a PG48) con contratuerca, tuerca de cúpula, junta y cable."),
+    desc: t3("Bucim de poliamida como os reais, em rosca métrica (M12 a M63) ou PG (PG7 a PG48): corpo sextavado com junta tórica contra a chapa, rosca de entrada e contraporca do lado de dentro, porca de aperto em cúpula redonda alta com nervuras de pega, cúpula comprida lisa de boca larga com o vedante recolhido, ou sextavada de cúpula baixa, dedos de aperto à vista, vedante de borracha com lábio e o cabo a passar (diâmetro dentro da gama de aperto de cada número). Preto ou cinzento. A face da chapa fica em y = 0 (de fora para cima).", "Polyamide cable gland as in reality, metric (M12 to M63) or PG (PG7 to PG48) thread: hex body with O-ring against the panel, entry thread and lock nut inside, domed cap nut with seal and the cable passing through (diameter within each size's clamping range). Black or grey. The panel face is at y = 0 (outside upwards).", "Prensaestopas de poliamida métrico (M12 a M63) o PG (PG7 a PG48) con contratuerca, tuerca de cúpula, junta y cable."),
     keywords: "bucim bucins cable gland prensaestopas passa cabos m12 m16 m20 m25 m32 m40 m50 m63 pg7 pg9 pg11 pg13.5 pg16 pg21 pg29 pg36 pg42 pg48 contraporca porca rosca ip68 poliamida",
     web: t3("bucim M20 IP68", "M20 cable gland IP68", "prensaestopas M20 IP68"),
     params: [
       P.select("M", t3("Rosca / número", "Thread / size", "Rosca / tamaño"), "M20", Object.entries(GLAND_SIZES).map(([k, v]): [string, T3] => [k, t3(`${k} · cabo Ø${String(v[2]).replace(".", ",")}–${v[3]} mm · chave ${v[1]}`, `${k} · cable Ø${v[2]}–${v[3]} mm · ${v[1]} mm hex`, `${k} · cable Ø${v[2]}–${v[3]} mm`)])),
-      P.select("cap", t3("Porca de aperto", "Cap nut", "Tuerca"), "dome", [["dome", t3("Cúpula redonda alta com nervuras", "High round dome with grip ribs", "Cúpula alta con estrías")], ["hex", t3("Sextavada com cúpula baixa", "Hex with low dome", "Hexagonal con cúpula baja")]]),
+      P.select("cap", t3("Porca de aperto", "Cap nut", "Tuerca"), "dome", [["dome", t3("Cúpula redonda alta com nervuras", "High round dome with grip ribs", "Cúpula alta con estrías")], ["long", t3("Cúpula comprida lisa de boca larga", "Long smooth dome, wide mouth", "Cúpula larga lisa")], ["hex", t3("Sextavada com cúpula baixa", "Hex with low dome", "Hexagonal con cúpula baja")]]),
       P.num("cable", t3("Diâmetro do cabo", "Cable diameter", "Diámetro del cable"), 9, "mm", 2, 50, 0.5),
       P.num("t", t3("Espessura da chapa", "Panel thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 10, 0.5),
       P.select("panel", t3("Mostrar a chapa", "Show the panel", "Mostrar la chapa"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim (pedaço de chapa)", "Yes (panel piece)", "Sí")]]),

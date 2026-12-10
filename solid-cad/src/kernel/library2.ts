@@ -1008,7 +1008,7 @@ export const BUILDERS2: Record<string, Builder> = {
     const rh = (SW / 2) / Math.cos(Math.PI / 6), y0 = yb1 + gp;
     let nut = (hexAt(SW / 2, [0, y0, 0], [0, 1, 0], hn, rc + 0.6) as S).intersect(revolveY([[0, y0], [rh, y0], [rh, yn1 - hn * 0.25], [rh * 0.86, yn1], [0, yn1]])) as S;
     if (G.dome) {
-      const nr = 4, gw = Math.max(0.35, SW * 0.012), ph = hn * 0.11;
+      const nr = G.long ? 0 : 4, gw = Math.max(0.35, SW * 0.012), ph = hn * 0.11;
       for (let k = 0; k < 6; k++) for (let j = 0; j < nr; j++) {
         const yy = y0 + hn * 0.3 + j * ph;
         nut = nut.cut(box([-SW * 0.16, yy, SW / 2 - gw], [SW * 0.16, yy + ph * 0.45, SW / 2 + 1]).rotate(60 * k, [0, 0, 0], [0, 1, 0])) as S;
@@ -1016,15 +1016,27 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(nut);
       // cúpula redonda alta (ombro grande) até ao furo do vedante
       const ri = rc + 0.6, Ro = SW * 0.49, rf = (f: number) => ri + (Ro - ri) * f, hd = yTop - yn1;
-      out.push(revolveY([[ri, yn1 - 0.01], [Ro, yn1 - 0.01], { mid: [rf(0.9), yn1 + hd * 0.55], arc: [rf(0.62), yTop - hd * 0.08] }, { mid: [rf(0.38), yTop], arc: [ri + Math.min(1.6, 0.25 * (Ro - ri)), yTop - 0.4] }, [ri, yTop - 1.5]]));
+      if (G.long) {
+        // cúpula comprida lisa, boca larga e vedante recolhido lá dentro
+        const ro = Math.max(ri + 0.8, Math.min(rf(0.55), SW * 0.33)), yi = yTop - hd * 0.55;
+        out.push(revolveY([[ri, yn1 - 0.01], [Ro, yn1 - 0.01], [Ro, yn1 + hd * 0.25], { mid: [rf(0.93), yn1 + hd * 0.7], arc: [rf(0.75), yTop - 0.6] }, [ro + 1.2, yTop], [ro, yTop - 0.8], [ro, yi], [ri, yi]]));
+      } else out.push(revolveY([[ri, yn1 - 0.01], [Ro, yn1 - 0.01], { mid: [rf(0.9), yn1 + hd * 0.55], arc: [rf(0.62), yTop - hd * 0.08] }, { mid: [rf(0.38), yTop], arc: [ri + Math.min(1.6, 0.25 * (Ro - ri)), yTop - 0.4] }, [ri, yTop - 1.5]]));
     } else {
       out.push(nut);
       out.push(revolveY([[rc + 0.6, yn1 - 0.01], [SW * 0.47, yn1 - 0.01], { mid: [SW * 0.38, yn1 + (yTop - yn1) * 0.75], arc: [rc + 2.2, yTop] }, [rc + 0.6, yTop]]));
     }
     // vedante de borracha à vista no furo de cima, com lábio; sem cabo fica um furo pequeno
     const rs = G.showCable ? rc : Math.max(1, G.cmin / 2);
-    out.push(tint(pipe(rc + 1.4, rs, [0, yTop - 4, 0], [0, yTop - 1.6, 0]), BLK));
-    out.push(tint(pipe(rs + 1.2, rs, [0, yTop - 1.6, 0], [0, yTop - 0.9, 0]), BLK));
+    if (G.long) {
+      const hd = yTop - yn1, ri = rc + 0.6, ro = Math.max(ri + 0.8, Math.min(ri + (SW * 0.49 - ri) * 0.55, SW * 0.33)), yi = yTop - hd * 0.55;
+      let seal = pipe(ro - 0.05, rs, [0, yi - 2, 0], [0, yi + 2.5, 0]);
+      const ns = 10;
+      for (let k = 0; k < ns; k++) seal = seal.cut(box([-0.5, yi + 0.8, rs], [0.5, yi + 3, ro + 1]).rotate((360 * k) / ns, [0, 0, 0], [0, 1, 0])) as S;
+      out.push(tint(seal, BLK));
+    } else {
+      out.push(tint(pipe(rc + 1.4, rs, [0, yTop - 4, 0], [0, yTop - 1.6, 0]), BLK));
+      out.push(tint(pipe(rs + 1.2, rs, [0, yTop - 1.6, 0], [0, yTop - 0.9, 0]), BLK));
+    }
     // rosca de entrada através da chapa e contraporca do lado de dentro
     out.push(pipe(d / 2 - 0.7, rc + 0.6, [0, 0, 0], [0, -Lt, 0]));
     for (let y = -0.6; y > -Lt + 0.5; y -= 1.5) out.push(pipe(d / 2, d / 2 - 0.8, [0, y, 0], [0, y - 0.75, 0]));
