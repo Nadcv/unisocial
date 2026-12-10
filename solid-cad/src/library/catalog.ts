@@ -115,6 +115,19 @@ export function glandDims(p: Params) {
   return { d, SW, cmin, cmax, Lt, cab, t, hb, yb1, gap, hn, yn1, yTop, dome, long, showCable, yEnd: showCable ? yTop + 45 : yTop };
 }
 /** válvula de corte do recipiente (corpo forjado): medidas a partir da saída */
+/** pipo de carga (válvula Schrader): flare → [raio da rosca, passo, sextavado (entre faces), filetes]; ponta de cobre e comprimento à vista */
+export const ACC_FLARES: Record<string, [number, number, number, number]> = { '1/4"': [5.55, 1.27, 14, 8], '5/16"': [6.35, 1.27, 17, 8], '3/8"': [7.94, 1.41, 19, 8] };
+export const ACC_STUBS: Record<string, number> = { "6": 6, "6.35": 6.35, "7.94": 7.94, "8": 8, "9.52": 9.52, "12.7": 12.7 };
+export function accDims(p: Params) {
+  const fl = ACC_FLARES[String(p.flare ?? '1/4"')] ? String(p.flare ?? '1/4"') : '1/4"', [Rt, pitch, hexF, nTh] = ACC_FLARES[fl];
+  const mount = String(p.mount ?? "stub"), k = Rt / 5.55;
+  const so = (ACC_STUBS[String(p.stubOd ?? "6.35")] ?? 6.35) / 2;
+  const len = Math.max(8, Math.min(500, Number(p.len ?? 18) || 18));
+  const yb = mount === "npt" ? 9 : mount === "tee" ? 18 : len;
+  const ys = 4.5 * k + (mount === "stub" ? 4 : 0); // casquilho por cima da ponta de cobre
+  const yh = yb + ys - 0.5, hexH = 7 * k, y1 = yh + hexH + 4 * k, y2 = y1 + 0.8 + nTh * pitch, top = y2 + 2 * k;
+  return { fl, Rt, pitch, hexF, nTh, mount, k, so, len, yb, ys, yh, hexH, y1, y2, top };
+}
 export function shutDims(p: Params) {
   const o = od(String(p.size)), b = Math.max(15, o / 2 + 12), bx = b * 0.85, by = b, bz = b;
   const rg = o / 2 + 9, Lg = 0.9 * b + 12;
@@ -1316,20 +1329,29 @@ export const LIBRARY: LibDef[] = [
     cat: "valves",
     name: t3("Pipo / válvula de acesso (Schrader)", "Access valve (Schrader)", "Válvula de acceso (Schrader)"),
     desc: t3(
-      "Pipo de carga 1/4\" SAE como os reais: ponta de cobre para brasar, casquilho e sextavado de latão de 14 mm, rosca 7/16\"-20 UNF com nariz de flare a 45° e obus com pino. Solto, já brasado num tubo (em T) ou roscado 1/8\" NPT num reservatório; tampa de latão serrilhada, de plástico ou sem tampa.",
+      "Pipo de carga como os reais: tubo de cobre para brasar (curto ou comprido, de 6 mm a 1/2\"), anel de solda, casquilho e sextavado de latão, rosca flare 1/4\", 5/16\" (R410A/R32) ou 3/8\" SAE com nariz a 45° e obus com pino. Solto, já brasado num tubo (em T) ou roscado 1/8\" NPT num reservatório; tampa de latão serrilhada, de plástico ou sem tampa.",
       "Real-looking 1/4\" SAE charging port: copper stub to braze, brass sleeve and 14 mm hex, 7/16\"-20 UNF thread with 45° flare nose and valve core with pin. Loose, brazed on a pipe (tee) or 1/8\" NPT threaded into a receiver; knurled brass cap, plastic cap or none.",
       "Toma de carga 1/4\" SAE realista: punta de cobre para soldar, hexágono de latón de 14 mm, rosca 7/16\"-20 UNF con nariz flare a 45° y obús. Suelta, soldada en un tubo (en T) o roscada 1/8\" NPT; tapón de latón, de plástico o sin tapón.",
     ),
-    keywords: "valvula acesso schrader access valve carga charging port obus toma pipo pipos tomada pressao flare sae 1/4 7/16 unf brasar tubo t tampa",
+    keywords: "valvula acesso schrader access valve carga charging port obus toma pipo pipos tomada pressao flare sae 1/4 5/16 3/8 7/16 1/2 5/8 unf r410a r32 brasar tubo comprido cobre latao sextavado t tampa",
     web: t3("válvula schrader 1/4 SAE", "schrader access valve 1/4 SAE", "válvula schrader 1/4 SAE"),
     params: [
-      P.select("mount", t3("Montagem", "Mounting", "Montaje"), "tee", [
+      P.select("mount", t3("Montagem", "Mounting", "Montaje"), "stub", [
         ["stub", t3("Solto, com ponta de cobre", "Loose, copper stub", "Suelto, punta de cobre")],
         ["tee", t3("Brasado num tubo (em T)", "Brazed on a pipe (tee)", "Soldado en un tubo (en T)")],
         ["npt", t3("Roscado 1/8\" NPT (reservatório)", "1/8\" NPT threaded (receiver)", "Roscado 1/8\" NPT (depósito)")],
       ]),
       P.size("pipe", t3("Tubo onde está brasado", "Pipe it is brazed on", "Tubo donde está soldado"), '7/8"'),
-      P.select("stubOd", t3("Ponta de cobre", "Copper stub", "Punta de cobre"), "6.35", [["6.35", t3("1/4\" (6,35 mm)", "1/4\" (6.35 mm)", "1/4\" (6,35 mm)")], ["9.52", t3("3/8\" (9,52 mm)", "3/8\" (9.52 mm)", "3/8\" (9,52 mm)")]]),
+      P.select("flare", t3("Rosca flare", "Flare thread", "Rosca flare"), '1/4"', [
+        ['1/4"', t3("1/4\" SAE (7/16\"-20 UNF)", "1/4\" SAE (7/16\"-20 UNF)", "1/4\" SAE (7/16\"-20 UNF)")],
+        ['5/16"', t3("5/16\" SAE (1/2\"-20 UNF, R410A/R32)", "5/16\" SAE (1/2\"-20 UNF, R410A/R32)", "5/16\" SAE (1/2\"-20 UNF)")],
+        ['3/8"', t3("3/8\" SAE (5/8\"-18 UNF)", "3/8\" SAE (5/8\"-18 UNF)", "3/8\" SAE (5/8\"-18 UNF)")],
+      ]),
+      P.select("stubOd", t3("Ponta de cobre", "Copper stub", "Punta de cobre"), "6.35", [
+        ["6", t3("6 mm", "6 mm", "6 mm")], ["6.35", t3("1/4\" (6,35 mm)", "1/4\" (6.35 mm)", "1/4\" (6,35 mm)")], ["7.94", t3("5/16\" (7,94 mm)", "5/16\" (7.94 mm)", "5/16\" (7,94 mm)")],
+        ["8", t3("8 mm", "8 mm", "8 mm")], ["9.52", t3("3/8\" (9,52 mm)", "3/8\" (9.52 mm)", "3/8\" (9,52 mm)")], ["12.7", t3("1/2\" (12,7 mm)", "1/2\" (12.7 mm)", "1/2\" (12,7 mm)")],
+      ]),
+      P.num("len", t3("Comprimento do tubo de cobre (solto)", "Copper tube length (loose)", "Longitud del tubo de cobre"), 100, "mm", 8, 500, 1),
       P.select("cap", t3("Tampa", "Cap", "Tapón"), "none", [
         ["none", t3("Sem tampa (rosca à vista)", "No cap (thread visible)", "Sin tapón")],
         ["brass", t3("Latão serrilhada", "Knurled brass", "Latón moleteado")],
@@ -1339,17 +1361,17 @@ export const LIBRARY: LibDef[] = [
       ]),
     ],
     ports: (p) => {
-      const top = p.mount === "npt" ? 33 : 42;
-      const acc = port("acc", 'Tomada 1/4" flare', [0, top, 0], [0, 1, 0], '1/4"', 0);
+      const A = accDims(p);
+      const acc = { ...port("acc", `Tomada ${A.fl} flare`, [0, A.top, 0], [0, 1, 0], A.fl, 0), od: A.Rt * 2 };
       if (p.mount === "tee") {
         const d = od(String(p.pipe));
         return [port("in", "Tubo (entrada)", [-80, -d / 2, 0], [-1, 0, 0], p.pipe, 0), port("out", "Tubo (saída)", [80, -d / 2, 0], [1, 0, 0], p.pipe, 0), acc];
       }
       if (p.mount === "npt") return [port("pipe", 'Rosca 1/8" NPT', [0, 0, 0], [0, -1, 0], '1/4"', 0), acc];
-      return [port("pipe", "Ponta de cobre (brasar)", [0, 0, 0], [0, -1, 0], p.stubOd === "9.52" ? '3/8"' : '1/4"', 0), acc];
+      return [{ ...port("pipe", "Ponta de cobre (brasar)", [0, 0, 0], [0, -1, 0], '1/4"', 0), od: accDims(p).so * 2 }, acc];
     },
     color: "#c8a23c",
-    mass: (p) => (p.mount === "tee" ? 0.25 : 0.03),
+    mass: (p) => { const A = accDims(p); return Math.round(((p.mount === "tee" ? 0.22 : 0) + 0.03 * A.k ** 3 + (A.mount === "stub" ? A.len * A.so * 0.0004 : 0)) * 1000) / 1000; },
   },
   {
     id: "safety_valve",

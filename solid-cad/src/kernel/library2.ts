@@ -6,7 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
+import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
@@ -283,11 +283,9 @@ function fitting(type: string, D: number): S[] {
  */
 function schraderGeom(p: Params, ports: LibPort[]): S[] {
   const BRASS = "#c8a23c", SOLDER = "#d6cfbf", CORE = "#8d949b", RUB = "#1b1c1e";
-  const mount = String(p.mount ?? "stub");
-  const so = String(p.stubOd ?? "6.35") === "9.52" ? 9.52 / 2 : 6.35 / 2;
+  const A = accDims(p), { mount, so, k, yb, ys, yh, hexF, hexH, y1, y2, Rt, pitch, nTh } = A;
   const out: S[] = [];
-  // altura onde começa o latão (a ponta de cobre fica por baixo)
-  const yb = mount === "npt" ? 9 : 18;
+  const rs = Math.max(so + 1.5, 4.6 * k); // raio do casquilho de latão
   if (mount === "npt") {
     // rosca cónica 1/8" NPT macho (entra na bucha do reservatório) com filetes
     const prof: [number, number][] = [[2.2, 0], [4.9, 0]];
@@ -299,25 +297,29 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
     out.push(revolveY(prof));
   } else {
     const y0 = mount === "tee" ? -1.2 : 0;
-    out.push(tint(pipe(so, so - 0.7, [0, y0, 0], [0, yb + 4, 0]), COPPER));
+    out.push(tint(pipe(so, so - 0.7, [0, y0, 0], [0, yb + Math.min(4, ys * 0.8), 0]), COPPER));
     if (mount === "tee") {
       // tubo onde foi brasado (o pipo fica em cima) e cordão de solda de prata à volta da ponta
       const od = odOf(String(p.pipe ?? '7/8"')), w = od > 20 ? 1.2 : 1;
       out.push(tint(pipe(od / 2, od / 2 - w, [-80, -od / 2, 0], [80, -od / 2, 0]), COPPER));
       out.push(tint(revolveY([[so, -0.4], [so + 2.6, -0.4], [so + 0.2, 2.4], [so, 2.4]]), SOLDER));
+    } else {
+      // anel de solda de prata onde o cobre entra no latão
+      out.push(tint(revolveY([[so, yb - 1.6], [so + 0.25, yb - 1.6], [rs - 0.2, yb], [so, yb]]), SOLDER));
     }
   }
-  // casquilho cravado na ponta, sextavado 14 mm, colarinho
-  if (mount !== "npt") out.push(pipe(so + 1.5, so, [0, yb, 0], [0, yb + 4.5, 0]));
-  out.push(hexAt(7, [0, yb + 4, 0], [0, 1, 0], 7, 0));
-  // rosca 7/16"-20 UNF (passo 1,27) com filetes e nariz de flare a 45°, furo do obus
-  const y1 = yb + 11, prof: [number, number][] = [[2.6, y1], [4.6, y1], [4.6, y1 + 0.8]];
-  for (let i = 0; i < 8; i++) {
-    const y = y1 + 0.8 + i * 1.27;
-    prof.push([4.85, y + 0.1], [5.55, y + 0.45], [5.55, y + 0.7], [4.85, y + 1.05]);
+  // casquilho onde entra o cobre, sextavado, pescoço
+  if (mount !== "npt") out.push(revolveY([[so, yb], [rs - 0.5, yb], [rs, yb + 0.5], [rs, yh + 0.5], [so, yh + 0.5]]));
+  out.push(hexAt(hexF / 2, [0, yh, 0], [0, 1, 0], hexH, 0));
+  const rn = Rt - 0.9;
+  out.push(pipe(rn, 2.6 * k, [0, yh + hexH - 0.1, 0], [0, y1 + 0.05, 0]));
+  // rosca UNF com filetes e nariz de flare a 45°, furo do obus
+  const ri = 2.6 * k, prof: [number, number][] = [[ri, y1], [Rt - 0.95, y1], [Rt - 0.95, y1 + 0.8]];
+  for (let i = 0; i < nTh; i++) {
+    const y = y1 + 0.8 + i * pitch;
+    prof.push([Rt - 0.7, y + 0.08 * pitch], [Rt, y + 0.35 * pitch], [Rt, y + 0.55 * pitch], [Rt - 0.7, y + 0.83 * pitch]);
   }
-  const y2 = y1 + 0.8 + 8 * 1.27;
-  prof.push([4.9, y2 + 0.2], [3.1, y2 + 2.0], [2.6, y2 + 2.0]);
+  prof.push([Rt - 0.65, y2 + 0.2], [Rt - 0.65 - 1.8 * k, y2 + 2 * k], [ri, y2 + 2 * k]);
   out.push(revolveY(prof));
   // obus: corpo roscado no furo, vedante e pino central
   out.push(tint(pipe(2.6, 1.3, [0, y1 + 2, 0], [0, y2 + 0.4, 0]), CORE));
@@ -327,8 +329,8 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
   if (cap !== "none") {
     // tampa: serrilhada de latão (com vedante) ou de plástico com nervuras
     const col = cap === "brass" ? BRASS : cap === "blue" ? "#2f6db5" : cap === "red" ? "#c8322b" : "#eef0f2";
-    const r = cap === "brass" ? 7.2 : 7.6, ya = y1 + 1.5, yt = y2 + 4.2;
-    out.push(tint(revolveY([[5.6, ya], [r, ya], [r, yt - 0.8], [r - 0.8, yt], [0, yt], [0, yt - 1.6], [5.6, yt - 1.6]]), col));
+    const r = (cap === "brass" ? 7.2 : 7.6) * k, ya = y1 + 1.5, yt = y2 + 4.2 * k;
+    out.push(tint(revolveY([[Rt + 0.05, ya], [r, ya], [r, yt - 0.8], [r - 0.8, yt], [0, yt], [0, yt - 1.6], [Rt + 0.05, yt - 1.6]]), col));
     const nRib = cap === "brass" ? 24 : 12;
     for (let i = 0; i < nRib; i++) {
       const a2 = (i / nRib) * Math.PI * 2;
