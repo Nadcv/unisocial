@@ -1641,6 +1641,10 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(tint(revolveY([[0, yS - 0.01], [rMin - 0.5, yS - 0.01], [o / 2 - 0.4, yS + (rMin - o / 2)], [0, yS + (rMin - o / 2)]]), BR));
     } else {
       body = body.cut(revolveY([[0, -1], [o / 2 + 0.2, -1], [o / 2 + 0.2, yS], [rMin, ySeat], [rMin, H + 1], [0, H + 1]])) as S;
+      // traseira: chanfro a 45° na entrada do tubo e face plana maquinada (anel claro à volta do furo)
+      const cb = Math.min(1.2, (rBack - o / 2) * 0.35);
+      body = body.cut(revolveY([[0, -1], [o / 2 + 0.2 + cb + 1, -1], [o / 2 + 0.2 + cb, 0.01], [o / 2 + 0.2, cb], [0, cb]])) as S;
+      out.push(tint(pipe(rBack - 0.15, o / 2 + 0.2 + cb, [0, -0.03, 0], [0, 0.02, 0]), "#e2c873"));
     }
     for (let y = H - 0.6; y > ySeat + pitch; y -= pitch) body = body.cut(pipe(rMaj, rMin - 0.1, [0, y - pitch * 0.5, 0], [0, y, 0])) as S;
     // boca: escareado a 45° na entrada da rosca (o anel claro maquinado que se vê de frente)
