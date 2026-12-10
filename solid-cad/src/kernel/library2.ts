@@ -6,6 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
+import { shutDims, rvDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
@@ -570,6 +571,68 @@ export const BUILDERS2: Record<string, Builder> = {
       }
     }
     if (C.base) out.push(tint(box([-C.Lt / 2 - 50, -2, -C.Lt / 2 - 50], [C.Lt / 2 + 50, 0, C.Lt / 2 + 150]), GALV));
+    return out;
+  },
+  service_valve: (p) => {
+    const V = shutDims(p), { o, bx, by, bz, rg, Lg } = V, out: S[] = [];
+    const BR = "#c8a23c", CUc = "#c27a45", BRASS2 = "#d8b24a", RED = "#b8473c";
+    // corpo forjado em bloco com arestas chanfradas
+    out.push(box([-bx, -by, -bz], [bx, by, bz]).intersect(cyl(Math.hypot(bx, bz) * 0.93, [0, -by - 1, 0], [0, by + 1, 0])) as S);
+    // entrada em baixo: pescoço e rosca NPT macho (ou ponta de cobre)
+    out.push(cyl(o / 2 + 7, [0, -by, 0], [0, -by - 10, 0]));
+    if (V.npt) {
+      const rt = o / 2 + 5;
+      out.push(cyl(rt - 1, [0, -by - 10, 0], [0, -V.yIn, 0]));
+      for (let y = -by - 12; y > -V.yIn + 2; y -= 2.6) out.push(pipe(rt, rt - 1.5, [0, y, 0], [0, y - 1.3, 0]));
+      out.push(tint(pipe(rt + 0.3, rt - 1.2, [0, -by - 12, 0], [0, -by - 18, 0]), "#3a3d44"));
+    } else out.push(tint(pipe(o / 2, o / 2 - 0.9, [0, -by - 6, 0], [0, -V.yIn, 0]), COPPER));
+    // saída para brasar (do lado oposto ao fuso)
+    out.push(cyl(o / 2 + 6, [0, 0, -bz], [0, 0, -bz - 14]), tint(pipe(o / 2, o / 2 - 0.9, [0, 0, -bz - 8], [0, 0, -V.zOut]), COPPER));
+    out.push(tint(pipe(o / 2 + 1.5, o / 2, [0, 0, -bz - 14], [0, 0, -bz - 17]), "#c9a14a"));
+    // fuso: bossa, bucim roscado, casquilho de latão e fuso quadrado (ou tampa sextavada)
+    const z0 = bz, z1 = bz + 8, z2 = z1 + Lg;
+    out.push(cyl(rg + 2, [0, 0, z0], [0, 0, z1]), cyl(rg - 1.2, [0, 0, z1], [0, 0, z2]));
+    for (let z = z1 + 1; z < z2 - 1; z += 2.4) out.push(pipe(rg, rg - 1.4, [0, 0, z], [0, 0, z + 1.2]));
+    if (p.cap === "yes") out.push(tint(hexAt(rg + 3, [0, 0, z1 + 2], [0, 0, 1], Lg + 8), BR), tint(cyl(rg * 0.7, [0, 0, z2 + 10], [0, 0, z2 + 11]), BR));
+    else {
+      const rs = rg * 0.42;
+      out.push(tint(cyl(rg * 0.78, [0, 0, z2], [0, 0, z2 + 7]), BRASS2), tint(pipe(rg * 0.8, rg * 0.55, [0, 0, z2 + 7], [0, 0, z2 + 9]), BRASS2));
+      out.push(tint(box([-rs, -rs, z2 + 9], [rs, rs, z2 + 9 + 0.9 * Lg]), CUc), tint(cyl(rs * 0.55, [0, 0, z2 + 9 + 0.9 * Lg], [0, 0, z2 + 10 + 0.9 * Lg]), CUc));
+    }
+    // tomada de carga 1/4" flare macho (lado -X) com sextavado
+    out.push(cyl(8, [-bx, 0, 0], [-bx - 6, 0, 0]), hexAt(7.5, [-bx - 6, 0, 0], [-1, 0, 0], 7));
+    out.push(tint(cyl(4.8, [-bx - 13, 0, 0], [-V.xAcc + 4, 0, 0]), CUc));
+    for (let x = -bx - 14; x > -V.xAcc + 5; x -= 1.6) out.push(tint(pipe(5.6, 4.6, [x, 0, 0], [x - 0.8, 0, 0]), CUc));
+    out.push(tint(revolveX([[-V.xAcc + 4, 0], [-V.xAcc + 4, 4.6], [-V.xAcc, 3], [-V.xAcc, 0]]), CUc), tint(pipe(5, 2.2, [-V.xAcc - 0.01, 0, 0], [-V.xAcc + 0.6, 0, 0]), RED));
+    // porca flare 1/4" (lado +X) — ligação do pressostato
+    if (V.aux) {
+      out.push(cyl(8, [bx, 0, 0], [bx + 6, 0, 0]), hexAt(7.5, [bx + 6, 0, 0], [1, 0, 0], 5));
+      out.push(tint(hexAt(9, [bx + 11, 0, 0], [1, 0, 0], V.xAux - bx - 13), BR), tint(cyl(7.5, [V.xAux - 2, 0, 0], [V.xAux, 0, 0]), BR));
+    }
+    return out;
+  },
+  safety_valve: (p) => {
+    const V = rvDims(p), { ti, k, yH, yH1, Rb, yB, yO, xO, rO } = V, out: S[] = [];
+    const STEELc = "#b4b9bf";
+    // rosca de entrada (NPT macho ou flare) e sextavado
+    if (p.conn === "flare") out.push(revolveY([[0, 0], [3, 0], [ti - 0.6, 3], [ti - 0.6, yH], [0, yH]]));
+    else out.push(cyl(ti - 1, [0, 0, 0], [0, yH, 0]));
+    for (let y = 3; y < yH - 1; y += 2) out.push(pipe(ti, ti - 1.2, [0, y, 0], [0, y + 1, 0]));
+    out.push(hexAt(ti + 5 * k, [0, yH, 0], [0, 1, 0], yH1 - yH));
+    // corpo com saída lateral (rosca fêmea)
+    out.push(revolveY([[0, yH1], [Rb, yH1], [Rb, yB - 4 * k], [Rb * 0.92, yB], [0, yB]]));
+    out.push(cyl(rO, [0, yO, 0], [xO - 6 * k, yO, 0]), hexAt(rO + 2, [xO - 6 * k, yO, 0], [1, 0, 0], 6 * k));
+    out.push(tint(cyl(rO - 3, [xO + 0.01, yO, 0], [xO - 0.6, yO, 0]), "#3a2f1a"));
+    // campânula da mola, parafuso de regulação, arame e selo de chumbo
+    const yT = yB + 38 * k;
+    out.push(revolveY([[0, yB], [Rb * 0.95, yB], [Rb * 0.95, yB + 6 * k], [Rb * 0.7, yT - 6 * k], [Rb * 0.62, yT], [0, yT]]));
+    out.push(hexAt(Rb * 0.55, [0, yT - 4 * k, 0], [0, 1, 0], 7 * k));
+    out.push(tint(cyl(Rb * 0.3, [0, yT + 3 * k, 0], [0, yT + 9 * k, 0]), STEELc));
+    out.push(tint(cyl(0.7, [Rb * 0.6, yT, 0], [Rb * 0.9, yT - 12 * k, 0]), STEELc), tint(cyl(3.5 * k, [Rb * 0.92, yT - 13 * k, -1.5 * k], [Rb * 0.92, yT - 13 * k, 1.5 * k]), "#8b8f94"));
+    if (p.cap !== "none") {
+      const col = p.cap === "red" ? "#c63a32" : "#eef1f2";
+      out.push(tint(revolveY([[0, yT - 10 * k], [Rb * 0.78, yT - 10 * k], [Rb * 0.78, yT + 12 * k], [Rb * 0.6, yT + 14 * k], [0, yT + 14 * k]]), col));
+    }
     return out;
   },
   fan_axial_real: (p) => {

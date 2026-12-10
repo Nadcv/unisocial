@@ -663,8 +663,6 @@ const BUILDERS: Record<string, Builder> = {
     const rb = od(p.size as string) * 0.6 + 14;
     return [cyl(rb, [-45, 0, 0], [45, 0, 0]), cyl(rb * 0.9, [0, 0, 0], [0, rb + 70, 0]), cyl(12, [0, rb + 70, 0], [0, rb + 90, 0]), ...stubs(ports)];
   },
-  service_valve: (_p, ports) => [box([-22, -25, -22], [25, 25, 22]), cyl(10, [0, 25, 0], [0, 55, 0]), hexPrism(19, 55, 12), cyl(5, [-22, 5, 0], [-40, 5, 0]), ...stubs(ports)],
-  safety_valve: (_p, ports) => [hexPrism(27, -15, 10), cyl(18, [0, -5, 0], [0, 45, 0]), cyl(14, [0, 30, 0], [25, 30, 0]), cyl(14, [0, 45, 0], [0, 110, 0]), cyl(9, [0, 110, 0], [0, 125, 0]), ...stubs(ports)],
   vibration_eliminator: (p, ports) => {
     const half = n(p, "L") / 2, r = od(p.size as string) / 2;
     const out: S[] = [cyl(r + 8, [-half, 0, 0], [-half + 25, 0, 0]), cyl(r + 8, [half - 25, 0, 0], [half, 0, 0])];

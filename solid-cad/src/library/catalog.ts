@@ -89,6 +89,19 @@ export const od = (key: string | number) => tubeSize(String(key))?.od ?? 12.7;
 /** Tubos de cobre grandes em polegadas (aspiração), para as abraçadeiras. */
 export const CLAMP_BIG_INCH: Record<string, number> = { '2-5/8"': 66.68, '3-1/8"': 79.38, '3-5/8"': 92.08, '4-1/8"': 104.78 };
 export const clampOd = (p: Params) => (p.size === "custom" ? Math.max(6, Number(p.od) || 22) : CLAMP_BIG_INCH[String(p.size)] ?? od(String(p.size)));
+/** válvula de corte do recipiente (corpo forjado): medidas a partir da saída */
+export function shutDims(p: Params) {
+  const o = od(String(p.size)), b = Math.max(15, o / 2 + 12), bx = b * 0.85, by = b, bz = b;
+  const rg = o / 2 + 9, Lg = 0.9 * b + 12;
+  return { o, b, bx, by, bz, rg, Lg, yIn: by + 34, zOut: bz + 42, xAcc: bx + 30, xAux: bx + 26, aux: p.aux !== "none", npt: p.inlet !== "odf" };
+}
+/** válvula de segurança: rosca de entrada → raio da rosca e escala do corpo */
+export const RV_CONN: Record<string, [number, number, string]> = { flare: [5.6, 0.8, '1/4"'], "3/8": [8.6, 1, '3/8"'], "1/2": [10.7, 1.15, '1/2"'], "3/4": [13.3, 1.35, '3/4"'], "1": [16.7, 1.6, '1-1/8"'] };
+export function rvDims(p: Params) {
+  const [ti, k, tube] = RV_CONN[String(p.conn)] ?? RV_CONN["1/2"];
+  const yH = 14 * k, yH1 = yH + 10 * k, Rb = ti + 9 * k, yB = yH1 + 32 * k, yO = yH1 + 15 * k, xO = Rb + 14 * k, rO = ti * 1.1 + 6;
+  return { ti, k, tube, yH, yH1, Rb, yB, yO, xO, rO, yTop: yB + 38 * k + 14 * k };
+}
 const num = (p: Params, k: string) => Number(p[k]);
 const port = (id: string, name: string, pos: Vec3, dir: Vec3, size: string | number, stub: number): LibPort => ({ id, name, pos, dir, od: od(size), stub });
 /** Entrada de cabo (bucim): ligação elétrica. */
@@ -1190,14 +1203,28 @@ export const LIBRARY: LibDef[] = [
   {
     id: "service_valve",
     cat: "valves",
-    name: t3("Válvula de serviço (de ângulo)", "Service valve (angle)", "Válvula de servicio (de ángulo)"),
-    desc: t3("Válvula de ângulo tipo rotalock com tomada de acesso: entrada em baixo, saída de lado.", "Rotalock-type angle valve with access port: inlet below, outlet to the side.", "Válvula de ángulo tipo rotalock con toma de acceso: entrada abajo, salida lateral."),
-    keywords: "valvula servico service valve rotalock angulo angle acesso servicio",
-    web: t3("válvula rotalock", "rotalock valve", "válvula rotalock"),
-    params: [P.size("size", L.size, '5/8"')],
-    ports: (p) => [port("in", "Entrada (corpo)", [0, -45, 0], [0, -1, 0], p.size, 20), port("out", "Saída", [45, 0, 0], [1, 0, 0], p.size, 20)],
-    color: "#c8a23c",
-    mass: () => 0.35,
+    name: t3("Válvula de corte do recipiente (de serviço, realista)", "Receiver shut-off valve (service, realistic)", "Válvula de cierre del recipiente (de servicio)"),
+    desc: t3(
+      "Válvula de corte forjada como as reais à saída do recipiente de líquido: corpo em bloco, entrada em baixo roscada (NPT macho) ou para brasar, saída de cobre para brasar do lado oposto ao fuso, fuso quadrado com bucim roscado e casquilho de latão (com ou sem tampa), tomada de carga 1/4\" flare macho de um lado e porca flare 1/4\" do outro (pressostato). Saídas de 3/8\" a 1-5/8\".",
+      "Forged shut-off valve as found on liquid receiver outlets: block body, bottom inlet threaded (male NPT) or solder, copper solder outlet opposite the spindle, square spindle with threaded gland and brass bush (capped or not), 1/4\" male flare access port on one side and 1/4\" flare nut on the other (pressure switch). Outlets 3/8\" to 1-5/8\".",
+      "Válvula de cierre forjada a la salida del recipiente: cuerpo en bloque, entrada roscada o para soldar, salida de cobre, husillo cuadrado, toma 1/4\" flare y tuerca flare.",
+    ),
+    keywords: "valvula corte servico recipiente liquido deposito saida rotalock fuso quadrado tomada carga flare 1/4 brasar npt shut off service valve receiver outlet spindle access port valvula de seguranca",
+    web: t3("válvula de corte recipiente de líquido", "receiver shut-off valve", "válvula de cierre recipiente"),
+    params: [
+      P.select("size", t3("Saída (brasar)", "Outlet (solder)", "Salida (soldar)"), '1/2"', ['3/8"', '1/2"', '5/8"', '3/4"', '7/8"', '1-1/8"', '1-3/8"', '1-5/8"'].map((k): [string, T3] => [k, t3(k, k, k)])),
+      P.select("inlet", t3("Entrada (recipiente)", "Inlet (receiver)", "Entrada (recipiente)"), "npt", [["npt", t3("Roscada (NPT macho)", "Threaded (male NPT)", "Roscada (NPT macho)")], ["odf", t3("Para brasar", "Solder", "Para soldar")]]),
+      P.select("aux", t3("Ligação lateral", "Side connection", "Conexión lateral"), "nut", [["nut", t3("Porca flare 1/4\" (pressostato)", "1/4\" flare nut (pressure switch)", "Tuerca flare 1/4\"")], ["none", t3("Sem", "None", "Sin")]]),
+      P.select("cap", t3("Tampa do fuso", "Spindle cap", "Tapa del husillo"), "no", [["no", t3("Sem tampa (fuso à vista)", "No cap (spindle visible)", "Sin tapa")], ["yes", t3("Com tampa sextavada", "Hex cap", "Con tapa")]]),
+    ],
+    ports: (p) => {
+      const V = shutDims(p), s = String(p.size);
+      const ps = [port("in", "Entrada (recipiente)", [0, -V.yIn, 0], [0, -1, 0], V.npt ? s : s, 0), port("out", "Saída (brasar)", [0, 0, -V.zOut], [0, 0, -1], s, 0), port("acc", 'Tomada de carga 1/4" flare', [-V.xAcc, 0, 0], [-1, 0, 0], '1/4"', 0)];
+      if (V.aux) ps.push(port("aux", 'Porca flare 1/4" (pressostato)', [V.xAux, 0, 0], [1, 0, 0], '1/4"', 0));
+      return ps;
+    },
+    color: "#c08a50",
+    mass: (p) => Math.round((0.25 + (shutDims(p).b / 20) ** 3 * 0.3) * 100) / 100,
   },
   {
     id: "access_valve",
@@ -1242,14 +1269,25 @@ export const LIBRARY: LibDef[] = [
   {
     id: "safety_valve",
     cat: "valves",
-    name: t3("Válvula de segurança", "Safety relief valve", "Válvula de seguridad"),
-    desc: t3("Válvula de alívio de pressão; entrada em baixo, descarga de lado.", "Pressure relief valve; inlet below, discharge to the side.", "Válvula de alivio de presión; entrada abajo, descarga lateral."),
-    keywords: "valvula seguranca safety relief valve alivio pressao psv seguridad",
+    name: t3("Válvula de segurança (realista)", "Safety relief valve (realistic)", "Válvula de seguridad (realista)"),
+    desc: t3(
+      "Válvula de alívio de pressão de latão como as reais: entrada roscada em baixo (1/4\" flare ou 3/8\" a 1\" NPT macho) com sextavado, corpo com saída lateral de rosca fêmea, campânula da mola, parafuso de regulação selado com arame e chumbo, e tampa de plástico (branca, vermelha) ou sem tampa. Pressão de calibração indicativa.",
+      "Brass pressure relief valve as in reality: bottom threaded inlet (1/4\" flare or 3/8\" to 1\" male NPT) with hex, body with female-threaded side outlet, spring bonnet, adjusting screw sealed with wire and lead, and plastic cap (white, red) or none. Indicative set pressure.",
+      "Válvula de alivio de latón: entrada roscada con hexágono, salida lateral, campana del muelle, precinto y tapón de plástico.",
+    ),
+    keywords: "valvula seguranca safety relief valve alivio pressao psv seguridad latao rosca npt flare calibracao bar mola tampa precinto",
     web: t3("válvula de segurança refrigeração", "refrigeration safety relief valve", "válvula de seguridad refrigeración"),
-    params: [P.size("size", L.inl, '1/2"'), P.size("out", L.out, '5/8"')],
-    ports: (p) => [port("in", "Entrada", [0, -40, 0], [0, -1, 0], p.size, 25), port("out", "Descarga", [55, 30, 0], [1, 0, 0], p.out, 30)],
-    color: "#c0392b",
-    mass: () => 0.5,
+    params: [
+      P.select("conn", t3("Entrada", "Inlet", "Entrada"), "1/2", [["flare", t3("1/4\" flare (7/16\" UNF)", "1/4\" flare (7/16\" UNF)", "1/4\" flare")], ["3/8", t3("3/8\" NPT", "3/8\" NPT", "3/8\" NPT")], ["1/2", t3("1/2\" NPT", "1/2\" NPT", "1/2\" NPT")], ["3/4", t3("3/4\" NPT", "3/4\" NPT", "3/4\" NPT")], ["1", t3("1\" NPT", "1\" NPT", "1\" NPT")]]),
+      P.select("set", t3("Pressão de calibração", "Set pressure", "Presión de tarado"), "28", ["15", "18", "22", "25", "28", "30", "33", "36", "45"].map((k): [string, T3] => [k, t3(`${k} bar`, `${k} bar`, `${k} bar`)])),
+      P.select("cap", t3("Tampa", "Cap", "Tapón"), "white", [["white", t3("Plástico branco", "White plastic", "Plástico blanco")], ["red", t3("Plástico vermelho", "Red plastic", "Plástico rojo")], ["none", t3("Sem tampa (selo à vista)", "No cap (seal visible)", "Sin tapón")]]),
+    ],
+    ports: (p) => {
+      const V = rvDims(p);
+      return [port("in", "Entrada (rosca)", [0, 0, 0], [0, -1, 0], V.tube, 0), port("out", "Descarga (rosca fêmea)", [V.xO, V.yO, 0], [1, 0, 0], V.tube, 0)];
+    },
+    color: "#c8a23c",
+    mass: (p) => Math.round(0.25 * rvDims(p).k ** 3 * 100) / 100,
   },
   {
     id: "vibration_eliminator",
