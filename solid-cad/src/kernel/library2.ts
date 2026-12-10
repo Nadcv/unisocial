@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -837,17 +837,37 @@ export const BUILDERS2: Record<string, Builder> = {
     return out;
   },
   sight_glass_flare: (p) => {
-    const o = odOf(p.size as string), h = 34 + o * 1.2, BR = "#c8a23c", out: S[] = [];
-    const rb = o / 2 + 9;
-    out.push(tint(box([-h * 0.42, -rb, -rb], [h * 0.42, rb, rb]).intersect(cyl(rb * 1.35, [-h, 0, 0], [h, 0, 0])) as S, BR));
-    out.push(tint(cyl(rb + 1, [0, 0, 0], [0, rb + 4, 0]), BR), tint(hexAt(rb + 2, [0, rb - 2, 0], [0, 1, 0], 6), BR));
-    out.push(tint(cyl(rb - 3, [0, rb + 4, 0], [0, rb + 4.6, 0]), "#e9eef2"), tint(pipe(rb - 3.5, rb - 6, [0, rb + 4.6, 0], [0, rb + 5, 0]), "#2fbf71"), tint(cyl(rb - 7, [0, rb + 4.6, 0], [0, rb + 4.9, 0]), "#cfe7f5"));
-    for (const sg of [-1, 1]) {
-      if (p.conn === "odf") out.push(tint(pipe(o / 2, o / 2 - 0.9, [sg * h * 0.35, 0, 0], [sg * h, 0, 0]), COPPER));
-      else {
-        out.push(tint(hexAt(o / 2 + 7, [sg * h * 0.42, 0, 0], [sg, 0, 0], 8), BR));
-        out.push(tint(cyl(o / 2 + 3, [sg * (h * 0.42 + 8), 0, 0], [sg * h, 0, 0]), BR));
-        if (sg < 0) out.push(tint(hexAt(o / 2 + 8, [-(h - 12), 0, 0], [-1, 0, 0], 12, o / 2 + 3.2), BR));
+    const G = sgDims(p), { o, Lb, c, rw } = G, out: S[] = [];
+    const BR = "#d6b24c", WHITE = "#f2f2ee", GLASS = "#d9edf5";
+    // corpo forjado em bloco com arestas arredondadas
+    out.push(box([-Lb / 2, -c, -c], [Lb / 2, c, c]).intersect(cyl(c * 1.3, [-Lb / 2 - 1, 0, 0], [Lb / 2 + 1, 0, 0])) as S);
+    // janela: bossa, aro de latão, anel branco com indicador, pastilha e vidro
+    const yw = c + 3;
+    out.push(cyl(rw + 2, [0, 0, 0], [0, yw, 0]), tint(pipe(rw + 1, rw - 3.5, [0, yw, 0], [0, yw + 5, 0]), BR));
+    out.push(tint(pipe(rw - 3.5, rw - 7.5, [0, yw, 0], [0, yw + 1.5, 0]), WHITE));
+    const indCol = p.ind === "wet" ? "#e3c629" : "#3fae5a";
+    out.push(tint(pipe(rw - 3.6, rw - 7.4, [0, yw + 1.5, 0], [0, yw + 1.8, 0]).intersect(box([-rw, yw, -rw], [0, yw + 3, rw * 0.2])) as S, indCol));
+    out.push(tint(cyl(rw - 7.5, [0, yw - 2, 0], [0, yw - 1, 0]), "#b99a3e"), tint(cyl(rw * 0.24, [0, yw - 1, 0], [0, yw + 1.6, 0]), "#f4efd6"));
+    out.push(tint(pipe(rw - 3.4, rw - 4, [0, yw + 1.5, 0], [0, yw + 3.2, 0]), GLASS));
+    // ligações
+    const ends: [number, number, string][] = [[-1, G.endIn, G.conn === "odf" ? "odf" : "nut"], [1, G.endOut, G.conn === "odf" ? "odf" : G.conn === "nuts" ? "nut" : "male"]];
+    for (const [sg, len, kind] of ends) {
+      const x0 = sg * Lb / 2, xe = sg * (Lb / 2 + len);
+      if (kind === "odf") {
+        out.push(cyl(o / 2 + 4, [x0, 0, 0], [x0 + sg * 12, 0, 0]), tint(pipe(o / 2, o / 2 - 0.9, [x0 + sg * 6, 0, 0], [xe, 0, 0]), COPPER));
+        continue;
+      }
+      out.push(hexAt(o / 2 + 7, [x0, 0, 0], [sg, 0, 0], 8));
+      if (kind === "male") {
+        const ft = o / 2 + 3.5, xt = x0 + sg * 8, xn = xe - sg * 4;
+        out.push(cyl(ft - 0.8, [xt, 0, 0], [xn, 0, 0]));
+        for (let x = xt + sg * 1; sg * (xn - x) > 1; x += sg * 1.8) out.push(pipe(ft, ft - 1, [x, 0, 0], [x + sg * 0.9, 0, 0]));
+        out.push(revolveX(sg > 0 ? [[xn, 0], [xn, ft - 0.8], [xe, o / 2 + 0.5], [xe, 0]] : [[xe, 0], [xe, o / 2 + 0.5], [xn, ft - 0.8], [xn, 0]]));
+      } else {
+        const nl = 0.8 * o + 14, xn0 = x0 + sg * 10;
+        out.push(cyl(o / 2 + 5, [x0 + sg * 8, 0, 0], [xn0, 0, 0]));
+        out.push(tint(hexAt(o / 2 + 10, [xn0, 0, 0], [sg, 0, 0], nl, o / 2 + 0.2), BR));
+        out.push(tint(pipe(o / 2, o / 2 - 0.9, [xn0 + sg * nl * 0.5, 0, 0], [xe, 0, 0]), COPPER));
       }
     }
     return out;

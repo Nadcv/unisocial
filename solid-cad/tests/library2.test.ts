@@ -61,7 +61,7 @@ const VARIANTS: [string, Params[]][] = [
   ["gauge_manifold", [{}, { ways: "4", G: "80" }]],
   ["pn_cyl_iso", [{ bore: "320" }, { bore: "125", mount: "feet" }]],
   ["round_coil_unit", [{}, { tray: "no", nh: 0, rows: 3 }, { D: 1400, Hc: 500, base: "yes", rows: 10, nh: 9, gw: 400 }]],
-  ["sight_glass_flare", [{}, { conn: "odf", size: '7/8"' }]],
+  ["sight_glass_flare", [{}, { conn: "odf", size: '7/8"' }, { conn: "nuts", size: '1/4"', ind: "wet" }, { size: '1-5/8"' }]],
   ["txv_kit", [{}, { opath: "", spath: "x", epath: "" }, { osize: '1/2"', ssize: '1-1/8"', opath: "0,-20,0; 20,0,0; 0,0,20", spath: "100,0,0" }, { opath: "0,-5,0; 5,0,0; 0,5,5", epath: "3,0,0; 0,0,-3" }]],
   ["solenoid_round", [{}, { coil: "yes" }, { size: '1-1/8"', size2: '7/8"', Ls: 25 }, { size: '1/4"', size2: '1/4"', coil: "yes" }]],
   ["split_service_valve", [{}, { cap: "no", tube: "no" }, { size: '1/4"', flare: '1/4"', L: 15 }, { size: '7/8"', flare: '3/4"', svc: "no" }]],

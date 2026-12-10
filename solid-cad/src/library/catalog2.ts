@@ -592,6 +592,14 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
+export function sgDims(p: Params) {
+  const o = odOf(p.size as string), Lb = 2.2 * o + 40, c = o / 2 + 11, rw = Math.max(15, o * 0.5 + 12);
+  const conn = String(p.conn || "flare");
+  const male = 8 + 0.6 * o + 12, nut = 8 + 0.8 * o + 14 + 8, odf = 1.1 * o + 14;
+  const endIn = conn === "odf" ? odf : nut, endOut = conn === "odf" ? odf : conn === "nuts" ? nut : male;
+  return { o, Lb, c, rw, conn, endIn, endOut, xIn: Lb / 2 + endIn, xOut: Lb / 2 + endOut };
+}
 /** ventilador axial de rotor externo: diâmetro da hélice → dimensões principais */
 export const FAN_SIZES = ["250", "300", "350", "400", "450", "500", "560", "630", "710", "800", "910"];
 export function fanRealDims(p: Params) {
@@ -1368,14 +1376,18 @@ export const LIBRARY2: LibDef[] = [
   {
     id: "sight_glass_flare",
     cat: "line",
-    name: t3("Visor de líquido (realista, flare)", "Sight glass (realistic, flare)", "Visor de líquido (realista)"),
-    desc: t3("Corpo de latão com sextavados, visor de vidro com anel de indicador de humidade e ligações flare (porca de um lado, macho do outro) ou pontas para soldar.", "Brass body with hexes, glass window with moisture indicator ring and flare connections (nut one side, male the other) or solder ends.", "Cuerpo de latón, visor con indicador de humedad, conexiones flare o para soldar."),
-    keywords: "visor liquido sight glass indicador humidade latao flare realista visor de liquido",
-    web: t3("visor de líquido flare", "sight glass flare", "visor líquido flare"),
-    params: [P.size("size", L.size, '1/2"'), P.select("conn", t3("Ligações", "Connections", "Conexiones"), "flare", [["flare", t3("Flare", "Flare", "Flare")], ["odf", t3("Soldar", "Solder", "Soldar")]])],
-    ports: (p) => { const o = odOf(p.size as string), h = 34 + o * 1.2; return [port("in", "Entrada", [-h, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [h, 0, 0], [1, 0, 0], p.size as string, 0)]; },
-    color: "#c8a23c",
-    mass: () => 0.25,
+    name: t3("Visor de líquido (realista)", "Sight glass (realistic)", "Visor de líquido (realista)"),
+    desc: t3("Visor de líquido de latão forjado como os reais: corpo em bloco comprido, janela redonda com aro de latão, vidro, anel branco com o indicador de humidade (verde = seco, amarelo = húmido) e pastilha branca ao centro. Ligações flare (porca de um lado e macho do outro, ou porcas dos dois lados) ou pontas de cobre para soldar, de 1/4\" a 1-5/8\".", "Forged brass sight glass as in reality: long block body, round window with brass rim, glass, white ring with moisture indicator (green = dry, yellow = wet) and white pellet in the centre. Flare connections (nut one side and male the other, or nuts both sides) or copper solder ends, 1/4\" to 1-5/8\".", "Visor de líquido de latón forjado con indicador de humedad; conexiones flare o para soldar."),
+    keywords: "visor liquido sight glass indicador humidade seco humido verde amarelo latao forjado flare soldar porca realista visor de liquido moisture indicator",
+    web: t3("visor de líquido", "sight glass moisture indicator", "visor líquido"),
+    params: [
+      P.size("size", L.size, '1/2"'),
+      P.select("conn", t3("Ligações", "Connections", "Conexiones"), "flare", [["flare", t3("Flare: porca na entrada, macho na saída", "Flare: nut at inlet, male at outlet", "Flare: tuerca y macho")], ["nuts", t3("Flare: porcas dos dois lados", "Flare: nuts both sides", "Flare: tuercas")], ["odf", t3("Soldar (pontas de cobre)", "Solder (copper ends)", "Soldar")]]),
+      P.select("ind", t3("Indicador", "Indicator", "Indicador"), "dry", [["dry", t3("Verde (seco)", "Green (dry)", "Verde (seco)")], ["wet", t3("Amarelo (húmido)", "Yellow (wet)", "Amarillo (húmedo)")]]),
+    ],
+    ports: (p) => { const G = sgDims(p); return [port("in", "Entrada", [-G.xIn, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [G.xOut, 0, 0], [1, 0, 0], p.size as string, 0)]; },
+    color: "#c9a548",
+    mass: (p) => Math.round((0.15 + (sgDims(p).o / 20) ** 2 * 0.25) * 100) / 100,
   },
   {
     id: "txv_kit",
