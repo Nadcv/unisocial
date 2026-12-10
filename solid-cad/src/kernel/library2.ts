@@ -6,7 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { shutDims, rvDims, avDims, glandDims, tbDims } from "../library/catalog.ts";
+import { shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
@@ -834,6 +834,21 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
     }
+    return out;
+  },
+  grommet: (p) => {
+    const G = gromDims(p), { D, ri, Ro, Rb, g, f, fb } = G, out: S[] = [], r = D / 2;
+    const col = p.color === "grey" ? "#8f959a" : p.color === "white" ? "#eef0ef" : "#1f2022";
+    const c = Math.min(0.6, f * 0.3), lip = Math.min(f * 0.45, (r - ri) * 0.5);
+    // aba de trás, ranhura da chapa, aba da frente com bordo arredondado e furo com chanfro e degrau
+    let gr = revolveY([
+      [ri + c, -fb], [Rb - c, -fb], [Rb, -fb + c], [Rb, 0], [r, 0], [r, g], [Ro, g], [Ro, g + f * 0.4],
+      { mid: [Ro - f * 0.18, g + f * 0.82], arc: [Ro - f * 0.6, g + f] }, [ri + lip + c, g + f], [ri + lip, g + f - c], [ri + lip, g + f * 0.55], [ri, g + f * 0.4], [ri, -fb + c],
+    ]);
+    if (p.type === "closed" && p.cable !== "yes") gr = gr.fuse(cyl(ri + 0.05, [0, g * 0.5 - 0.4, 0], [0, g * 0.5 + 0.4, 0])) as S;
+    out.push(tint(gr, col));
+    if (p.cable === "yes") out.push(tint(cyl(ri - 0.05, [0, -40, 0], [0, g + f + 40, 0]), "#3a3d42"));
+    if (p.panel === "yes") { const a = Ro * 1.8; out.push(tint(box([-a, 0, -a], [a, g, a]).cut(cyl(r, [0, -1, 0], [0, g + 1, 0])) as S, "#b9bec3")); }
     return out;
   },
   membrane_grommet: (p) => {

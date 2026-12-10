@@ -236,6 +236,18 @@ const MSIZES: [string, T3][] = ["6", "8", "10", "12", "16", "20"].map((m) => [m,
 
 // ------------------------------------------------------------ definições
 
+/** Passa-fios de borracha: furo (mm) → [Ø interior, Ø aba] */
+export const GROMMET_SIZES: Record<string, [number, number]> = {
+  "6": [3, 10], "8": [4.5, 12], "10": [6, 14], "12": [8, 17], "14": [9.5, 19], "16": [11, 21], "19": [13, 25], "22": [16, 28], "25": [19, 32], "28": [21, 35], "32": [25, 40], "38": [30, 47], "45": [36, 55], "50": [41, 61], "63": [52, 76],
+};
+export function gromDims(p: Record<string, unknown>) {
+  const pre = GROMMET_SIZES[String(p.size ?? "custom")];
+  const D = pre ? Number(p.size) : Math.max(5, Math.min(120, Number(p.D) || 25));
+  const ID = pre ? pre[0] : D * 0.72, OD = pre ? pre[1] : D * 1.25 + 2;
+  const g = Math.max(0.5, Math.min(5, Number(p.t) || 1.5)), f = 1.4 + D * 0.05, fb = f * 0.85;
+  return { D, ri: ID / 2, Ro: OD / 2, Rb: D / 2 + (OD / 2 - D / 2) * 0.7, g, f, fb };
+}
+
 /** Bornes de passagem: secção (mm²) → largura (mm), escala do perfil. */
 export const TB_SIZES: [string, number, number][] = [["1.5", 4.2, 0.92], ["2.5", 5.2, 1], ["4", 6.2, 1.05], ["6", 8.2, 1.15], ["10", 10.2, 1.25], ["16", 12.2, 1.38]];
 export function tbDims(p: Record<string, unknown>) {
@@ -1698,15 +1710,24 @@ export const LIBRARY: LibDef[] = [
   {
     id: "grommet",
     cat: "mechanical",
-    name: t3("Passa-fios / passa-tubos", "Grommet", "Pasamuros / pasacables"),
-    desc: t3("Anel de borracha para furo em chapa; eixo segundo Y.", "Rubber ring for a hole in sheet metal; axis along Y.", "Anillo de goma para agujero en chapa; eje según Y."),
-    keywords: "passa fios passa tubos grommet pasacables pasamuros borracha anel furo chapa",
+    name: t3("Passa-fios de borracha (realista)", "Rubber grommet (realistic)", "Pasacables de goma (realista)"),
+    desc: t3("Passa-fios aberto de borracha como os reais: aba da frente larga com bordo arredondado, ranhura com a largura da chapa e aba de trás um pouco menor, furo interior com chanfro. Furos de 6 a 63 mm (ou à medida), aberto ou fechado (cego, com membrana), com ou sem cabo/tubo a passar e com ou sem bocado de chapa. Preto, cinzento ou branco. Eixo segundo Y, chapa entre y = 0 e a espessura.", "Open rubber grommet as in reality: wide front flange with rounded edge, groove as wide as the panel and slightly smaller rear flange, chamfered bore. Holes 6–63 mm (or custom), open or closed (blind, with membrane), with or without cable/pipe through and with or without a piece of panel. Black, grey or white. Axis along Y, panel between y = 0 and its thickness.", "Pasacables de goma abierto o ciego, agujeros de 6 a 63 mm, con o sin cable y chapa."),
+    keywords: "passa fios passafios passa-fios passa tubos grommet pasacables pasamuros borracha anel furo chapa cego fechado aberto 6 8 10 12 14 16 19 22 25 28 32 38 45 50 63",
     web: t3("passa-fios borracha", "rubber grommet", "pasacables goma"),
-    params: [P.num("D", t3("Diâmetro do furo", "Hole diameter", "Diámetro del agujero"), 25, "mm", 5, 120, 1), P.num("t", t3("Espessura da chapa", "Sheet thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 5, 0.5)],
-    ports: () => [],
+    params: [
+      P.select("size", t3("Furo na chapa", "Panel hole", "Agujero en la chapa"), "22", [...Object.entries(GROMMET_SIZES).map(([k, v]): [string, T3] => { const l = `Ø${k} mm · interior Ø${String(v[0]).replace(".", ",")} · aba Ø${v[1]}`; return [k, t3(l, `Ø${k} mm · inner Ø${v[0]} · flange Ø${v[1]}`, l)]; }), ["custom", t3("À medida", "Custom", "A medida")]]),
+      P.num("D", t3("Diâmetro do furo (à medida)", "Hole diameter (custom)", "Diámetro del agujero (a medida)"), 25, "mm", 5, 120, 1),
+      P.num("t", t3("Espessura da chapa", "Sheet thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 5, 0.5),
+      P.select("type", t3("Tipo", "Type", "Tipo"), "open", [["open", t3("Aberto", "Open", "Abierto")], ["closed", t3("Fechado (cego, com membrana)", "Closed (blind, membrane)", "Ciego")]]),
+      P.select("cable", t3("Cabo / tubo a passar", "Cable / pipe through", "Cable"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim", "Yes", "Sí")]]),
+      P.select("panel", t3("Mostrar chapa", "Show panel", "Mostrar chapa"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim", "Yes", "Sí")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "black", [["black", t3("Preto", "Black", "Negro")], ["grey", t3("Cinzento", "Grey", "Gris")], ["white", t3("Branco", "White", "Blanco")]]),
+    ],
+    ports: (p) => { const G = gromDims(p); return [eport("out", "Frente", [0, G.g + G.f, 0], [0, 1, 0], 10, G.ri * 2 * 0.9), eport("in", "Trás", [0, -G.fb, 0], [0, -1, 0], 10, G.ri * 2 * 0.9)]; },
     color: "#222222",
-    mass: () => 0.005,
+    mass: (p) => { const G = gromDims(p); return Math.round(G.Ro * G.Ro * (G.g + 2 * G.f) * 3e-6 * 1000) / 1000; },
   },
+
 
   // ---------------------------------------------------------- elétrica
   {

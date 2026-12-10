@@ -789,10 +789,6 @@ const BUILDERS: Record<string, Builder> = {
     const D = n(p, "D"), m = n(p, "M"), Ln = n(p, "L");
     return [cyl(D / 2, [0, 0, 0], [0, 12, 0]), cyl(m, [0, 12, 0], [0, 12 + m, 0]), cyl(m / 2, [0, 12 + m, 0], [0, 12 + m + Ln, 0]), hexPrism(HEX_S[String(p.M)] ?? m * 1.6, 12 + m + Ln * 0.6, m * 0.8, m / 2)];
   },
-  grommet: (p) => {
-    const D = n(p, "D"), t = n(p, "t");
-    return [pipe(D / 2 + 4, D / 2 - 3, [0, -3, 0], [0, 0, 0]), pipe(D / 2, D / 2 - 3, [0, 0, 0], [0, t, 0]), pipe(D / 2 + 4, D / 2 - 3, [0, t, 0], [0, t + 3, 0])];
-  },
   surge_protector: (p) => {
     const k = Math.max(1, Math.round(n(p, "poles")));
     const out = din(18 * k, 90, 68);
