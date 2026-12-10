@@ -1,7 +1,7 @@
 {
   "name": "solidcad-desktop",
   "productName": "SolidCAD",
-  "version": "1.89.0",
+  "version": "1.90.0",
   "description": "SolidCAD — CAD 3D para montagens, tubagem e documentação",
   "author": "SolidCAD",
   "private": true,

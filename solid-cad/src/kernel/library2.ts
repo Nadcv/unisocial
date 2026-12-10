@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -852,6 +852,34 @@ export const BUILDERS2: Record<string, Builder> = {
       const w = 30;
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
+    }
+    return out;
+  },
+  solenoid_coil: (p) => {
+    const C = coilDims(p), { k, W, H, D, xw, yw, zp, od } = C, out: S[] = [];
+    const ZN = "#c3c7cb", WCOL: Record<string, string> = { wire_blue: "#3d8fd8", wire_black: "#1d1e20", wire_brown: "#7a4527", wire_grey: "#8d9298" };
+    const wc = WCOL[String(p.wcol)] ?? WCOL.wire_blue, rh = 7.2 * Math.max(0.85, k);
+    // bobina encapsulada (arestas verticais arredondadas) com o furo do tubo da válvula
+    out.push(tint(box([-W / 2, 0, -D / 2], [W / 2, H, D / 2]).fillet(5 * k, (f) => f.inDirection("Y")).cut(cyl(rh, [0, -1, 0], [0, H + 1, 0])) as S, "#18191b"));
+    // estribo de chapa em U (cima, trás, baixo) com os furos
+    const t = 1.6, xs = W / 2 - 2.5 * k;
+    out.push(tint(box([-xs, H, -D / 2 - t], [xs, H + t, D / 2 - 1.5]).cut(cyl(rh, [0, H - 1, 0], [0, H + t + 1, 0])) as S, ZN));
+    out.push(tint(box([-xs, -t, -D / 2 - t], [xs, 0, D / 2 - 1.5]).cut(cyl(rh, [0, -t - 1, 0], [0, 1, 0])) as S, ZN));
+    out.push(tint(box([-xs, -t, -D / 2 - t], [xs, H + t, -D / 2]), ZN));
+    // saída dos fios (bucha) e troços de fio até às mangas
+    out.push(tint(box([-xw - od, yw - od, D / 2 - 0.5], [xw + od, yw + od, D / 2 + 4]), "#202124"));
+    for (const x of [-xw, xw]) out.push(tint(cyl(od / 2, [x, yw, D / 2 + 3], [x, yw, zp]), wc));
+    if (C.cap) {
+      // condensador X2 amarelo colado ao lado, patas pretas e mangas termorretrácteis nas uniões
+      const cx0 = -W / 2 - 12 * k, cx1 = -W / 2 - 0.5;
+      out.push(tint(box([cx0, 0.5, D / 2 - 20 * k], [cx1, 17 * k, D / 2 - 1]), "#e8d36a"));
+      out.push(tint(box([cx0 - 0.1, 3 * k, D / 2 - 17 * k], [cx0 + 0.3, 14 * k, D / 2 - 4]), "#c9b24a"));
+      for (const [i, x] of [-xw, xw].entries()) {
+        const px = cx0 + (cx1 - cx0) * (0.3 + 0.4 * i), y0 = 9 * k, zc = D / 2 - 1, r = 1.1;
+        const a: Vec3 = [px, y0, zc], b: Vec3 = [px, y0, D / 2 + 18], c: Vec3 = [x, yw, D / 2 + 30];
+        out.push(tint(cyl(r, a, b), "#1d1e20"), tint(cyl(r, b, c), "#1d1e20"), tint(R.makeSphere(r).translate(b) as S, "#1d1e20"));
+        out.push(tint(cyl(od / 2 + 0.7, [x, yw, D / 2 + 27], [x, yw, zp]), "#111213"));
+      }
     }
     return out;
   },

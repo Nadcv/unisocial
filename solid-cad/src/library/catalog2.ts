@@ -8,7 +8,7 @@
 import type { Vec3 } from "../core/types.ts";
 import type { LibDef, LibPort, ParamDef, Params, T3 } from "./catalog.ts";
 import { CREATE_MODELS, createModel } from "../create/models.ts";
-import { INSULATIONS, PIPE_MATERIALS, TUBE_SIZES, insulation, pipeMaterial, tubeSize } from "../piping/catalog.ts";
+import { INSULATIONS, PIPE_MATERIALS, TUBE_SIZES, cableSize, insulation, pipeMaterial, tubeSize } from "../piping/catalog.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 const num = (p: Params, k: string) => Number(p[k]);
@@ -644,6 +644,13 @@ export function mgromDims(p: Params) {
   const low = p.style === "low", Hc = low ? H * 0.5 : H, dnc = low ? Math.max(dn, Df * 0.56) : dn;
   const y1 = t + 3 + Hc, y2 = y1 + (low ? 3.2 : 2.5);
   return { D, Df, H: Hc, dn: dnc, cmin, cmax, t, cab, od, y1, y2, low };
+}
+/** bobina de válvula solenoide com fios soltos (e condensador antiparasitário opcional) */
+export function coilDims(p: Params) {
+  const k = p.size === "small" ? 0.78 : p.size === "large" ? 1.25 : 1;
+  const W = 38 * k, H = 36 * k, D = 34 * k, cap = p.cap !== "no", od = cableSize(String(p.wire))?.od ?? 2.6;
+  const xw = 3.6 * k, yw = H * 0.25, zp = D / 2 + (cap ? 44 : 12);
+  return { k, W, H, D, cap, od, xw, yw, zp };
 }
 /** visor de líquido forjado: corpo em bloco comprido, janela em +Y, ligações em X */
 export function sgDims(p: Params) {
@@ -1514,6 +1521,32 @@ export const LIBRARY2: LibDef[] = [
     ports: () => [],
     color: "#dfe2e5",
     mass: () => 0.3,
+  },
+  {
+    id: "solenoid_coil",
+    cat: "controls",
+    name: t3("Bobina de válvula solenoide com fios (realista)", "Solenoid valve coil with leads (realistic)", "Bobina de válvula solenoide con cables (realista)"),
+    desc: t3("Bobina encapsulada preta num estribo de chapa em U com o furo para o tubo da válvula, fios soltos a sair de lado e condensador antiparasitário amarelo (X2) colado ao lado, com as patas pretas unidas aos fios por manga termorretráctil. Ao inserir numa montagem, os dois fios ficam como cabos editáveis: esticam, dobram e vão onde se quiser (ou ligam a outra peça). Três tamanhos, tensão indicada, fios de 0,75 a 1,5 mm² em azul, preto, castanho ou cinzento.", "Black encapsulated coil in a U sheet yoke with the hole for the valve tube, loose leads coming out of the side and a yellow X2 suppression capacitor glued alongside, its black legs joined to the leads with heat-shrink. When inserted into an assembly, both leads become editable cables: stretch, bend and route them anywhere (or connect them to another part). Three sizes, rated voltage, 0.75–1.5 mm² leads in blue, black, brown or grey.", "Bobina encapsulada con estribo, cables sueltos editables y condensador antiparasitario opcional."),
+    keywords: "bobina solenoide valvula solenoide electrovalvula coil cabo fios condensador antiparasitario x2 rc supressor termorretractil 230 v 24 v estribo",
+    web: t3("bobina válvula solenoide com cabo", "solenoid valve coil with cable", "bobina válvula solenoide con cable"),
+    params: [
+      P.select("size", t3("Tamanho", "Size", "Tamaño"), "medium", [["small", t3("Pequena (estribo 30 mm)", "Small (30 mm yoke)", "Pequeña")], ["medium", t3("Média (estribo 38 mm)", "Medium (38 mm yoke)", "Mediana")], ["large", t3("Grande (estribo 48 mm)", "Large (48 mm yoke)", "Grande")]]),
+      P.text("volt", t3("Tensão", "Voltage", "Tensión"), "230 V AC"),
+      P.select("cap", t3("Condensador antiparasitário", "Suppression capacitor", "Condensador antiparasitario"), "yes", [["yes", t3("Sim (amarelo, com manga)", "Yes (yellow, heat-shrink)", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("wire", t3("Secção dos fios", "Lead section", "Sección de los cables"), "1x1", [["1x0.75", t3("0,75 mm²", "0.75 mm²", "0,75 mm²")], ["1x1", t3("1 mm²", "1 mm²", "1 mm²")], ["1x1.5", t3("1,5 mm²", "1.5 mm²", "1,5 mm²")]]),
+      P.select("wcol", t3("Cor dos fios", "Lead colour", "Color de los cables"), "wire_blue", [["wire_blue", t3("Azul", "Blue", "Azul")], ["wire_black", t3("Preto", "Black", "Negro")], ["wire_brown", t3("Castanho", "Brown", "Marrón")], ["wire_grey", t3("Cinzento", "Grey", "Gris")]]),
+      P.num("len", t3("Comprimento dos fios", "Lead length", "Longitud de los cables"), 400, "mm", 50, 5000, 10),
+    ],
+    ports: (p) => {
+      const C = coilDims(p);
+      return [eport("w1", "Fio 1", [-C.xw, C.yw, C.zp], [0, 0, 1], 8, C.od), eport("w2", "Fio 2", [C.xw, C.yw, C.zp], [0, 0, 1], 8, C.od)];
+    },
+    leads: (p) => {
+      const len = Math.max(50, Number(p.len) || 400), line = String(p.wcol || "wire_blue"), size = String(p.wire || "1x1");
+      return [{ port: "w1", name: "Fio 1", size, line, len }, { port: "w2", name: "Fio 2", size, line, len }];
+    },
+    color: "#18191b",
+    mass: (p) => Math.round(0.12 * coilDims(p).k ** 3 * 100) / 100,
   },
   {
     id: "lever_connector",

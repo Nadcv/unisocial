@@ -81,6 +81,19 @@ export interface LibDef {
   colorOf?: (p: Params) => string;
   /** massa típica em kg (o sólido simplificado não serve para a massa real) */
   mass?: (p: Params) => number;
+  /** fios soltos que saem da peça: ao inserir numa montagem ficam como cabos editáveis (esticar, dobrar, levar onde se quer) */
+  leads?: (p: Params) => LibLead[];
+}
+
+export interface LibLead {
+  /** ligação da peça onde o fio começa */
+  port: string;
+  name: string;
+  /** medida do cabo (CABLE_SIZES) e linha (cor) */
+  size: string;
+  line: string;
+  /** comprimento inicial, mm */
+  len: number;
 }
 
 // ------------------------------------------------------------ ajudas

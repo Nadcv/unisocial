@@ -16,6 +16,7 @@ import { makeHud, VIEW_KEYS } from "../ui/hud.ts";
 import { DEG, add, eulerToMat, fmt, matMulVec, norm, scale, uid } from "../core/math.ts";
 import { mateError, solveMates } from "./mates.ts";
 import { CABLE_SIZES, INSULATIONS, MATERIAL_OPTIONS, TUBE_LINES, TUBE_SIZES, cableSize, insulation as insulationOf, materialOfKey, pipeMaterial, recommendedInsulation, sizeForOd, sizesOfMaterial, sleeveSpec, tubeSize } from "../piping/catalog.ts";
+import { leadTubes } from "../piping/leads.ts";
 import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransform, worldPort, type Box } from "../piping/route.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
@@ -1588,13 +1589,18 @@ export class AssemblyMode implements Mode {
         const position = this.asm.components.length ? this.nextComponentPosition() : ([0, 0, 0] as Vec3);
         const n = this.asm.components.filter((c) => this.ctx.store.doc(c.partId)?.name === part.name).length + 1;
         const comp: Component = { id: uid("c"), partId: part.id, name: `${part.name}<${n}>`, transform: { position, rotation: [0, 0, 0] }, fixed: this.asm.components.length === 0 };
+        let nLeads = 0;
         this.ctx.store.update((pr) => {
           pr.docs.push(part);
-          (pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc).components.push(comp);
+          const a = pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc;
+          a.components.push(comp);
+          const leads = leadTubes(a, (id) => pr.docs.find((d) => d.id === id) as PartDoc | undefined, comp.id);
+          if (leads.length) (a.tubes ??= []).push(...leads);
+          nLeads = leads.length;
         });
         this.sel = [comp.id];
         this.renderLeft();
-        toast(`${part.name} inserido. Use Mover/Rodar ou relações para o posicionar.`, "ok");
+        toast(nLeads ? `${part.name} inserido com ${nLeads} fios soltos: são cabos da montagem — edite os pontos para os esticar, dobrar e levar onde quiser, ou ligue a ponta a outra peça.` : `${part.name} inserido. Use Mover/Rodar ou relações para o posicionar.`, "ok");
       },
       onInsertMany: (parts, name) => {
         const position = this.asm.components.length ? this.nextComponentPosition() : ([0, 0, 0] as Vec3);

@@ -97,7 +97,7 @@ export const LINE_COLOR: Record<string, string> = {
   control: "#4b5a6a",
   sensor: "#6b7f3a",
   wire_brown: "#7a4527",
-  wire_blue: "#2f63b8",
+  wire_blue: "#3d8fd8",
   wire_gy: "#4f9a3c",
   wire_black: "#1d1e20",
   wire_grey: "#8d9298",
