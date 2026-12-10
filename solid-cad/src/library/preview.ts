@@ -121,11 +121,11 @@ export function createPreview(kernel: Kernel, height = 220): Preview {
     el,
     show(part: PartDoc) {
       if (!renderer) return;
-      const my = ++token;
       const key = previewKey(part);
       const color = part.material?.color ?? "#a9b4be";
-      // a mesma peça (só se redesenhou a janela): mantém a vista que o utilizador rodou
-      if (key === shown && group) return void requestAnimationFrame(draw);
+      // a mesma peça pedida outra vez (só se redesenhou a janela, ou ainda está a ser gerada): não invalida o pedido em curso
+      if (key === shown) return void (group && requestAnimationFrame(draw));
+      const my = ++token;
       shown = key;
       if (CACHE.has(key)) {
         const m = CACHE.get(key);
@@ -145,7 +145,7 @@ export function createPreview(kernel: Kernel, height = 220): Preview {
           if (rep.mesh) requestAnimationFrame(() => my === token && put(rep.mesh!, color));
         })
         .catch(() => {
-          if (my === token) status.textContent = "Não foi possível gerar a pré-visualização.";
+          if (my === token) shown = "", (status.textContent = "Não foi possível gerar a pré-visualização.");
         });
     },
     dispose() {

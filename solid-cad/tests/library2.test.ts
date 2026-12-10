@@ -61,6 +61,7 @@ const VARIANTS: [string, Params[]][] = [
   ["gauge_manifold", [{}, { ways: "4", G: "80" }]],
   ["pn_cyl_iso", [{ bore: "320" }, { bore: "125", mount: "feet" }]],
   ["round_coil_unit", [{}, { tray: "no", nh: 0, rows: 3 }, { D: 1400, Hc: 500, base: "yes", rows: 10, nh: 9, gw: 400 }]],
+  ["cable_gland", [{}, { M: "M12", cable: 2 }, { M: "M63", t: 4 }, { M: "PG7", showCable: "no" }, { M: "PG48", cable: 50, color: "#a5a8ab" }, { M: "PG13.5", panel: "yes" }]],
   ["eev_cyl", [{}, { orif: "1.0", coil: "yes" }, { orif: "7.0" }, { orif: "5.5", coil: "yes" }]],
   ["emi_filter", [{}, { amp: "1", term: "wire" }, { amp: "30" }]],
   ["sight_glass_flare", [{}, { conn: "odf", size: '7/8"' }, { conn: "nuts", size: '1/4"', ind: "wet" }, { size: '1-5/8"' }]],

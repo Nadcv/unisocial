@@ -6,7 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { shutDims, rvDims, avDims } from "../library/catalog.ts";
+import { shutDims, rvDims, avDims, glandDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, eevcDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
@@ -834,6 +834,30 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(tint(pipe(r + 2.2, r + 0.6, [-w / 2, 0, 0], [w / 2, 0, 0]).cut(box([-w, -r - 5, r * 0.3], [w, r + 5, r + 5])) as S, "#d5d8dc"));
       out.push(tint(box([-w / 2, -r - 2.2, r * 0.3], [w / 2, -r + 0.6, r + 22]), "#d5d8dc"), tint(box([-w / 2, r - 0.6, r * 0.3], [w / 2, r + 2.2, r + 22]), "#d5d8dc"));
     }
+    return out;
+  },
+  cable_gland: (p) => {
+    const G = glandDims(p), { d, SW, Lt, cab, t, yb1, hn, yn1, yTop } = G, out: S[] = [];
+    const rc = cab / 2, BLK = "#151617", CAB = "#e4e3dc";
+    // junta tórica contra a chapa e corpo sextavado
+    out.push(tint(pipe(SW * 0.5, d / 2 + 0.5, [0, 0, 0], [0, 1.5, 0]), BLK));
+    out.push(hexAt(SW / 2, [0, 1.5, 0], [0, 1, 0], yb1 - 1.5, rc + 0.6));
+    // dedos de aperto (pouco visíveis) e porca de aperto sextavada com cúpula
+    out.push(pipe(d * 0.46, rc + 0.6, [0, yb1, 0], [0, yb1 + 1, 0]));
+    const rh = (SW / 2) / Math.cos(Math.PI / 6);
+    out.push((hexAt(SW / 2, [0, yb1 + 1, 0], [0, 1, 0], hn, rc + 0.6) as S).intersect(revolveY([[0, yb1 + 1], [rh, yb1 + 1], [rh, yn1 - hn * 0.25], [rh * 0.86, yn1], [0, yn1]])) as S);
+    out.push(revolveY([[rc + 0.6, yn1 - 0.01], [SW * 0.47, yn1 - 0.01], { mid: [SW * 0.38, yn1 + (yTop - yn1) * 0.75], arc: [rc + 2.2, yTop] }, [rc + 0.6, yTop]]));
+    // vedante à vista dentro do furo de cima
+    out.push(tint(pipe(rc + 1.2, rc + (G.showCable ? 0 : -rc + 0.01), [0, yTop - 3, 0], [0, yTop - 0.4, 0]), BLK));
+    // rosca de entrada através da chapa e contraporca do lado de dentro
+    out.push(pipe(d / 2 - 0.7, rc + 0.6, [0, 0, 0], [0, -Lt, 0]));
+    for (let y = -0.6; y > -Lt + 0.5; y -= 1.5) out.push(pipe(d / 2, d / 2 - 0.8, [0, y, 0], [0, y - 0.75, 0]));
+    out.push(hexAt(SW / 2, [0, -t, 0], [0, -1, 0], Math.max(3, 0.22 * SW), d / 2));
+    for (let k = 0; k < 6; k++) out.push(box([d / 2 + 0.2, -t - 0.6, -0.8], [SW * 0.5, -t + 0.01, 0.8]).rotate(30 + 60 * k, [0, 0, 0], [0, 1, 0]) as S);
+    // pedaço de chapa (opcional) para ver a montagem
+    if (p.panel === "yes") out.push(tint(box([-SW * 1.3, -t, -SW * 1.3], [SW * 1.3, 0, SW * 1.3]).cut(cyl(d / 2 + 0.3, [0, -t - 1, 0], [0, 1, 0])) as S, "#d4d7da"));
+    // cabo a passar
+    if (G.showCable) out.push(tint(cyl(rc, [0, -Lt - 35, 0], [0, G.yEnd, 0]), CAB));
     return out;
   },
   eev_cyl: (p) => {

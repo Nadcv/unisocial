@@ -623,10 +623,6 @@ const BUILDERS: Record<string, Builder> = {
       t === "estop" ? [cyl(20, [0, 0, 2], [0, 0, 22])] : t === "selector" ? [cyl(14, [0, 0, 2], [0, 0, 12]), box([-3, -11, 12], [3, 11, 24])] : t === "button" ? [cyl(14, [0, 0, 2], [0, 0, 14])] : [cyl(13, [0, 0, 2], [0, 0, 10]), cyl(9, [0, 0, 10], [0, 0, 14])];
     return [cyl(15, [0, 0, 0], [0, 0, 2]), cyl(11, [0, 0, -5], [0, 0, 0]), box([-15, -20, -45], [15, 20, -5]), ...head, ...stubs(ports)];
   },
-  cable_gland: (p, ports) => {
-    const d = Number(String(p.M).slice(1)) || 20;
-    return [cyl(d / 2, [0, -12, 0], [0, 0, 0]), hexPrism(d * 1.25, 0, 6), cyl(d * 0.55, [0, 6, 0], [0, 22, 0]), ...stubs(ports)];
-  },
   crankcase_heater: (p, ports) => {
     const r = n(p, "D") / 2;
     return [cyl(r + 4, [0, 0, 0], [0, 20, 0]).cut(cyl(r, [0, -1, 0], [0, 21, 0])) as S, box([r, 2, -15], [r + 25, 18, 15]), ...stubs(ports)];

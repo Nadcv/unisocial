@@ -89,6 +89,17 @@ export const od = (key: string | number) => tubeSize(String(key))?.od ?? 12.7;
 /** Tubos de cobre grandes em polegadas (aspiração), para as abraçadeiras. */
 export const CLAMP_BIG_INCH: Record<string, number> = { '2-5/8"': 66.68, '3-1/8"': 79.38, '3-5/8"': 92.08, '4-1/8"': 104.78 };
 export const clampOd = (p: Params) => (p.size === "custom" ? Math.max(6, Number(p.od) || 22) : CLAMP_BIG_INCH[String(p.size)] ?? od(String(p.size)));
+/** bucins: rosca → [Ø rosca, chave (sextavado), cabo mín., cabo máx., comprimento da rosca] */
+export const GLAND_SIZES: Record<string, [number, number, number, number, number]> = {
+  M12: [12, 15, 3, 6.5, 8], M16: [16, 20, 4, 8, 8], M20: [20, 24, 6, 12, 9], M25: [25, 30, 10, 17, 10], M32: [32, 36, 15, 22, 11], M40: [40, 46, 19, 28, 12], M50: [50, 55, 27, 35, 13], M63: [63, 68, 34, 44, 14],
+  PG7: [12.5, 15, 3, 6.5, 8], PG9: [15.2, 19, 4, 8, 8], PG11: [18.6, 22, 5, 10, 8], "PG13.5": [20.4, 24, 6, 12, 9], PG16: [22.5, 27, 10, 14, 10], PG21: [28.3, 33, 13, 18, 11], PG29: [37, 42, 18, 25, 11], PG36: [47, 53, 22, 32, 13], PG42: [54, 60, 32, 38, 13], PG48: [59.3, 65, 37, 44, 14],
+};
+export function glandDims(p: Params) {
+  const [d, SW, cmin, cmax, Lt] = GLAND_SIZES[String(p.M)] ?? GLAND_SIZES.M20;
+  const cab = Math.min(cmax, Math.max(cmin, Number(p.cable) || (cmin + cmax) / 2)), t = Math.max(0.5, Math.min(10, Number(p.t) || 1.5));
+  const hb = 0.3 * SW, yb1 = 1.5 + hb, hn = 0.42 * SW, yn1 = yb1 + 1 + hn, yTop = yn1 + 0.2 * SW, showCable = p.showCable !== "no";
+  return { d, SW, cmin, cmax, Lt, cab, t, hb, yb1, hn, yn1, yTop, showCable, yEnd: showCable ? yTop + 45 : yTop };
+}
 /** válvula de corte do recipiente (corpo forjado): medidas a partir da saída */
 export function shutDims(p: Params) {
   const o = od(String(p.size)), b = Math.max(15, o / 2 + 12), bx = b * 0.85, by = b, bz = b;
@@ -1122,14 +1133,22 @@ export const LIBRARY: LibDef[] = [
   {
     id: "cable_gland",
     cat: "electrical",
-    name: t3("Bucim", "Cable gland", "Prensaestopas"),
-    desc: t3("Bucim métrico com porca; o cabo entra por fora.", "Metric cable gland with lock nut; cable enters from outside.", "Prensaestopas métrico con tuerca; el cable entra por fuera."),
-    keywords: "bucim cable gland prensaestopas passa cabos m20 m25 pg",
+    name: t3("Bucim com rosca e contraporca (realista)", "Cable gland with thread and lock nut (realistic)", "Prensaestopas con rosca y contratuerca (realista)"),
+    desc: t3("Bucim de poliamida como os reais, em rosca métrica (M12 a M63) ou PG (PG7 a PG48): corpo sextavado com junta tórica contra a chapa, rosca de entrada e contraporca do lado de dentro, porca de aperto em cúpula com vedante e o cabo a passar (diâmetro dentro da gama de aperto de cada número). Preto ou cinzento. A face da chapa fica em y = 0 (de fora para cima).", "Polyamide cable gland as in reality, metric (M12 to M63) or PG (PG7 to PG48) thread: hex body with O-ring against the panel, entry thread and lock nut inside, domed cap nut with seal and the cable passing through (diameter within each size's clamping range). Black or grey. The panel face is at y = 0 (outside upwards).", "Prensaestopas de poliamida métrico (M12 a M63) o PG (PG7 a PG48) con contratuerca, tuerca de cúpula, junta y cable."),
+    keywords: "bucim bucins cable gland prensaestopas passa cabos m12 m16 m20 m25 m32 m40 m50 m63 pg7 pg9 pg11 pg13.5 pg16 pg21 pg29 pg36 pg42 pg48 contraporca porca rosca ip68 poliamida",
     web: t3("bucim M20 IP68", "M20 cable gland IP68", "prensaestopas M20 IP68"),
-    params: [P.select("M", t3("Rosca", "Thread", "Rosca"), "M20", [["M16", t3("M16", "M16", "M16")], ["M20", t3("M20", "M20", "M20")], ["M25", t3("M25", "M25", "M25")], ["M32", t3("M32", "M32", "M32")], ["M40", t3("M40", "M40", "M40")]])],
-    ports: (p) => [eport("cable", "Cabo", [0, 40, 0], [0, 1, 0], 10, Math.max(5, (Number(String(p.M).slice(1)) || 20) * 0.5))],
-    color: "#4a4f55",
-    mass: () => 0.02,
+    params: [
+      P.select("M", t3("Rosca / número", "Thread / size", "Rosca / tamaño"), "M20", Object.entries(GLAND_SIZES).map(([k, v]): [string, T3] => [k, t3(`${k} · cabo Ø${String(v[2]).replace(".", ",")}–${v[3]} mm · chave ${v[1]}`, `${k} · cable Ø${v[2]}–${v[3]} mm · ${v[1]} mm hex`, `${k} · cable Ø${v[2]}–${v[3]} mm`)])),
+      P.num("cable", t3("Diâmetro do cabo", "Cable diameter", "Diámetro del cable"), 9, "mm", 2, 50, 0.5),
+      P.num("t", t3("Espessura da chapa", "Panel thickness", "Espesor de la chapa"), 1.5, "mm", 0.5, 10, 0.5),
+      P.select("panel", t3("Mostrar a chapa", "Show the panel", "Mostrar la chapa"), "no", [["no", t3("Não", "No", "No")], ["yes", t3("Sim (pedaço de chapa)", "Yes (panel piece)", "Sí")]]),
+      P.select("showCable", t3("Cabo", "Cable", "Cable"), "yes", [["yes", t3("Com cabo", "With cable", "Con cable")], ["no", t3("Sem cabo (tampão)", "No cable", "Sin cable")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#1d1e20", [["#1d1e20", t3("Preto", "Black", "Negro")], ["#a5a8ab", t3("Cinzento (RAL 7035)", "Grey (RAL 7035)", "Gris (RAL 7035)")]]),
+    ],
+    ports: (p) => { const G = glandDims(p); return [eport("cable", "Cabo", [0, G.yEnd, 0], [0, 1, 0], 10, G.cab)]; },
+    color: "#1d1e20",
+    colorOf: (p) => String(p.color || "#1d1e20"),
+    mass: (p) => Math.round((glandDims(p).SW / 24) ** 3 * 0.012 * 1000) / 1000,
   },
   {
     id: "crankcase_heater",
