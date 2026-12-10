@@ -280,7 +280,7 @@ export function tbDims(p: Record<string, unknown>) {
   const t = TB_SIZES.find(([k]) => k === String(p.size ?? "custom"));
   const w = t ? t[1] : Math.max(4, Math.min(20, Number(p.pitch) || 6.2));
   const s = t ? t[2] : Math.max(0.9, Math.min(1.45, 0.75 + w * 0.05));
-  const four = String(p.entries) === "4";
+  const four = String(p.entries) === "4" || String(p.entries) === "2f";
   return { w, s, four, hl: (four ? 31 : 24) * s };
 }
 
@@ -1078,7 +1078,7 @@ export const LIBRARY: LibDef[] = [
       P.select("size", t3("Secção", "Section", "Sección"), "2.5", [...TB_SIZES.map(([k, w]): [string, T3] => { const l = `${k.replace(".", ",")} mm² (${String(w).replace(".", ",")} mm)`; return [k, t3(l, l.replace(",", "."), l)]; }), ["custom", t3("Largura à medida", "Custom width", "Ancho a medida")]]),
       P.num("pitch", t3("Largura de cada borne (à medida)", "Width per terminal (custom)", "Ancho de cada borna (a medida)"), 6.2, "mm", 4, 20, 0.1),
       P.select("conn", t3("Ligação", "Connection", "Conexión"), "pushin", [["pushin", t3("Push-in (botão laranja)", "Push-in (orange button)", "Push-in")], ["screw", t3("Parafuso", "Screw", "Tornillo")], ["fuse", t3("Borne fusível de parafuso (alavanca preta)", "Fuse terminal, screw (black lever)", "Borna fusible tornillo")], ["fuse_pi", t3("Borne fusível push-in (alavanca preta)", "Fuse terminal, push-in (black lever)", "Borna fusible push-in")]]),
-      P.select("entries", t3("Ligações por borne", "Connections per terminal", "Conexiones por borna"), "2", [["2", t3("2", "2", "2")], ["4", t3("4", "4", "4")], ["1", t3("1 push-in + ficha (pino do outro lado)", "1 push-in + plug (pin on the other side)", "1 push-in + clavija")]]),
+      P.select("entries", t3("Ligações por borne", "Connections per terminal", "Conexiones por borna"), "2", [["2", t3("2", "2", "2")], ["4", t3("4", "4", "4")], ["1", t3("1 push-in + ficha (pino do outro lado)", "1 push-in + plug (pin on the other side)", "1 push-in + clavija")], ["2f", t3("2 push-in do mesmo lado + ficha (pino do outro lado)", "2 push-in on one side + plug (pin on the other side)", "2 push-in + clavija")]]),
       P.select("pattern", t3("Cores", "Colours", "Colores"), "alt", [["grey", t3("Todos cinzentos", "All grey", "Todos grises")], ["alt", t3("Cinzento/azul alternado", "Grey/blue alternating", "Gris/azul alterno")], ["blue", t3("Todos azuis (neutro)", "All blue (neutral)", "Todos azules")], ["pe", t3("Último de terra (verde/amarelo)", "Last one earth (green/yellow)", "Último de tierra")], ["earth", t3("Todos de terra (verde/amarelo)", "All earth (green/yellow)", "Todos de tierra")]]),
       P.select("markers", t3("Etiquetas de marcação", "Marker tags", "Marcadores"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
       P.select("lever", t3("Alavanca do fusível", "Fuse lever", "Palanca del fusible"), "closed", [["closed", t3("Fechada", "Closed", "Cerrada")], ["open", t3("Aberta (fusível à vista)", "Open (fuse visible)", "Abierta")]]),
