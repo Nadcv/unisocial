@@ -629,23 +629,42 @@ export const BUILDERS2: Record<string, Builder> = {
     return out;
   },
   receiver_rotalock: (p) => {
-    const V = recvDims(p), { R, y0, y1, hd, oi, oo, yv, yIn, xo } = V, out: S[] = [];
-    const BR = "#c8a23c", CU = "#b9773f", STEELc = "#9aa0a6";
-    out.push(vesselY(R, y0, y1, hd), pipe(R + 1.6, R - 1, [0, (y0 + y1) / 2 - 3, 0], [0, (y0 + y1) / 2 + 3, 0]));
-    // dois pés de chapa dobrados, soldados ao tampo de baixo
+    const V = recvDims(p), { R, y0, y1, hd, oi, oo, yv, yIn, xo, xIn } = V, out: S[] = [];
+    const BR = "#c8a23c", CU = "#b9773f", STEELc = "#b4b9bf", CAPc = "#e8eef0";
+    const ym = y0 + (y1 - y0) * 0.45;
+    out.push(vesselY(R, y0, y1, hd), pipe(R + 1.6, R - 1, [0, ym - 3, 0], [0, ym + 3, 0]), pipe(R + 1.2, R * 0.6, [0, y0 + 2, 0], [0, y0 + 9, 0]));
+    // pés de chapa dobrados em L, soldados ao fundo, com parafuso e anilha
     for (const sx of [-1, 1]) {
-      out.push(box([sx * R * 0.45 - 12, 0, -R * 0.6], [sx * R * 0.45 + 12, 4, R * 0.6]));
-      out.push(box([sx * R * 0.45 - 2, 0, -R * 0.35], [sx * R * 0.45 + 2, y0 + hd * 0.5, R * 0.35]));
+      const xf = sx * R * 0.55, xe = sx * (R + 34);
+      out.push(box([Math.min(xf, xe), 0, -15], [Math.max(xf, xe), 4, 15]));
+      out.push(box([xf - 2, 0, -15], [xf + 2, y0 + hd * 0.45, 15]));
+      const xbo = sx * (R + 18);
+      out.push(tint(pipe(9, 4.5, [xbo, 4, 0], [xbo, 6, 0]), STEELc), tint(hexAt(6.5, [xbo, 6, 0], [0, 1, 0], 6), STEELc));
     }
-    // entrada lateral: bossa e ponta de cobre
-    out.push(cyl(oi / 2 + 5, [-R + 4, yIn, 0], [-R - 8, yIn, 0]), tint(pipe(oi / 2, oi / 2 - 0.9, [-R - 4, yIn, 0], [-R - 40, yIn, 0]), COPPER));
-    // válvula rotalock: bucim roscado, porca sextavada, corpo, fuso com tampa, saída e tomada
-    out.push(tint(cyl(13, [0, y1 - 4, 0], [0, y1 + 8, 0]), STEELc));
-    out.push(tint(hexAt(17, [0, y1 + 6, 0], [0, 1, 0], 14), CU));
-    out.push(tint(box([-16, yv - 13, -13], [16, yv + 13, 13]).intersect(cyl(19, [0, yv - 14, 0], [0, yv + 14, 0])) as S, CU));
-    out.push(tint(cyl(8, [-16, yv, 0], [-40, yv, 0]), CU), tint(hexAt(9, [-40, yv, 0], [-1, 0, 0], 14), BR));
-    out.push(tint(cyl(oo / 2 + 4, [16, yv, 0], [xo, yv, 0]), CU), tint(pipe(oo / 2, oo / 2 - 0.9, [xo - 6, yv, 0], [xo + 30, yv, 0]), COPPER));
-    out.push(tint(cyl(5.5, [-24, yv + 10, 0], [-24, yv + 22, 0]), BR), tint(pipe(5.55, 2.2, [-24, yv + 22, 0], [-24, yv + 30, 0]), BR));
+    // entrada lateral: bossa soldada, niple sextavado, tê de latão com válvula de segurança e ponta de cobre
+    out.push(cyl(oi / 2 + 12, [-R + 6, yIn, 0], [-R - 8, yIn, 0]), pipe(oi / 2 + 13.5, oi / 2 + 10, [-R - 7, yIn, 0], [-R - 9, yIn, 0]));
+    const rt = oi / 2 + 7, xt0 = -R - 22, xt1 = -R - 60, xtc = (xt0 + xt1) / 2;
+    out.push(tint(hexAt(rt + 1, [-R - 8, yIn, 0], [-1, 0, 0], 14), BR));
+    out.push(tint(box([xt1, yIn - rt, -rt], [xt0, yIn + rt, rt]), BR), tint(cyl(rt + 1, [xt1 - 8, yIn, 0], [xt1, yIn, 0]), BR));
+    if (p.relief !== "no") {
+      out.push(tint(cyl(rt * 0.8, [xtc, yIn + rt, 0], [xtc, yIn + rt + 10, 0]), BR), tint(hexAt(rt * 0.9, [xtc, yIn + rt + 10, 0], [0, 1, 0], 9), BR));
+      for (let k = 0; k < 4; k++) out.push(tint(pipe(rt * 0.75, rt * 0.6, [xtc, yIn + rt + 20 + k * 3, 0], [xtc, yIn + rt + 21.5 + k * 3, 0]), BR));
+      out.push(tint(cyl(rt * 0.68, [xtc, yIn + rt + 19, 0], [xtc, yIn + rt + 32, 0]), BR), tint(cyl(rt * 0.95, [xtc, yIn + rt + 26, 0], [xtc, yIn + rt + 46, 0]), CAPc));
+      out.push(tint(pipe(rt * 0.99, rt * 0.9, [xtc, yIn + rt + 30, 0], [xtc, yIn + rt + 32, 0]), "#cfd6d9"));
+    }
+    out.push(tint(pipe(oi / 2, oi / 2 - 0.9, [xt1 - 4, yIn, 0], [-xIn, yIn, 0]), COPPER));
+    // válvula rotalock: gargalo, bucim roscado, porca sextavada grande, corpo, fuso roscado com tampa, saída e tomada
+    out.push(cyl(14, [0, y1 - 6, 0], [0, y1 + 6, 0]));
+    out.push(tint(cyl(12, [0, y1 + 4, 0], [0, y1 + 10, 0]), STEELc), tint(hexAt(19, [0, y1 + 8, 0], [0, 1, 0], 16), CU));
+    out.push(tint(box([-17, yv - 15, -15], [17, yv + 15, 15]).intersect(cyl(21, [0, yv - 16, 0], [0, yv + 16, 0])) as S, CU));
+    out.push(tint(cyl(8, [-17, yv, 0], [-32, yv, 0]), CU));
+    for (let k = 0; k < 5; k++) out.push(tint(pipe(8.6, 7.5, [-33 - k * 3, yv, 0], [-34.5 - k * 3, yv, 0]), BR));
+    out.push(tint(cyl(8, [-32, yv, 0], [-48, yv, 0]), BR), tint(hexAt(10, [-46, yv, 0], [-1, 0, 0], 10), BR));
+    out.push(tint(cyl(oo / 2 + 5, [17, yv, 0], [xo, yv, 0]), CU), tint(pipe(oo / 2, oo / 2 - 0.9, [xo - 6, yv, 0], [xo + 30, yv, 0]), COPPER));
+    // tomada de carga 1/4" flare macho com sextavado
+    out.push(tint(cyl(6, [-24, yv + 4, 0], [-24, yv + 15, 0]), CU), tint(hexAt(7, [-24, yv + 15, 0], [0, 1, 0], 6), BR));
+    for (let k = 0; k < 3; k++) out.push(tint(pipe(6.2, 5, [-24, yv + 22 + k * 2.6, 0], [-24, yv + 23.3 + k * 2.6, 0]), BR));
+    out.push(tint(pipe(5.6, 2.2, [-24, yv + 21, 0], [-24, yv + 34, 0]), BR));
     return out;
   },
   drier_flare: (p) => {

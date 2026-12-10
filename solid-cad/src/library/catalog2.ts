@@ -592,11 +592,19 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** tamanhos típicos (genéricos) de recipientes de líquido verticais: volume (L) → diâmetro, altura, entrada, saída */
+export const RECV_MODELS: Record<string, [number, number, string, string]> = {
+  "1.5": [100, 260, '3/8"', '3/8"'], "2.5": [114, 330, '3/8"', '3/8"'], "4": [133, 380, '1/2"', '1/2"'], "6": [159, 400, '1/2"', '1/2"'],
+  "8": [159, 520, '5/8"', '5/8"'], "10": [180, 500, '5/8"', '5/8"'], "13": [194, 560, '7/8"', '7/8"'], "16": [219, 530, '7/8"', '7/8"'],
+  "20": [219, 640, '1-1/8"', '1-1/8"'], "25": [273, 530, '1-1/8"', '1-1/8"'],
+};
 export function recvDims(p: Params) {
-  const D = Math.max(80, Number(p.D) || 160), Lh = Math.max(150, Number(p.L) || 420), R = D / 2, y0 = 45, y1 = y0 + Lh, hd = 0.26 * D;
-  const oi = odOf(p.size as string), oo = odOf((p.osize as string) || (p.size as string));
-  const yv = y1 + 34; // eixo do corpo da válvula rotalock
-  return { D, Lh, R, y0, y1, hd, oi, oo, yv, yIn: y0 + Lh * 0.78, xo: 62 };
+  const m = RECV_MODELS[String(p.model)];
+  const D = m ? m[0] : Math.max(80, Number(p.D) || 160), Lh = m ? m[1] : Math.max(150, Number(p.L) || 420), R = D / 2, y0 = 45, y1 = y0 + Lh, hd = 0.26 * D;
+  const size = m ? m[2] : String(p.size), osize = m ? m[3] : String((p.osize as string) || (p.size as string));
+  const oi = odOf(size), oo = odOf(osize);
+  const yv = y1 + 40; // eixo do corpo da válvula rotalock
+  return { D, Lh, R, y0, y1, hd, oi, oo, yv, yIn: y0 + Lh * 0.78, xo: 62, xIn: R + 84, size, osize };
 }
 export function drierDims(p: Params) {
   const o = odOf(p.size as string), D = Math.max(40, Number(p.D) || 76), Lc = Math.max(60, Number(p.L) || 140), flare = p.conn !== "odf";
@@ -1296,14 +1304,19 @@ export const LIBRARY2: LibDef[] = [
   {
     id: "receiver_rotalock",
     cat: "vessels",
-    name: t3("Recipiente de líquido vertical com válvula rotalock", "Vertical liquid receiver with rotalock valve", "Recipiente de líquido vertical con válvula rotalock"),
-    desc: t3("Reservatório vertical pintado com tampos abaulados e cordão de soldadura, dois pés de chapa, entrada de cobre de lado e válvula rotalock no topo (porca sextavada, fuso com tampa, saída de cobre e tomada de carga 1/4\").", "Painted vertical vessel with dished ends and weld seam, two sheet feet, copper side inlet and rotalock valve on top (hex nut, capped spindle, copper outlet and 1/4\" access port).", "Depósito vertical con fondos abombados, entrada lateral y válvula rotalock arriba."),
-    keywords: "recipiente liquido deposito vertical rotalock valvula topo receiver tanque azul pes entrada lateral tomada carga recipiente de liquido",
+    name: t3("Recipiente de líquido vertical com válvula rotalock (depósito)", "Vertical liquid receiver with rotalock valve", "Recipiente de líquido vertical con válvula rotalock"),
+    desc: t3("Depósito de líquido vertical de 1,5 a 25 L ou à medida: corpo pintado com tampos abaulados e cordão de soldadura a meio, gargalo no topo com válvula rotalock (porca sextavada, corpo de latão, fuso roscado com tampa, saída de cobre e tomada de carga 1/4\" flare), entrada lateral numa bossa com tê de latão e válvula de segurança com tampa de plástico, e pés de chapa dobrados com parafuso.", "Vertical liquid receiver 1.5 to 25 L or custom: painted body with dished ends and middle weld seam, top neck with rotalock valve (hex nut, brass body, threaded capped spindle, copper outlet and 1/4\" flare access port), side inlet on a boss with brass tee and safety valve with plastic cap, and bent sheet feet with bolt.", "Recipiente de líquido vertical de 1,5 a 25 L con válvula rotalock, válvula de seguridad y pies de chapa."),
+    keywords: "recipiente liquido deposito vertical litros volume valvula seguranca alivio tê rotalock valvula topo receiver tanque azul pes entrada lateral tomada carga recipiente de liquido",
     web: t3("recipiente de líquido vertical rotalock", "vertical liquid receiver rotalock", "recipiente líquido rotalock"),
-    params: [P.num("D", L.D, 160, "mm", 80, 500, 5), P.num("L", t3("Altura do corpo", "Body height", "Altura del cuerpo"), 420, "mm", 150, 1500, 5), P.size("size", t3("Entrada", "Inlet", "Entrada"), '1/2"'), P.size("osize", t3("Saída (válvula)", "Outlet (valve)", "Salida (válvula)"), '1/2"'), P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS)],
+    params: [
+      P.select("model", t3("Volume", "Volume", "Volumen"), "custom", [["custom", t3("À medida (D, altura e ligações abaixo)", "Custom (D, height and connections below)", "A medida")], ...Object.entries(RECV_MODELS).map(([k, v]): [string, T3] => [k, t3(`${k.replace(".", ",")} L · Ø${v[0]} × ${v[1]} · ${v[2]}`, `${k} L · Ø${v[0]} × ${v[1]} · ${v[2]}`, `${k.replace(".", ",")} L · Ø${v[0]} × ${v[1]}`)])]),
+      P.num("D", L.D, 160, "mm", 80, 500, 5), P.num("L", t3("Altura do corpo", "Body height", "Altura del cuerpo"), 420, "mm", 150, 1500, 5), P.size("size", t3("Entrada", "Inlet", "Entrada"), '1/2"'), P.size("osize", t3("Saída (válvula)", "Outlet (valve)", "Salida (válvula)"), '1/2"'),
+      P.select("relief", t3("Válvula de segurança na entrada", "Safety valve at inlet", "Válvula de seguridad"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.select("color", t3("Cor", "Colour", "Color"), "#1f5fb4", SHELL_COLORS),
+    ],
     ports: (p) => {
       const V = recvDims(p);
-      return [port("in", "Entrada", [-(V.R + 40), V.yIn, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída (válvula rotalock)", [V.xo + 30, V.yv, 0], [1, 0, 0], (p.osize as string) || (p.size as string), 0), port("acc", "Tomada de carga 1/4\"", [-24, V.yv + 30, 0], [0, 1, 0], '1/4"', 0)];
+      return [port("in", "Entrada", [-V.xIn, V.yIn, 0], [-1, 0, 0], V.size, 0), port("out", "Saída (válvula rotalock)", [V.xo + 30, V.yv, 0], [1, 0, 0], V.osize, 0), port("acc", "Tomada de carga 1/4\"", [-24, V.yv + 34, 0], [0, 1, 0], '1/4"', 0)];
     },
     color: "#1f5fb4",
     colorOf: (p) => String(p.color || "#1f5fb4"),
