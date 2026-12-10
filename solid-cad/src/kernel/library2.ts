@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1746,6 +1746,35 @@ export const BUILDERS2: Record<string, Builder> = {
     out.push(tint(sleeve.rotate(90, [0, 0, 0], [0, 0, 1]).translate([xm, yc, 0]) as S, SLn));
     // casquilho por dentro da manga de nylon (vê-se a costura pela boca)
     if (T.nylon) out.push(tint(pipe(rn - wn - 0.05, bid / 2, [xm - Ls * 0.78, yc, 0], [xm - 0.2, yc, 0]), TIN));
+    return out;
+  },
+  wire_ferrule: (p) => {
+    const F = ferruleDims(p), { id, w, L, Dc, Lc, rt } = F, out: S[] = [];
+    const TIN = "#c9cdd1", toX = (sh: S) => sh.rotate(-90, [0, 0, 0], [0, 0, 1]) as S; // eixo Y local → +X
+    const ri = id / 2, R = Dc / 2;
+    if (F.twin) {
+      // dupla: tubo achatado (dois fios lado a lado) e colar oval com boca dupla
+      const dz = ri * 0.48;
+      const stad = (r: number, x0: number, x1: number) => cyl(r, [x0, 0, -dz], [x1, 0, -dz]).fuse(cyl(r, [x0, 0, dz], [x1, 0, dz])).fuse(box([x0, -r, -dz], [x1, r, dz])) as S;
+      const ro = ri * 0.72 + w;
+      let tube = stad(ro, -Lc * 0.5, L);
+      tube = tube.cut(stad(ri * 0.72, -Lc, L + 1)) as S;
+      out.push(tint(tube, TIN));
+      const zc = R * 0.42, rc = R * 0.78;
+      let col = cyl(rc, [-Lc, 0, -zc], [0, 0, -zc]).fuse(cyl(rc, [-Lc, 0, zc], [0, 0, zc])).fuse(box([-Lc, -rc, -zc], [0, rc, zc])) as S;
+      col = col.cut(stad(ro + 0.02, -Lc * 0.55, 1)) as S;
+      for (const sz of [-1, 1]) col = col.cut(cyl(ri * 0.75, [-Lc - 1, 0, sz * zc * 0.9], [-Lc * 0.5, 0, sz * zc * 0.9])) as S;
+      out.push(tint(col, F.col));
+      return out;
+    }
+    // tubo de cobre estanhado (com aba alargada dentro do colar, ou boca em funil quando é sem isolamento)
+    if (F.ins) out.push(tint(toX(revolveY([[ri, -Lc * 0.55], [rt + 0.35, -Lc * 0.55], [rt + 0.35, -Lc * 0.5], [rt, -Lc * 0.45], [rt, L - 0.1], [rt - 0.08, L], [ri, L]])), TIN));
+    else out.push(tint(toX(revolveY([[ri + 0.35, -1.6], [rt + 0.5, -1.6], [rt, -0.6], [rt, L - 0.1], [rt - 0.08, L], [ri, L], [ri, -0.6]])), TIN));
+    if (F.ins) {
+      // colar: boca alargada, corpo direito e pescoço cónico até ao tubo
+      const rm = Math.max(ri + 0.3, R - Math.max(0.35, R * 0.18));
+      out.push(tint(toX(revolveY([[rm, -Lc], [R - 0.1, -Lc], [R, -Lc + 0.2], [R, -Lc * 0.32], [rt + 0.25, 0], [rt, 0], [rt, -Lc * 0.45], [rt + 0.35, -Lc * 0.5], [rt + 0.35, -Lc * 0.56], [ri + 0.05, -Lc * 0.62]])), F.col));
+    }
     return out;
   },
   flare_union: (p, ports) => {

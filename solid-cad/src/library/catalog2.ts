@@ -802,6 +802,26 @@ export function pitDims(p: Params) {
   return { col, smin, smax, OD, Ls, bid, t, wire, st, hole, D, Ln, xb, xm, xEnd, rbo, yc, nylon, shape, faston, tk, tw, tt, Lf, rcu };
 }
 
+/** ponteira (terminal tubular para fio): secção → [Ø interior do tubo, parede, comprimento normal do tubo, Ø do colar, comprimento do colar] */
+export const FERRULE_SIZES: Record<string, [number, number, number, number, number]> = {
+  "0.25": [0.8, 0.15, 6, 2.0, 4.5], "0.34": [0.8, 0.15, 6, 2.0, 4.5], "0.5": [1.0, 0.15, 8, 2.6, 6], "0.75": [1.2, 0.15, 8, 2.8, 6], "1": [1.4, 0.15, 8, 3.0, 6],
+  "1.5": [1.7, 0.15, 8, 3.5, 6.5], "2.5": [2.2, 0.15, 8, 4.2, 7], "4": [2.8, 0.2, 10, 4.8, 7.5], "6": [3.5, 0.2, 12, 6.3, 8.5], "10": [4.5, 0.2, 12, 7.6, 10],
+  "16": [5.8, 0.2, 12, 8.8, 11], "25": [7.3, 0.25, 16, 11.2, 12.5], "35": [8.3, 0.25, 16, 12.7, 14], "50": [10.3, 0.3, 20, 15, 16],
+};
+/** cores normalizadas do colar: tabela DIN e tabela francesa */
+export const FERRULE_DIN: Record<string, string> = { "0.25": "#8fc6e8", "0.34": "#2fb3a8", "0.5": "#f1f1ee", "0.75": "#9aa0a6", "1": "#c8322b", "1.5": "#1d1e20", "2.5": "#2f5fd0", "4": "#9aa0a6", "6": "#e3c021", "10": "#c8322b", "16": "#2f5fd0", "25": "#e3c021", "35": "#c8322b", "50": "#2f5fd0" };
+export const FERRULE_FR: Record<string, string> = { "0.25": "#7d4aa8", "0.34": "#3c9a4a", "0.5": "#f1f1ee", "0.75": "#2f5fd0", "1": "#c8322b", "1.5": "#1d1e20", "2.5": "#9aa0a6", "4": "#e07a1f", "6": "#3c9a4a", "10": "#7a4527", "16": "#ece4c8", "25": "#1d1e20", "35": "#c8322b", "50": "#2f5fd0" };
+export const FERRULE_WIRES: Record<string, string> = { "0.75": "1x0.75", "1": "1x1", "1.5": "1x1.5", "2.5": "1x2.5" };
+export function ferruleDims(p: Params) {
+  const sec = FERRULE_SIZES[String(p.section)] ? String(p.section) : "1.5", [id0, w, L0, Dc0, Lc0] = FERRULE_SIZES[sec];
+  const type = String(p.type ?? "single"), twin = type === "twin", ins = type !== "bare";
+  const L = p.len === "std" || !p.len ? L0 : Math.max(5, Math.min(30, Number(p.len)));
+  const id = twin ? id0 * 1.42 : id0, rt = id / 2 + w, Dc = twin ? Dc0 * 1.15 : Dc0, Lc = ins ? (twin ? Lc0 * 1.25 : Lc0) : 0;
+  const ce = String(p.code ?? "din") === "fr" ? FERRULE_FR : FERRULE_DIN, cust = String(p.ccol ?? "auto");
+  const col = cust !== "auto" ? cust : ce[sec];
+  return { sec, id, w, L, Dc, Lc, rt, type, twin, ins, col, wire: !twin ? FERRULE_WIRES[sec] ?? "" : "" };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1113,6 +1133,36 @@ export const LIBRARY2: LibDef[] = [
     color: "#2f5fd0",
     colorOf: (p) => ({ red: "#c8322b", blue: "#2f5fd0", yellow: "#e3c021" } as Record<string, string>)[String(p.color)] ?? "#2f5fd0",
     mass: (p) => { const T = pitDims(p); return Math.round((T.D ** 2 * T.t * 8.9e-6 + T.OD ** 2 * T.Ls * 1.3e-6 * 0.5) * 10000) / 10000; },
+  },
+  {
+    id: "wire_ferrule",
+    cat: "electrical",
+    name: t3("Ponteira para fio (terminal tubular isolado)", "Wire ferrule (insulated end sleeve)", "Puntera para cable (terminal tubular)"),
+    desc: t3(
+      "Ponteira de cobre estanhado para a ponta do fio flexível: tubo liso que entra no borne e colar de plástico com a boca alargada e o pescoço cónico, na cor normalizada da secção (tabela DIN ou francesa) ou noutra à escolha. Simples, dupla (dois fios, colar oval) ou sem isolamento; de 0,25 a 50 mm², tubo de comprimento normal ou de 6 a 18 mm. Opcionalmente com o fio cravado, que na montagem fica solto para esticar, dobrar e ligar onde se quiser.",
+      "Tinned copper ferrule for flexible wire ends: smooth tube going into the terminal and plastic collar with flared mouth and conical neck, in the standard colour for the section (DIN or French code) or another. Single, twin (two wires, oval collar) or uninsulated; 0.25 to 50 mm², standard tube length or 6 to 18 mm. Optionally with the crimped wire, loose in the assembly to stretch, bend and connect anywhere.",
+      "Puntera de cobre estañado con collar de plástico en el color normalizado (DIN o francés), simple, doble o sin aislar, de 0,25 a 50 mm².",
+    ),
+    keywords: "ponteira ponteiras terminal tubular isolado fio cabo flexivel cravar borne colar cor din 46228 codigo frances simples dupla sem isolamento 0,5 0,75 1 1,5 2,5 4 6 10 16 25 35 50 mm2 wire ferrule end sleeve bootlace puntera",
+    web: t3("ponteira isolada para fio", "insulated wire ferrule", "puntera aislada"),
+    params: [
+      P.select("section", t3("Secção do fio", "Wire section", "Sección"), "1.5", Object.keys(FERRULE_SIZES).map((k): [string, T3] => [k, t3(`${k.replace(".", ",")} mm²`, `${k} mm²`, `${k.replace(".", ",")} mm²`)])),
+      P.select("type", t3("Tipo", "Type", "Tipo"), "single", [["single", t3("Simples (um fio)", "Single (one wire)", "Simple")], ["twin", t3("Dupla (dois fios)", "Twin (two wires)", "Doble")], ["bare", t3("Sem isolamento", "Uninsulated", "Sin aislar")]]),
+      P.select("code", t3("Código de cores", "Colour code", "Código de colores"), "din", [["din", t3("DIN", "DIN", "DIN")], ["fr", t3("Francês", "French", "Francés")]]),
+      P.select("ccol", t3("Cor do colar", "Collar colour", "Color del collar"), "auto", [["auto", t3("A da tabela", "From the code", "Según el código")], ["#1d1e20", t3("Preto", "Black", "Negro")], ["#c8322b", t3("Vermelho", "Red", "Rojo")], ["#2f5fd0", t3("Azul", "Blue", "Azul")], ["#9aa0a6", t3("Cinzento", "Grey", "Gris")], ["#f1f1ee", t3("Branco", "White", "Blanco")], ["#e3c021", t3("Amarelo", "Yellow", "Amarillo")], ["#e07a1f", t3("Laranja", "Orange", "Naranja")], ["#3c9a4a", t3("Verde", "Green", "Verde")], ["#7a4527", t3("Castanho", "Brown", "Marrón")], ["#7d4aa8", t3("Violeta", "Violet", "Violeta")], ["#8fc6e8", t3("Azul-claro", "Light blue", "Azul claro")], ["#2fb3a8", t3("Turquesa", "Turquoise", "Turquesa")], ["#ece4c8", t3("Marfim", "Ivory", "Marfil")]]),
+      P.select("len", t3("Comprimento do tubo", "Tube length", "Longitud del tubo"), "std", [["std", t3("Normal da secção", "Standard", "Normal")], ...["6", "8", "10", "12", "14", "16", "18"].map((k): [string, T3] => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)])]),
+      P.select("wire", t3("Fio cravado", "Crimped wire", "Cable crimpado"), "no", [["no", t3("Só a ponteira", "Ferrule only", "Solo la puntera")], ["yes", t3("Com fio (0,75 a 2,5 mm², simples)", "With wire (0.75 to 2.5 mm², single)", "Con cable")]]),
+      P.select("wcol", t3("Cor do fio", "Wire colour", "Color del cable"), "wire_black", [["wire_black", t3("Preto", "Black", "Negro")], ["wire_brown", t3("Castanho", "Brown", "Marrón")], ["wire_blue", t3("Azul", "Blue", "Azul")], ["wire_grey", t3("Cinzento", "Grey", "Gris")], ["wire_gy", t3("Verde-amarelo", "Green-yellow", "Verde-amarillo")], ["wire_red", t3("Vermelho", "Red", "Rojo")]]),
+      P.num("wlen", t3("Comprimento do fio", "Wire length", "Longitud del cable"), 300, "mm", 50, 5000, 10),
+    ],
+    ports: (p) => {
+      const F = ferruleDims(p);
+      return [eport("pin", "Ponta (entra no borne)", [F.L, 0, 0], [1, 0, 0], 0, F.rt * 2), eport("wire", "Entrada do fio", [-Math.max(F.Lc, 1.5), 0, 0], [-1, 0, 0], 0, F.id)];
+    },
+    leads: (p) => { const F = ferruleDims(p); return p.wire === "yes" && F.wire ? [{ port: "wire", name: "Fio", size: F.wire, line: String(p.wcol || "wire_black"), len: Math.max(50, Number(p.wlen) || 300) }] : []; },
+    color: "#1d1e20",
+    colorOf: (p) => ferruleDims(p).col,
+    mass: (p) => { const F = ferruleDims(p); return Math.round((F.rt * 2 * Math.PI * F.w * F.L * 8.9e-6 + (F.ins ? F.Dc ** 2 * F.Lc * 0.5e-6 : 0)) * 100000) / 100000; },
   },
   {
     id: "flare_union",
