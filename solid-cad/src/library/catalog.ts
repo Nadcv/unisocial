@@ -97,6 +97,12 @@ export function shutDims(p: Params) {
 }
 /** válvula de segurança: rosca de entrada → raio da rosca e escala do corpo */
 export const RV_CONN: Record<string, [number, number, string]> = { flare: [5.6, 0.8, '1/4"'], "3/8": [8.6, 1, '3/8"'], "1/2": [10.7, 1.15, '1/2"'], "3/4": [13.3, 1.35, '3/4"'], "1": [16.7, 1.6, '1-1/8"'] };
+/** válvula de segurança em ângulo (descarga para cima): eixo da entrada em X */
+export function avDims(p: Params) {
+  const [ti, k, tube] = RV_CONN[String(p.conn)] ?? RV_CONN["1/2"];
+  const Rb = ti + 8 * k, xo = 40 * k, ro = ti * 1.15 + 4 * k, yOut = Rb + 22 * k, L = 98 * k;
+  return { ti, k, tube, Rb, xo, ro, yOut, L, outTube: ({ flare: '3/8"', "3/8": '1/2"', "1/2": '3/4"', "3/4": '1-1/8"', "1": '1-3/8"' } as Record<string, string>)[String(p.conn)] ?? '3/4"' };
+}
 export function rvDims(p: Params) {
   const [ti, k, tube] = RV_CONN[String(p.conn)] ?? RV_CONN["1/2"];
   const yH = 14 * k, yH1 = yH + 10 * k, Rb = ti + 9 * k, yB = yH1 + 32 * k, yO = yH1 + 15 * k, xO = Rb + 14 * k, rO = ti * 1.1 + 6;
@@ -1288,6 +1294,29 @@ export const LIBRARY: LibDef[] = [
     },
     color: "#c8a23c",
     mass: (p) => Math.round(0.25 * rvDims(p).k ** 3 * 100) / 100,
+  },
+  {
+    id: "relief_valve_angle",
+    cat: "valves",
+    name: t3("Válvula de segurança de descarga em ângulo (realista)", "Angle relief (discharge) safety valve (realistic)", "Válvula de seguridad de descarga en ángulo (realista)"),
+    desc: t3(
+      "Válvula de segurança de latão em ângulo, como a montada no recipiente de líquido: entrada roscada macho na horizontal (1/4\" flare ou 3/8\" a 1\" NPT), colar quadrado marcado, corpo da mola comprido com tampa de borracha preta na ponta, saída de descarga para cima com nervura de reforço e rosca macho protegida por tampa de plástico (translúcida, vermelha ou sem tampa).",
+      "Brass angle safety relief valve as fitted on liquid receivers: horizontal male threaded inlet (1/4\" flare or 3/8\" to 1\" NPT), marked square collar, long spring body with black rubber end cap, upward discharge with reinforcing rib and male thread protected by a plastic cap (clear, red or none).",
+      "Válvula de seguridad de latón en ángulo: entrada roscada horizontal, cuerpo del muelle con tapón de goma, salida de descarga hacia arriba con rosca y tapón de plástico.",
+    ),
+    keywords: "valvula seguranca descarga angulo alivio pressao recipiente liquido deposito latao tampa plastico borracha safety relief valve discharge angle receiver psv seguridad",
+    web: t3("válvula de segurança em ângulo refrigeração", "angle safety relief valve refrigeration", "válvula de seguridad en ángulo"),
+    params: [
+      P.select("conn", t3("Entrada", "Inlet", "Entrada"), "1/2", [["flare", t3("1/4\" flare (7/16\" UNF)", "1/4\" flare (7/16\" UNF)", "1/4\" flare")], ["3/8", t3("3/8\" NPT", "3/8\" NPT", "3/8\" NPT")], ["1/2", t3("1/2\" NPT", "1/2\" NPT", "1/2\" NPT")], ["3/4", t3("3/4\" NPT", "3/4\" NPT", "3/4\" NPT")], ["1", t3("1\" NPT", "1\" NPT", "1\" NPT")]]),
+      P.select("set", t3("Pressão de calibração", "Set pressure", "Presión de tarado"), "28", ["15", "18", "22", "25", "28", "30", "33", "36", "45"].map((k): [string, T3] => [k, t3(`${k} bar`, `${k} bar`, `${k} bar`)])),
+      P.select("cap", t3("Tampa da descarga", "Discharge cap", "Tapón de descarga"), "clear", [["clear", t3("Plástico translúcido", "Clear plastic", "Plástico translúcido")], ["red", t3("Plástico vermelho", "Red plastic", "Plástico rojo")], ["none", t3("Sem tampa (rosca à vista)", "No cap (thread visible)", "Sin tapón")]]),
+    ],
+    ports: (p) => {
+      const V = avDims(p);
+      return [port("in", "Entrada (rosca macho)", [0, 0, 0], [-1, 0, 0], V.tube, 0), port("out", "Descarga (rosca macho)", [V.xo, V.yOut, 0], [0, 1, 0], V.outTube, 0)];
+    },
+    color: "#d4b04a",
+    mass: (p) => Math.round(0.2 * avDims(p).k ** 3 * 100) / 100,
   },
   {
     id: "vibration_eliminator",

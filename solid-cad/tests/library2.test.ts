@@ -32,6 +32,7 @@ const VARIANTS: [string, Params[]][] = [
   ["wall_elbow_tube", [{}, { size: '3/8"', thread: '3/4"', path: "40, 90, 30", R: 60 }, { path: "10" }, { path: "abc" }, { size: '1/8"', thread: '1/4"', path: "15,-170,15,170,15" }]],
   ["pipe_clamp_split", [{}, { bracket: "no", n: 1 }, { size: "custom", od: 60, n: 2 }, { size: '1/4"', n: 8, pitch: 20 }]],
   ["service_valve", [{}, { size: '3/8"', inlet: "odf", aux: "none", cap: "yes" }, { size: '1-5/8"' }]],
+  ["relief_valve_angle", [{}, { conn: "flare", cap: "none" }, { conn: "1", cap: "red" }, { conn: "3/8" }, { conn: "3/4" }]],
   ["safety_valve", [{}, { conn: "flare", cap: "none" }, { conn: "1", cap: "red" }, { conn: "3/8" }, { conn: "3/4" }]],
   ["fan_axial_real", [{}, { size: "300", blades: 3 }, { size: "custom", D: 1000, guard: "no" }]],
   ["scroll_real", [{}, { D: 180, H: 320, color: "#3d4650", suc: '1-1/8"' }]],

@@ -6,7 +6,7 @@ import * as R from "replicad";
 const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
-import { shutDims, rvDims } from "../library/catalog.ts";
+import { shutDims, rvDims, avDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
@@ -608,6 +608,33 @@ export const BUILDERS2: Record<string, Builder> = {
     if (V.aux) {
       out.push(cyl(8, [bx, 0, 0], [bx + 6, 0, 0]), hexAt(7.5, [bx + 6, 0, 0], [1, 0, 0], 5));
       out.push(tint(hexAt(9, [bx + 11, 0, 0], [1, 0, 0], V.xAux - bx - 13), BR), tint(cyl(7.5, [V.xAux - 2, 0, 0], [V.xAux, 0, 0]), BR));
+    }
+    return out;
+  },
+  relief_valve_angle: (p) => {
+    const V = avDims(p), { ti, k, Rb, xo, ro, yOut, L } = V, out: S[] = [];
+    const RUB = "#1c1d1f";
+    // entrada roscada (eixo X) com nariz flare ou rosca NPT
+    if (p.conn === "flare") out.push(revolveX([[0, 0], [0, 3], [3, ti - 0.6], [14 * k, ti - 0.6], [14 * k, 0]]));
+    else out.push(cyl(ti - 1, [0, 0, 0], [14 * k, 0, 0]));
+    for (let x = 2; x < 14 * k - 1; x += 2) out.push(pipe(ti, ti - 1.2, [x, 0, 0], [x + 1, 0, 0]));
+    // colar quadrado marcado e corpo da mola com rebordo
+    const c = ti + 6 * k;
+    out.push(box([14 * k, -c, -c], [30 * k, c, c]).intersect(cyl(c * 1.3, [14 * k - 1, 0, 0], [30 * k + 1, 0, 0])) as S);
+    out.push(box([18 * k, -c * 0.7, c - 0.01], [27 * k, c * 0.7, c + 0.6]), box([18 * k, c - 0.01, -c * 0.7], [27 * k, c + 0.6, c * 0.7]));
+    out.push(cyl(Rb, [30 * k, 0, 0], [L, 0, 0]), pipe(Rb + 1.2, Rb - 1, [L - 4 * k, 0, 0], [L, 0, 0]));
+    // tampa de borracha preta na ponta
+    out.push(tint(revolveX([[L - 2 * k, 0], [L - 2 * k, Rb * 0.72], [L + 3 * k, Rb * 0.7], [L + 5 * k, Rb * 0.5], [L + 5.5 * k, 0]]), RUB));
+    // saída de descarga para cima: pescoço, nervura, rosca macho
+    out.push(cyl(ro, [xo, 0, 0], [xo, Rb + 8 * k, 0]));
+    const rib = RP.draw([xo + ro * 0.6, Rb + 6 * k]).lineTo([xo + ro + 22 * k, Rb * 0.55]).lineTo([xo, Rb * 0.55]).close().sketchOnPlane("XY").extrude(5 * k) as S;
+    out.push(rib.translate([0, 0, -2.5 * k]) as S);
+    out.push(cyl(ro - 1.2, [xo, Rb + 8 * k, 0], [xo, yOut, 0]));
+    for (let y = Rb + 9 * k; y < yOut - 1; y += 2.2) out.push(pipe(ro + 0.4, ro - 1, [xo, y, 0], [xo, y + 1.1, 0]));
+    if (p.cap !== "none") {
+      const col = p.cap === "red" ? "#c63a32" : "#e1e7ea";
+      out.push(tint(pipe(ro + 6, ro + 0.4, [xo, Rb + 12 * k, 0], [xo, Rb + 14 * k, 0]), col));
+      out.push(tint(revolveY([[0, yOut + 8 * k], [ro + 3.5, yOut + 8 * k], [ro + 3.5, Rb + 14 * k], [ro + 0.4, Rb + 14 * k], [ro + 0.4, yOut + 6 * k], [0, yOut + 6 * k]], [xo, 0, 0]), col));
     }
     return out;
   },
