@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1294,6 +1294,60 @@ export const BUILDERS2: Record<string, Builder> = {
       out.push(tint(cyl(o / 2 + 3, [xh - Rh + 2, y, 0], [xh - Rh - 14, y, 0]), HDR));
       out.push(tint(pipe(o / 2 + 2.2, o / 2, [xh - Rh - 14, y, 0], [xh - Rh - 40, y, 0]), BLK));
       out.push(tint(pipe(o / 2, o / 2 - 0.9, [xh - Rh - 30, y, 0], [M.xP, y, 0]), COPPER));
+    }
+    return out;
+  },
+  eev_inline: (p) => {
+    const V = eeviDims(p), { D, Dc, Lc, yB, yTop, M, stud, oi, oo, Lt } = V, out: S[] = [];
+    const INOX = "#c6c9cc", DARK = "#4a4d51", BLK = "#1f2124", ZN = "#cfd3d7";
+    const R2 = D / 2, Rc = Dc / 2, rt = Math.min(R2 * 0.55, 7);
+    // colar de baixo (mais estreito) a fechar sobre o tubo de saída
+    out.push(tint(revolveY([[0, 0], [oo / 2 + 0.8, 0], [Rc - 1.2, 2.2], [Rc, 4], [Rc, Lc - 1], [Rc + 0.6, Lc], [0, Lc]]), INOX));
+    // anel de vedação escuro entre o colar e o corpo
+    out.push(tint(pipe(R2 - 0.3, Rc - 1, [0, Lc - 0.2, 0], [0, yB + 0.4, 0]), BLK));
+    // corpo hermético com topo boleado e saída para o perno
+    out.push(tint(revolveY([[0, yB], [R2 - 0.6, yB], [R2, yB + 0.8], [R2, yTop - rt], { mid: [R2 - rt * 0.29, yTop - rt * 0.29], arc: [R2 - rt, yTop] }, [M * 0.9, yTop], [M * 0.9, yTop + 1.2], [0, yTop + 1.2]]), INOX));
+    // duas cintas de soldadura com covas ovais à volta
+    for (const f of [0.5, 0.7]) {
+      const y = yB + V.L * f;
+      out.push(tint(pipe(R2 + 0.12, R2 - 0.4, [0, y - 0.5, 0], [0, y + 0.5, 0]), DARK));
+      for (let k = 0; k < 4; k++) {
+        const a = (k * 90 + 45) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+        out.push(tint(cyl(D * 0.07, [c * (R2 - 0.3), y, sn * (R2 - 0.3)], [c * (R2 + 0.15), y, sn * (R2 + 0.15)]), DARK));
+      }
+    }
+    // seta do sentido do fluxo gravada no colar (para baixo)
+    out.push(tint(box([-0.35, Lc * 0.3, Rc - 0.2], [0.35, Lc * 0.75, Rc + 0.12]), DARK));
+    for (const sg of [-1, 1]) out.push(tint(box([-0.35, Lc * 0.3, Rc - 0.2], [0.35, Lc * 0.3 + 3, Rc + 0.12]).rotate(sg * 35, [0, Lc * 0.3, 0], [0, 0, 1]) as S, DARK));
+    // perno roscado no topo
+    const pitch = M <= 5 ? 0.8 : 1;
+    out.push(tint(cyl(M / 2 - 0.15, [0, yTop + 1, 0], [0, yTop + stud - 0.5, 0]), ZN));
+    for (let y = yTop + 2.5; y < yTop + stud - 1; y += pitch) out.push(tint(pipe(M / 2 + 0.05, M / 2 - 0.2, [0, y, 0], [0, y + pitch * 0.45, 0]), "#aeb3b8"));
+    out.push(tint(revolveY([[0, yTop + stud - 0.6], [M / 2 - 0.15, yTop + stud - 0.6], [M / 2 - 0.7, yTop + stud], [0, yTop + stud]]), ZN));
+    // saída de cobre em baixo com boca alargada; entrada de cobre de lado no colar
+    out.push(tint(pipe(oo / 2, oo / 2 - 0.8, [0, 0.5, 0], [0, -Lt + 12, 0]), COPPER));
+    out.push(tint(revolveY([[oo / 2 - 0.8, -Lt + 12], [oo / 2, -Lt + 12], [oo / 2 + 0.9, -Lt + 9], [oo / 2 + 0.9, -Lt], [oo / 2 + 0.1, -Lt], [oo / 2 + 0.1, -Lt + 9], [oo / 2 - 0.8, -Lt + 11.2]]), COPPER));
+    out.push(tint(pipe(oi / 2, oi / 2 - 0.8, [-Rc + 1, V.yIn, 0], [-V.xIn, V.yIn, 0]), COPPER), tint(pipe(oi / 2 + 1.2, oi / 2, [-Rc + 0.5, V.yIn, 0], [-Rc - 2.5, V.yIn, 0]), "#c9a14a"));
+    if (V.stator !== "none") {
+      const { Rs, ys0, ysT, yCab } = V;
+      // estator preto: manga que enfia por cima do corpo, tampa com o furo do perno e nervuras
+      let st = revolveY([[R2 + 0.25, ys0], [Rs - 1.2, ys0], [Rs, ys0 + 1.2], [Rs, ysT - 2], [Rs - 2, ysT], [M / 2 + 0.4, ysT], [M / 2 + 0.4, yTop + 1.3], [R2 - rt + 0.5, yTop + 1.3], [R2 + 0.25, yTop - rt + 0.5]]);
+      for (let k = 0; k < 8; k++) st = st.cut(box([Rs - 0.6, ys0 + 5, -0.7], [Rs + 1, ysT - 8, 0.7]).rotate(k * 45 + 22.5, [0, 0, 0], [0, 1, 0]) as S) as S;
+      out.push(tint(st, BLK));
+      // porca e anilha no perno
+      out.push(tint(cyl(M * 0.95, [0, ysT, 0], [0, ysT + 0.8, 0]), ZN), tint(hexAt(M * 0.8, [0, ysT + 0.8, 0], [0, 1, 0], M * 0.8), ZN));
+      // saída do cabo / ficha de lado
+      out.push(tint(cyl(5.5, [Rs - 2, yCab, 0], [Rs + 6, yCab, 0]), BLK));
+      if (V.stator === "plug") {
+        out.push(tint(box([Rs + 6, yCab - 7, -6], [Rs + 15, yCab + 7, 6]), BLK));
+        let pl = box([Rs + 15, yCab - 6.5, -5.5], [Rs + 24, yCab + 6.5, 5.5]) as S;
+        pl = pl.cut(box([Rs + 17, yCab + 6, -3], [Rs + 22, yCab + 7, 3])) as S;
+        out.push(tint(pl, "#30343a"));
+        out.push(tint(cyl(2.9, [Rs + 24, yCab, 0], [Rs + 27, yCab, 0]), BLK));
+      } else {
+        out.push(tint(revolveY([[0, 0], [4.2, 0], [3.3, 6], [0, 6]]).rotate(-90, [0, 0, 0], [0, 0, 1]).translate([Rs + 6, yCab, 0]) as S, BLK));
+        out.push(tint(cyl(3, [Rs + 6, yCab, 0], [V.xCab, yCab, 0]), "#2b2d30"));
+      }
     }
     return out;
   },

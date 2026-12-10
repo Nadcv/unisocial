@@ -745,6 +745,18 @@ export function lightClampDims(p: Params) {
   return { d, M, wall, Hh, xb, W, T, stud, base, tb, yc, yTop, rec };
 }
 
+/** válvula de expansão eletrónica em linha, corpo hermético de inox: tamanho → [Ø corpo, comprimento do corpo, Ø colar, altura do colar, entrada, saída] */
+export const EEVI_SIZES: Record<string, [number, number, number, number, string, string]> = {
+  xs: [16, 70, 13, 22, '1/4"', '1/4"'], s: [18, 80, 15, 26, '1/4"', '3/8"'], m: [20, 90, 17, 30, '3/8"', '3/8"'], l: [24, 100, 20, 32, '3/8"', '1/2"'], xl: [28, 112, 24, 36, '1/2"', '5/8"'],
+};
+export function eeviDims(p: Params) {
+  const [D, L, Dc, Lc, i, o] = EEVI_SIZES[String(p.size)] ?? EEVI_SIZES.m;
+  const stator = String(p.stator ?? "cable"), yB = Lc + 1.2, yTop = yB + L, M = D <= 18 ? 5 : 6, stud = 13;
+  const Rs = D / 2 + Math.max(5, D * 0.3), ys0 = yB + L * 0.2, ysT = yTop + 3, yCab = ysT - 13;
+  const Lt = 42, xIn = Dc / 2 + 40, yIn = Lc * 0.45;
+  return { D, L, Dc, Lc, i, o, oi: odOf(i), oo: odOf(o), stator, yB, yTop, M, stud, Rs, ys0, ysT, yCab, Lt, xIn, yIn, xCab: Rs + (stator === "plug" ? 24 : 12) };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -1530,6 +1542,39 @@ export const LIBRARY2: LibDef[] = [
     },
     color: "#c9a548",
     mass: (p) => { const V = eevcDims(p); return Math.round((0.08 + (V.D / 30) ** 3 * 0.12 + (V.coil ? 0.15 : 0)) * 100) / 100; },
+  },
+  {
+    id: "eev_inline",
+    cat: "valves",
+    name: t3("Válvula de expansão eletrónica em linha, de inox, com estator", "Inline stainless electronic expansion valve with stator", "Válvula de expansión electrónica en línea de inox con estator"),
+    desc: t3(
+      "Válvula de expansão eletrónica de motor passo a passo, hermética, de corpo cilíndrico de inox: colar mais estreito em baixo com a seta do sentido do fluxo, anel de vedação, duas cintas de soldadura com covas ovais, topo boleado e perno roscado em cima onde aperta o estator. Saída de cobre em baixo com boca alargada para brasar e entrada de cobre de lado no colar. Estator preto que enfia por cima do corpo e aperta com porca, com cabo de 4 fios (que se estica e dobra na montagem) ou com ficha; ou só o corpo, como vem para brasar. Cinco tamanhos, de 1/4\" a 5/8\". Sem marca.",
+      "Hermetic stepper-motor electronic expansion valve with a stainless cylindrical body: narrower lower collar with the flow arrow, seal ring, two weld bands with oval dimples, rounded top and threaded stud where the stator is fastened. Copper outlet at the bottom with swaged end and copper inlet on the side of the collar. Black stator sliding over the body, fastened with a nut, with a 4-wire cable (stretches and bends in the assembly) or a plug; or body only, as supplied for brazing. Five sizes, 1/4\" to 5/8\". No brand.",
+      "Válvula de expansión electrónica hermética de inox con estator negro (cable o conector) o sin estator. Cinco tamaños de 1/4\" a 5/8\".",
+    ),
+    keywords: "valvula expansao eletronica electronica eev exv passo a passo stepper inox linha hermetica estator bobina cabo ficha perno roscado porca cobre brasar electronic expansion valve stainless inline stator",
+    web: t3("válvula de expansão eletrónica inox com estator", "stainless electronic expansion valve with stator", "válvula de expansión electrónica inox con estator"),
+    params: [
+      P.select("size", t3("Tamanho / ligações", "Size / connections", "Tamaño / conexiones"), "m", Object.entries(EEVI_SIZES).map(([k, v]): [string, T3] => {
+        const n = { xs: ["Mini", "Mini", "Mini"], s: ["Pequena", "Small", "Pequeña"], m: ["Média", "Medium", "Media"], l: ["Grande", "Large", "Grande"], xl: ["Muito grande", "Extra large", "Muy grande"] }[k] ?? [k, k, k];
+        return [k, t3(`${n[0]} · Ø${v[0]} mm · ${v[4]} × ${v[5]}`, `${n[1]} · Ø${v[0]} mm · ${v[4]} × ${v[5]}`, `${n[2]} · Ø${v[0]} mm · ${v[4]} × ${v[5]}`)];
+      })),
+      P.select("stator", t3("Estator", "Stator", "Estator"), "cable", [
+        ["cable", t3("Com estator e cabo de 4 fios", "With stator and 4-wire cable", "Con estator y cable")],
+        ["plug", t3("Com estator e ficha", "With stator and plug", "Con estator y conector")],
+        ["none", t3("Sem estator (só o corpo)", "No stator (body only)", "Sin estator")],
+      ]),
+      P.num("len", t3("Comprimento do cabo", "Cable length", "Longitud del cable"), 1000, "mm", 100, 10000, 50),
+    ],
+    ports: (p) => {
+      const V = eeviDims(p);
+      const ps = [port("in", `Entrada ${V.i} (brasar, de lado)`, [-V.xIn, V.yIn, 0], [-1, 0, 0], V.i, 0), port("out", `Saída ${V.o} (brasar, em baixo)`, [0, -V.Lt, 0], [0, -1, 0], V.o, 0)];
+      if (V.stator !== "none") ps.push(eport("motor", V.stator === "plug" ? "Ficha do estator (4 fios)" : "Cabo do estator (4 fios)", [V.xCab, V.yCab, 0], [1, 0, 0], 0, 6));
+      return ps;
+    },
+    leads: (p) => (String(p.stator ?? "cable") === "cable" ? [{ port: "motor", name: "Cabo do estator", size: "4x0.5", line: "control", len: Math.max(100, Number(p.len) || 1000) }] : []),
+    color: "#c3c6c9",
+    mass: (p) => { const V = eeviDims(p); return Math.round((0.06 + (V.D / 20) ** 2 * (V.L / 90) * 0.1 + (V.stator !== "none" ? 0.12 : 0)) * 100) / 100; },
   },
   {
     id: "membrane_grommet",
