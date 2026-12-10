@@ -1873,10 +1873,16 @@ export const BUILDERS2: Record<string, Builder> = {
     const col = String(p.color || "#c9cdd2");
     // filetes da rosca interior (anéis à vista no furo, sem operações booleanas para ser rápido)
     for (let y = yTh - 0.3; y > yB + (R.end === "closed" ? 1.6 : 0.4); y -= pitch) out.push(tint(pipe(rMin + 0.01, rMin - pitch * 0.3, [0, y - pitch * 0.45, 0], [0, y, 0]), col));
-    if (R.body === "knurl") {
-      // estrias longitudinais anti-rotação na parte de cima do corpo (nervuras salientes)
-      const n = Math.max(8, Math.round(D * 1.6)), y1 = R.fitted ? -t : 0, y0 = Math.max(yTh, y1 - Math.min(L * 0.5, D * 0.9));
-      for (let k = 0; k < n; k++) out.push(tint(box([r - 0.1, y0, -0.28], [r + 0.3, y1, 0.28]).rotate((360 * k) / n, [0, 0, 0], [0, 1, 0]) as S, col));
+    if (R.body === "knurl" || R.body === "knurl_full") {
+      // estrias longitudinais finas em V (anti-rotação): da cabeça até ~2/3 do corpo, ou em todo o corpo;
+      // cada estria é um prisma quadrado rodado 45° (aresta para fora) com a ponta de baixo a morrer no corpo
+      const n = Math.max(12, Math.round(D * 2.6)), s = Math.min(0.75, (Math.PI * D) / n * 0.62);
+      const y1 = R.fitted ? -t : (R.head === "csk" ? -hh : 0), yEnd = R.body === "knurl_full" ? yB + 1 : y1 - Math.max(L * 0.62, Math.min(L - 1, D * 0.9));
+      const y0 = Math.max(yB + 1, R.fitted ? Math.max(yEnd, -t - 0.01) : yEnd);
+      if (y1 - y0 > 0.5) for (let k = 0; k < n; k++) {
+        const rib = box([-s / 2, y0 + s, -s / 2], [s / 2, y1, s / 2]).fuse(box([-s / 2, y0, -s / 2], [s / 2, y0 + s, s / 2]).cut(box([-s, y0 - s * 2, s * 0.05], [s, y0 + s, s * 2]).rotate(-45, [0, y0 + s, 0], [1, 0, 0])) as S) as S;
+        out.push(tint(rib.rotate(45, [0, 0, 0], [0, 1, 0]).translate([r - s * 0.3, 0, 0]).rotate((360 * k) / n, [0, 0, 0], [0, 1, 0]) as S, col));
+      }
     }
     if (R.fitted) {
       // chapa com o furo (escareado para a cabeça de embeber)

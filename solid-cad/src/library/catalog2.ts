@@ -1192,7 +1192,7 @@ export const LIBRARY2: LibDef[] = [
     params: [
       P.select("size", t3("Rosca", "Thread", "Rosca"), "M6", Object.entries(RIVNUT_SIZES).map(([k, v]): [string, T3] => [k, t3(`${k} · furo Ø${v[0]}`, `${k} · Ø${v[0]} hole`, `${k} · agujero Ø${v[0]}`)])),
       P.select("head", t3("Cabeça", "Head", "Cabeza"), "flat", [["flat", t3("Plana", "Flat", "Plana")], ["reduced", t3("Reduzida (pequena)", "Reduced (small)", "Reducida")], ["csk", t3("De embeber (90°)", "Countersunk (90°)", "Avellanada (90°)")]]),
-      P.select("body", t3("Corpo", "Body", "Cuerpo"), "knurl", [["knurl", t3("Estriado", "Knurled", "Moleteado")], ["smooth", t3("Liso", "Smooth", "Liso")], ["hex", t3("Sextavado", "Hex", "Hexagonal")]]),
+      P.select("body", t3("Corpo", "Body", "Cuerpo"), "knurl", [["knurl", t3("Estriado (2/3 do corpo, ponta lisa)", "Knurled (upper 2/3, plain tail)", "Moleteado (2/3)")], ["knurl_full", t3("Estriado em todo o corpo", "Fully knurled", "Moleteado completo")], ["smooth", t3("Liso", "Smooth", "Liso")], ["hex", t3("Sextavado", "Hex", "Hexagonal")]]),
       P.select("end", t3("Ponta", "End", "Extremo"), "open", [["open", t3("Aberta", "Open", "Abierta")], ["closed", t3("Fechada (cega, estanque)", "Closed (blind, sealed)", "Ciega")]]),
       P.select("len", t3("Comprimento", "Length", "Longitud"), "std", [["std", t3("Normal da rosca", "Standard", "Normal")], ...["8", "10", "12", "14", "16", "18", "20", "25", "30"].map((k): [string, T3] => [k, t3(`${k} mm`, `${k} mm`, `${k} mm`)])]),
       P.select("fitted", t3("Montagem", "Mounting", "Montaje"), "no", [["no", t3("Solto", "Loose", "Suelto")], ["yes", t3("Cravado numa chapa", "Set in a sheet", "Colocado en chapa")]]),
