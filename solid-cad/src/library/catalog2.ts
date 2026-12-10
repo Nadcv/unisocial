@@ -757,6 +757,19 @@ export function eeviDims(p: Params) {
   return { D, L, Dc, Lc, i, o, oi: odOf(i), oo: odOf(o), stator, yB, yTop, M, stud, Rs, ys0, ysT, yCab, Lt, xIn, yIn, xCab: Rs + (stator === "plug" ? 24 : 12) };
 }
 
+/** porca flare SAE 45° forjada de latão: tubo → [sextavado entre faces, comprimento da porca curta, passo da rosca] (a rosca vem de SAE_FLARE) */
+export const FLARE_NUTS: Record<string, [number, number, number]> = {
+  '1/4"': [17, 14, 1.27], '5/16"': [19, 15, 1.27], '3/8"': [22, 17, 1.41], '1/2"': [26, 19.5, 1.59], '5/8"': [29, 22, 1.81], '3/4"': [36, 25, 1.81],
+};
+export function flareNutDims(p: Params) {
+  const sz = FLARE_NUTS[String(p.size)] ? String(p.size) : '1/4"', [F, L0, pitch] = FLARE_NUTS[sz];
+  const type = String(p.type ?? "short"), o = odOf(sz), Dt = SAE_FLARE[sz];
+  const H = type === "long" ? L0 * 1.55 : type === "cap" ? L0 * 0.95 : L0;
+  const hb = type === "long" ? H * 0.5 : H * 0.36; // parte de trás redonda
+  const tube = type !== "cap" && p.tube === "yes", len = Math.max(10, Math.min(2000, Number(p.len) || 80));
+  return { sz, F, L0, pitch, type, o, Dt, H, hb, tube, len };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -978,6 +991,39 @@ export const LIBRARY2: LibDef[] = [
     params: [P.size("size", L.size, '5/8"')],
     ports: (p) => [port("a", "Ligação", [odOf(p.size as string) * 0.9 + 8, 0, 0], [1, 0, 0], p.size as string, 0)],
     color: COPPER,
+  },
+  {
+    id: "flare_nut",
+    cat: "fittings",
+    name: t3("Porca flare de latão (SAE 45°)", "Brass flare nut (SAE 45°)", "Tuerca flare de latón (SAE 45°)"),
+    desc: t3(
+      "Porca flare forjada de latão como as reais: sextavado com os cantos chanfrados na boca, parte de trás redonda boleada onde entra o tubo, rosca interior UNF com filetes e assento cónico a 45°. Curta (normal), longa (anti-vibração, com pescoço comprido) ou tampão flare (fechado). Opcionalmente com o tubo de cobre abocardado lá dentro, no comprimento que quiser. Todas as medidas de 1/4\" a 3/4\".",
+      "Forged brass flare nut as in reality: hex with chamfered corners at the mouth, rounded back where the tube enters, internal UNF thread and 45° cone seat. Short (standard), long (anti-vibration, long neck) or flare cap (closed). Optionally with the flared copper tube inside at any length. Every size 1/4\" to 3/4\".",
+      "Tuerca flare forjada de latón: hexágono, parte trasera redondeada, rosca UNF interior y asiento a 45°. Corta, larga o tapón. De 1/4\" a 3/4\".",
+    ),
+    keywords: "porca flare abocardado latao forjada sae 45 rosca unf 7/16 1/2 5/8 3/4 7/8 curta longa anti vibracao tampao tampa fechada tubo cobre split ar condicionado flare nut cap brass tuerca",
+    web: t3("porca flare latão", "brass flare nut", "tuerca flare latón"),
+    params: [
+      P.select("size", t3("Medida do tubo", "Tube size", "Medida del tubo"), '3/8"', Object.entries(FLARE_NUTS).map(([k, v]): [string, T3] => {
+        const th = { '1/4"': '7/16"-20', '5/16"': '1/2"-20', '3/8"': '5/8"-18', '1/2"': '3/4"-16', '5/8"': '7/8"-14', '3/4"': '1 1/16"-14' }[k] ?? "";
+        return [k, t3(`${k} · rosca ${th} UNF · sextavado ${v[0]}`, `${k} · ${th} UNF thread · ${v[0]} hex`, `${k} · rosca ${th} UNF · hex ${v[0]}`)];
+      })),
+      P.select("type", t3("Tipo", "Type", "Tipo"), "short", [
+        ["short", t3("Curta (normal)", "Short (standard)", "Corta")],
+        ["long", t3("Longa (anti-vibração)", "Long (anti-vibration)", "Larga")],
+        ["cap", t3("Tampão flare (fechado)", "Flare cap (closed)", "Tapón flare")],
+      ]),
+      P.select("tube", t3("Tubo de cobre", "Copper tube", "Tubo de cobre"), "no", [["no", t3("Só a porca", "Nut only", "Solo la tuerca")], ["yes", t3("Com tubo abocardado", "With flared tube", "Con tubo abocardado")]]),
+      P.num("len", t3("Comprimento do tubo", "Tube length", "Longitud del tubo"), 80, "mm", 10, 2000, 5),
+    ],
+    ports: (p) => {
+      const N = flareNutDims(p);
+      const ps = [port("flare", `Rosca flare ${N.sz}`, [0, N.H, 0], [0, 1, 0], N.sz, 0)];
+      if (N.type !== "cap") ps.push(port("tube", `Tubo ${N.sz}`, [0, N.tube ? -N.len : 0, 0], [0, -1, 0], N.sz, 0));
+      return ps;
+    },
+    color: "#cfae4c",
+    mass: (p) => { const N = flareNutDims(p); return Math.round((N.F ** 2 * N.H * 0.866 * 8.5e-6 * 0.55 + (N.tube ? N.len * N.o * 0.00025 : 0)) * 1000) / 1000; },
   },
   {
     id: "flare_union",

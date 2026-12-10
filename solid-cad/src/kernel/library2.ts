@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1618,6 +1618,39 @@ export const BUILDERS2: Record<string, Builder> = {
   cap: (p, ports) => {
     const o = odOf(p.size as string), x = ports[0].pos[0];
     return [cyl(o / 2 + 1.2, [0, 0, 0], [x, 0, 0]).cut(cyl(o / 2, [1.5, 0, 0], [x + 1, 0, 0])) as S];
+  },
+  flare_nut: (p) => {
+    const N = flareNutDims(p), { F, pitch, type, o, Dt, H, hb } = N, out: S[] = [];
+    const BR = "#cfae4c";
+    const rc = F / Math.cos(Math.PI / 6) / 2, rf = F / 2; // raio aos cantos e às faces
+    const rBack = type === "cap" ? rf * 0.55 : Math.max(o / 2 + 1.6, rf * 0.55), ch = Math.min(1.4, H * 0.08);
+    // parte de trás redonda (boleada) a crescer até ao sextavado; boca com os cantos chanfrados
+    const prof: ([number, number] | { mid: [number, number]; arc: [number, number] })[] = [[0, 0], [rBack, 0]];
+    if (type === "long") prof.push([rf * 0.78, 0], [rf * 0.78, hb - rf * 0.25], { mid: [rf * 0.93, hb - rf * 0.08], arc: [rc, hb] });
+    else prof.push({ mid: [rBack + (rc - rBack) * 0.72, hb * 0.32], arc: [rc, hb] });
+    prof.push([rc, H - ch], [rf - 0.2, H], [0, H]);
+    let body = revolveY(prof as never);
+    const hx = R.drawPolysides(rc, 6).sketchOnPlane(new R.Plane([0, -1, 0], [1, 0, 0], [0, 1, 0])).extrude(H + 2) as S;
+    body = body.intersect(hx) as S;
+    // por dentro: furo do tubo, assento cónico a 45°, rosca UNF com filetes até à boca
+    const rMin = Dt / 2 - pitch * 0.6, rMaj = Dt / 2 + 0.05, yS = type === "cap" ? H * 0.28 : hb * 0.55;
+    const ySeat = yS + Math.max(0.5, rMin - (o / 2 + 0.2));
+    if (type === "cap") {
+      // tampão: fundo fechado com o cone macho no meio (onde veda)
+      body = body.cut(revolveY([[0, yS], [rMin, yS], [rMin, H + 1], [0, H + 1]])) as S;
+      out.push(tint(revolveY([[0, yS - 0.01], [rMin - 0.5, yS - 0.01], [o / 2 - 0.4, yS + (rMin - o / 2)], [0, yS + (rMin - o / 2)]]), BR));
+    } else {
+      body = body.cut(revolveY([[0, -1], [o / 2 + 0.2, -1], [o / 2 + 0.2, yS], [rMin, ySeat], [rMin, H + 1], [0, H + 1]])) as S;
+    }
+    for (let y = H - 0.6; y > ySeat + pitch; y -= pitch) body = body.cut(pipe(rMaj, rMin - 0.1, [0, y - pitch * 0.5, 0], [0, y, 0])) as S;
+    out.push(tint(body, BR));
+    if (N.tube) {
+      // tubo de cobre abocardado: a boca alarga a 45° e fica sentada no cone da porca
+      const ri = o / 2 - (o > 12 ? 1 : 0.8);
+      out.push(tint(pipe(o / 2, ri, [0, -N.len, 0], [0, yS, 0]), COPPER));
+      out.push(tint(revolveY([[ri, yS], [o / 2, yS], [rMin - 0.1, ySeat - 0.05], [rMin - 0.1, ySeat + 0.6], [rMin - 0.1 - (o / 2 - ri) * 1.4, ySeat + 0.6]]), COPPER));
+    }
+    return out;
   },
   flare_union: (p, ports) => {
     const o = odOf(p.size as string), x0 = ports[0].pos[0], x1 = ports[1].pos[0];
