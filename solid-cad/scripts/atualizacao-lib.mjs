@@ -86,3 +86,38 @@ export const isKept = (rel) => KEEP.includes(rel.split("/")[0]);
 export const PROGRAM_DIRS = ["src", "scripts", "tests", "public", "web", "desktop"];
 
 export const removable = (rel) => rel.includes("/") && PROGRAM_DIRS.includes(rel.split("/")[0]);
+
+const LOCKED = new Set(["EPERM", "EACCES", "EBUSY", "ENOTEMPTY"]);
+
+/**
+ * Põe a pasta `tmp` no lugar de `dir`. No Windows o antivírus (ou o indexador) fica
+ * uns segundos a ler os ficheiros acabados de escrever e a mudança de nome falha com
+ * EPERM/EBUSY: tenta de novo com pausas crescentes e, se continuar bloqueada, copia
+ * a pasta (a cópia não precisa de mudar o nome) e apaga a temporária quando puder.
+ */
+export async function placeDir(fs, tmp, dir, { tries = 8, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.renameSync(tmp, dir);
+      return "rename";
+    } catch (e) {
+      last = e;
+      if (!LOCKED.has(e?.code)) throw e;
+      await wait(250 * (i + 1));
+    }
+  }
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.cpSync(tmp, dir, { recursive: true, force: true });
+  } catch (e) {
+    throw new Error(`os ficheiros estão bloqueados por outro programa (antivírus?). Tente outra vez daqui a pouco. (${last?.message ?? e.message})`);
+  }
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  } catch {
+    /* fica para a próxima limpeza */
+  }
+  return "copy";
+}

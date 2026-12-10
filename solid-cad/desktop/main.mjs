@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { extractToken, newer, parseVersion, readTar, relPath } from "./lib/atualizacao-lib.mjs";
+import { extractToken, newer, parseVersion, placeDir, readTar, relPath } from "./lib/atualizacao-lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLED = path.join(HERE, "web");
@@ -143,20 +143,32 @@ async function install() {
       throw new Error(`a versão ${rel.version} ainda não tem a aplicação de computador publicada`);
     const name = `${rel.version}_${rel.sha.slice(0, 7)}`;
     const dir = path.join(webRoot(), name);
-    const tmp = dir + ".tmp";
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // um .tmp deixado por uma tentativa anterior ainda bloqueada: usa outro nome
+    let tmp = dir + ".tmp";
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } catch {
+      tmp = `${dir}.tmp${Date.now()}`;
+    }
     for (const [rel2, data] of files) {
       const full = path.join(tmp, ...rel2.split("/"));
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, data);
     }
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.renameSync(tmp, dir);
+    const how = await placeDir(fs, tmp, dir);
+    if (how === "copy") log("a pasta estava bloqueada (antivírus?): copiada em vez de mudar o nome");
     const before = version;
     fs.writeFileSync(path.join(webRoot(), "current.json"), JSON.stringify({ version: rel.version, dir: name, previous: readJson(path.join(webRoot(), "current.json")) }));
     // guarda só as 3 últimas
     const all = fs.readdirSync(webRoot()).filter((d) => d !== name && !d.endsWith(".json") && fs.statSync(path.join(webRoot(), d)).isDirectory()).sort();
-    for (const old of all.slice(0, Math.max(0, all.length - 2))) fs.rmSync(path.join(webRoot(), old), { recursive: true, force: true });
+    const tmps = all.filter((d) => d.includes(".tmp"));
+    const vers = all.filter((d) => !d.includes(".tmp"));
+    for (const old of [...tmps, ...vers.slice(0, Math.max(0, vers.length - 2))])
+      try {
+        fs.rmSync(path.join(webRoot(), old), { recursive: true, force: true });
+      } catch {
+        /* em uso ou bloqueada: fica para a próxima */
+      }
     pickRoot();
     log(`atualizado ${before} -> ${rel.version} (${rel.sha.slice(0, 7)})`);
     return { ok: true, log: `Atualização concluída: versão ${rel.version}.` };

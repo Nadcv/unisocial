@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync, gunzipSync } from "node:zlib";
 // @ts-ignore módulo JS do atualizador
-import { isKept, newer, removable, parseVersion, readTar, relPath } from "../scripts/atualizacao-lib.mjs";
+import { isKept, newer, removable, parseVersion, placeDir, readTar, relPath } from "../scripts/atualizacao-lib.mjs";
 
 function tarEntry(name: string, data: string, type = "0"): Buffer {
   const body = Buffer.from(data);
@@ -65,4 +65,35 @@ test("chave: aceita ficheiro com BOM, espaços, linhas a mais e texto à volta",
   assert.equal(extractToken("ghp_" + "a".repeat(36)), "ghp_" + "a".repeat(36));
   assert.equal(extractToken("\n  abc123  \n"), "abc123");
   assert.equal(extractToken(""), "");
+});
+
+test("placeDir: tenta de novo quando o Windows bloqueia a pasta e acaba por copiar", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "place-"));
+  const mk = (n: string) => {
+    const d = path.join(base, n);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "index.html"), n);
+    return d;
+  };
+  const wait = async () => {};
+  // mudança de nome normal
+  assert.equal(await placeDir(fs, mk("a.tmp"), path.join(base, "a"), { wait }), "rename");
+  assert.equal(fs.readFileSync(path.join(base, "a", "index.html"), "utf8"), "a.tmp");
+  // bloqueada duas vezes (antivírus) e depois passa
+  let n = 0;
+  const flaky = { ...fs, renameSync: (a: string, b: string) => (n++ < 2 ? (() => { throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); })() : fs.renameSync(a, b)) };
+  assert.equal(await placeDir(flaky, mk("b.tmp"), path.join(base, "b"), { wait }), "rename");
+  assert.equal(n, 3);
+  // sempre bloqueada: copia
+  const locked = { ...fs, renameSync: () => { throw Object.assign(new Error("EPERM"), { code: "EPERM" }); } };
+  assert.equal(await placeDir(locked, mk("c.tmp"), path.join(base, "c"), { wait, tries: 3 }), "copy");
+  assert.equal(fs.readFileSync(path.join(base, "c", "index.html"), "utf8"), "c.tmp");
+  assert.ok(!fs.existsSync(path.join(base, "c.tmp")));
+  // outro erro não é escondido
+  const other = { ...fs, renameSync: () => { throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); } };
+  await assert.rejects(placeDir(other, mk("d.tmp"), path.join(base, "d"), { wait }), /ENOSPC/);
+  fs.rmSync(base, { recursive: true, force: true });
 });
