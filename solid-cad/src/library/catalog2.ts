@@ -592,6 +592,17 @@ export function scrollDims(p: Params) {
   const yb = 22, yw = 0.58 * H, yS = Math.max(yw + 20, H - 0.55 * R);
   return { D, H, R, os, od, yb, yw, yS, ySuc: 0.36 * H, yTerm: 0.5 * H, yTop: H, suc: m ? m[2] : String(p.suc), dis: m ? m[3] : String(p.dis) };
 }
+/** bateria de microcanais de alumínio: face em XY (largura X, altura Y), profundidade em Z; coletores verticais nas pontas */
+export const MCHX_SIZES = ["400x400", "500x500", "600x600", "800x600", "800x800", "1000x800", "1000x1000", "1200x1000", "1400x1200", "1600x1200", "2000x1200"];
+export function mchxDims(p: Params) {
+  const [w0, h0] = String(p.size).split("x").map(Number);
+  const W = p.size === "custom" ? Math.max(200, Math.min(3000, Number(p.W) || 800)) : w0 || 800;
+  const H = p.size === "custom" ? Math.max(200, Math.min(2000, Number(p.H) || 800)) : h0 || 800;
+  const Dp = Number(p.depth) || 20, Rh = Math.max(11, Dp * 0.75), fr = 30; // fr: altura dos perfis de cima e de baixo
+  const pitch = Math.max(10, (H - 2 * fr) / 110), nt = Math.max(4, Math.floor((H - 2 * fr) / pitch));
+  const oi = odOf(p.inl as string), oo = odOf(p.out as string), xh = -W / 2 - Rh; // eixo do coletor da esquerda
+  return { W, H, Dp, Rh, fr, pitch, nt, oi, oo, xh, yIn: H - fr - 40, yOut: fr + 40, xP: xh - Rh - 70 };
+}
 /** válvula de expansão eletrónica de corpo cilíndrico: orifício → Ø corpo, Ø caneca, altura caneca, entrada, saída */
 export const EEVC_SIZES: Record<string, [number, number, number, string, string]> = {
   "1.0": [22, 18, 52, '1/4"', '1/4"'], "1.8": [24, 18, 52, '3/8"', '3/8"'], "2.4": [26, 20, 56, '3/8"', '1/2"'], "3.2": [28, 20, 56, '1/2"', '1/2"'],
@@ -1390,6 +1401,28 @@ export const LIBRARY2: LibDef[] = [
     ports: (p) => { const F = drierDims(p); return [port("in", "Entrada", [-F.half, 0, 0], [-1, 0, 0], p.size as string, 0), port("out", "Saída", [F.half, 0, 0], [1, 0, 0], p.size as string, 0)]; },
     color: "#1d1f22",
     mass: (p) => { const F = drierDims(p); return Math.round((0.25 + (F.D * F.Lc) / 25000) * 100) / 100; },
+  },
+  {
+    id: "mchx_coil",
+    cat: "condensers",
+    name: t3("Bateria de microcanais em alumínio (condensador / evaporador, realista)", "Aluminium microchannel coil (condenser / evaporator, realistic)", "Batería de microcanales de aluminio (condensador / evaporador)"),
+    desc: t3("Permutador de microcanais todo em alumínio como o das unidades condensadoras: tubos planos horizontais com alhetas em persiana entre eles, dois coletores redondos verticais nas pontas, perfis de chapa em cima e em baixo com furos de fixação, entrada em cima e saída em baixo no coletor da esquerda com transição cobre-alumínio e manga termorretrátil preta. Serve como condensador ou evaporador. Tamanhos de 400 × 400 a 2000 × 1200 mm ou à medida, profundidade 16/20/26 mm.", "All-aluminium microchannel heat exchanger as in condensing units: horizontal flat tubes with louvred fins between them, two vertical round headers at the ends, sheet profiles top and bottom with fixing holes, inlet top and outlet bottom on the left header with copper-aluminium transition and black heat-shrink sleeve. Works as condenser or evaporator. Sizes 400 × 400 to 2000 × 1200 mm or custom, depth 16/20/26 mm.", "Batería de microcanales de aluminio: tubos planos, aletas, colectores, perfiles y conexiones; condensador o evaporador."),
+    keywords: "bateria microcanais microcanal microchannel mchx aluminio condensador evaporador permutador alhetas tubos planos coletor colector unidade condensadora serpentina coil condenser evaporator",
+    web: t3("bateria de microcanais alumínio", "aluminium microchannel coil", "batería de microcanales"),
+    params: [
+      P.select("size", t3("Tamanho (largura × altura)", "Size (width × height)", "Tamaño (ancho × alto)"), "800x800", [...MCHX_SIZES.map((k): [string, T3] => [k, t3(k.replace("x", " × ") + " mm", k.replace("x", " × ") + " mm", k.replace("x", " × ") + " mm")]), ["custom", t3("À medida", "Custom", "A medida")]]),
+      P.num("W", t3("Largura (à medida)", "Width (custom)", "Ancho (a medida)"), 800, "mm", 200, 3000, 10),
+      P.num("H", t3("Altura (à medida)", "Height (custom)", "Alto (a medida)"), 800, "mm", 200, 2000, 10),
+      P.select("depth", t3("Profundidade", "Depth", "Profundidad"), "20", [["16", t3("16 mm", "16 mm", "16 mm")], ["20", t3("20 mm", "20 mm", "20 mm")], ["26", t3("26 mm", "26 mm", "26 mm")]]),
+      P.size("inl", t3("Entrada (em cima)", "Inlet (top)", "Entrada (arriba)"), '7/8"'),
+      P.size("out", t3("Saída (em baixo)", "Outlet (bottom)", "Salida (abajo)"), '5/8"'),
+    ],
+    ports: (p) => {
+      const M = mchxDims(p);
+      return [port("in", "Entrada (coletor, em cima)", [M.xP, M.yIn, 0], [-1, 0, 0], p.inl as string, 0), port("out", "Saída (coletor, em baixo)", [M.xP, M.yOut, 0], [-1, 0, 0], p.out as string, 0)];
+    },
+    color: "#b9bdc1",
+    mass: (p) => { const M = mchxDims(p); return Math.round((M.W * M.H * M.Dp * 0.35e-6 + 1) * 10) / 10; },
   },
   {
     id: "eev_cyl",

@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { shutDims, rvDims, avDims, glandDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, eevcDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, eevcDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -858,6 +858,36 @@ export const BUILDERS2: Record<string, Builder> = {
     if (p.panel === "yes") out.push(tint(box([-SW * 1.3, -t, -SW * 1.3], [SW * 1.3, 0, SW * 1.3]).cut(cyl(d / 2 + 0.3, [0, -t - 1, 0], [0, 1, 0])) as S, "#d4d7da"));
     // cabo a passar
     if (G.showCable) out.push(tint(cyl(rc, [0, -Lt - 35, 0], [0, G.yEnd, 0]), CAB));
+    return out;
+  },
+  mchx_coil: (p) => {
+    const M = mchxDims(p), { W, H, Dp, Rh, fr, pitch, nt, oi, oo, xh } = M, out: S[] = [];
+    const FIN = "#a3a8ad", HDR = "#c6c9cc", FRAME = "#dfe1e2", BLK = "#1d1e20";
+    // massa de alhetas (recuada) e tubos planos salientes à frente e atrás
+    out.push(tint(box([-W / 2, fr, -Dp / 2 + 0.6], [W / 2, H - fr, Dp / 2 - 0.6]), FIN));
+    const th = Math.min(2.2, pitch * 0.25);
+    for (let k = 0; k <= nt; k++) {
+      const y = fr + k * ((H - 2 * fr) / nt);
+      out.push(box([-W / 2, y - th / 2, -Dp / 2], [W / 2, y + th / 2, Dp / 2]));
+    }
+    // coletores redondos verticais com tampas
+    for (const sx of [-1, 1]) {
+      const x = sx * (W / 2 + Rh);
+      out.push(tint(cyl(Rh, [x, fr - 12, 0], [x, H - fr + 12, 0]), HDR), tint(cyl(Rh * 0.85, [x, fr - 16, 0], [x, fr - 12, 0]), HDR), tint(cyl(Rh * 0.85, [x, H - fr + 12, 0], [x, H - fr + 16, 0]), HDR));
+      out.push(tint(box([Math.min(x, sx * W / 2), fr, -Dp / 2 + 2], [Math.max(x, sx * W / 2), H - fr, Dp / 2 - 2]), HDR));
+    }
+    // perfis de chapa em C em cima e em baixo, com furos de fixação
+    for (const [y0, y1] of [[0, fr - 2], [H - fr + 2, H]]) {
+      let pr = box([xh - Rh - 6, y0, -Dp / 2 - 6], [-xh + Rh + 6, y1, Dp / 2 + 6]).cut(box([xh - Rh - 7, y0 + 1.5, -Dp / 2 - 4.5], [-xh + Rh + 7, y1 - 1.5, Dp / 2 + 7])) as S;
+      for (let x = -W / 2 + 40; x <= W / 2 - 40; x += Math.max(150, (W - 80) / 6)) pr = pr.cut(cyl(3.2, [x, (y0 + y1) / 2, -Dp / 2 - 7], [x, (y0 + y1) / 2, -Dp / 2 - 4])) as S;
+      out.push(tint(pr, FRAME));
+    }
+    // ligações no coletor da esquerda: bossa de alumínio, transição cobre-alumínio com manga preta, tubo de cobre
+    for (const [y, o] of [[M.yIn, oi], [M.yOut, oo]] as [number, number][]) {
+      out.push(tint(cyl(o / 2 + 3, [xh - Rh + 2, y, 0], [xh - Rh - 14, y, 0]), HDR));
+      out.push(tint(pipe(o / 2 + 2.2, o / 2, [xh - Rh - 14, y, 0], [xh - Rh - 40, y, 0]), BLK));
+      out.push(tint(pipe(o / 2, o / 2 - 0.9, [xh - Rh - 30, y, 0], [M.xP, y, 0]), COPPER));
+    }
     return out;
   },
   eev_cyl: (p) => {
