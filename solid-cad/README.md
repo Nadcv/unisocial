@@ -123,6 +123,14 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 
 **1.109** — Bornes de ligação: nova opção «2 push-in do mesmo lado + ficha» em «Ligações por borne». Tem duas entradas push-in de um lado, cada uma com o seu botão laranja; do outro lado fica o poço da ficha com o pino. Com o lado aberto, vê-se o fundo de chapa estanhada atrás das duas molas e a barra em degrau até ao pino.
 
+**1.110** — Biblioteca → A minha biblioteca: passa a importar **IFC** (exportado do CYPE, Revit, ArchiCAD, Tekla…), **STL** e **OBJ**, além de STEP e ZIP.
+- Cada elemento do IFC fica como sub-peça, com o seu nome. Com «Abrir como montagem editável», cada elemento vira um componente.
+- As medidas passam para milímetros e o eixo Z do IFC fica para cima, como no SolidCAD.
+- Os triângulos que estão no mesmo plano juntam-se em faces, para o modelo ficar leve. Os modelos demasiado grandes são recusados com uma explicação.
+- **Importação em lote**: escolher vários ficheiros de uma vez ou uma pasta inteira (também se pode arrastar a pasta). Os IFC, STL e OBJ dentro de ZIPs também entram.
+- A categoria de cada modelo é adivinhada pelo nome do ficheiro e da pasta. Os modelos repetidos são ignorados e no fim aparece um resumo (guardados, já existiam, com erro).
+- A lista fica agrupada por categoria, e a categoria pode ser mudada no botão de editar.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

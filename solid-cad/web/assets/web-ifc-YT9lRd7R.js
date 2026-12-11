@@ -1,0 +1,1 @@
+var e=new URL(`web-ifc-BG1XLOdm.wasm`,import.meta.url).href;export{e as default};

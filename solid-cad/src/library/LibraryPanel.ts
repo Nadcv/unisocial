@@ -2,12 +2,12 @@
 // fabricantes ou de qualquer site) e pesquisa de modelos 3D na internet — em PT, EN e ES.
 
 import type { PartDoc } from "../core/types.ts";
-import { h, icon, pickFile, toast } from "../ui/dom.ts";
+import { h, icon, toast } from "../ui/dom.ts";
 import { fmt } from "../core/math.ts";
 import { TUBE_SIZES } from "../piping/catalog.ts";
 import type { Kernel } from "../kernel/client.ts";
 import { CATEGORIES, LANGS, SHOP_SOURCES, WEB_SOURCES, buyQuery, defaultParams, libPorts, searchLibrary, fold, type CategoryId, type Lang, type LibDef, type Params, type T3 } from "./catalog.ts";
-import { MODEL_ACCEPT, deleteUserLib, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
+import { MODEL_ACCEPT, deleteUserLib, guessCategory, listUserLib, modelsFromFile, modelsFromUrl, saveUserLib, stepErrorText, type UserLibEntry } from "./userlib.ts";
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
 import { splitAny } from "./splitModel.ts";
 import { createPreview } from "./preview.ts";
@@ -31,8 +31,16 @@ const UI = {
   buy: t3("Onde comprar", "Where to buy", "Dónde comprar"),
   buyHow: t3("Abre no browser a pesquisa da peça com as medidas escolhidas: lojas com preço, armazenistas do ramo, fornecedores perto de si no mapa e fichas técnicas. Pode corrigir o texto antes.", "Opens a browser search for the part with the chosen sizes: shops with prices, trade wholesalers, suppliers near you on the map and datasheets. You can edit the text first.", "Abre en el navegador la búsqueda de la pieza con las medidas elegidas: tiendas con precio, almacenistas, proveedores cercanos y fichas técnicas."),
   findOnline: t3("Procurar modelo do fabricante", "Find manufacturer model", "Buscar modelo del fabricante"),
-  drop: t3("Arraste para aqui ficheiros STEP (.step/.stp) ou ZIP descarregados de qualquer site", "Drop STEP (.step/.stp) or ZIP files downloaded from any website here", "Arrastre aquí archivos STEP (.step/.stp) o ZIP descargados de cualquier sitio"),
-  chooseFile: t3("Escolher ficheiro…", "Choose file…", "Elegir archivo…"),
+  drop: t3("Arraste para aqui ficheiros STEP (.step/.stp), IFC (CYPE, Revit, ArchiCAD…), STL, OBJ ou ZIP — vários de uma vez ou uma pasta inteira", "Drop STEP (.step/.stp), IFC (CYPE, Revit, ArchiCAD…), STL, OBJ or ZIP files here — several at once or a whole folder", "Arrastre aquí archivos STEP, IFC (CYPE, Revit, ArchiCAD…), STL, OBJ o ZIP — varios a la vez o una carpeta entera"),
+  chooseFile: t3("Escolher ficheiros…", "Choose files…", "Elegir archivos…"),
+  chooseFolder: t3("Escolher pasta…", "Choose folder…", "Elegir carpeta…"),
+  batch: t3("A importar", "Importing", "Importando"),
+  batchDone: t3("Importação terminada", "Import finished", "Importación terminada"),
+  saved: t3("guardado(s)", "saved", "guardado(s)"),
+  skipped: t3("já existiam", "already there", "ya existían"),
+  failed: t3("com erro", "with errors", "con error"),
+  cat: t3("Categoria", "Category", "Categoría"),
+  other: t3("Outros", "Other", "Otros"),
   url: t3("…ou cole o endereço direto do ficheiro", "…or paste the direct file address", "…o pegue la dirección directa del archivo"),
   download: t3("Descarregar", "Download", "Descargar"),
   emptyMine: t3("Ainda não tem modelos. Procure-os na internet, descarregue o STEP e arraste-o para aqui.", "No models yet. Find them on the web, download the STEP and drop it here.", "Aún no tiene modelos. Búsquelos en internet, descargue el STEP y arrástrelo aquí."),
@@ -82,6 +90,7 @@ export interface LibraryOptions {
 
 export function openLibrary(opts: LibraryOptions) {
   let lang: Lang = getLang();
+  const catName = (c: string) => CATEGORIES.find((x) => x.id === c)?.name[lang] ?? L("other");
   let tab = opts.tab ?? "catalog";
   let q = opts.query ?? "";
   let cat: CategoryId | "" = "";
@@ -126,40 +135,107 @@ export function openLibrary(opts: LibraryOptions) {
     close();
   }
 
-  async function importModels(list: { name: string; text: string }[], source: string) {
+  /** Guarda os modelos na biblioteca: categoria adivinhada pelo nome/pasta, sem repetir os que já lá estão. */
+  async function importModels(list: { name: string; text: string; path?: string; from?: string }[], source: string, tally?: { ok: number; dup: number; bad: number }) {
+    const t = tally ?? { ok: 0, dup: 0, bad: 0 };
+    if (!mine.length) await refreshMine();
     for (const m of list) {
+      const name = m.name.replace(/\.(step|stp|p21)$/i, "");
+      if (mine.some((x) => x.name === name && x.step.length === m.text.length)) {
+        t.dup++;
+        continue;
+      }
       try {
         const faces = await opts.kernel.checkStep(m.text);
         const entry: UserLibEntry = {
           id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          name: m.name.replace(/\.(step|stp|p21)$/i, ""),
-          category: "other",
+          name,
+          category: guessCategory(name, m.path, source),
           step: m.text,
           ports: [],
           color: "#9aa4ad",
-          source,
+          source: m.from ? `${source} (${m.from})` : source,
           created: new Date().toISOString(),
         };
         await saveUserLib(entry);
-        toast(`${L("imported")}: ${entry.name} (${faces} faces)`, "ok");
+        mine.push(entry);
+        t.ok++;
+        if (!tally) toast(`${L("imported")}: ${entry.name} (${faces} faces${m.from ? ", " + m.from : ""})`, "ok");
       } catch (e) {
+        t.bad++;
         toast(`${m.name}: ${stepErrorText(e)}`, "error");
       }
     }
-    tab = "mine";
-    await refreshMine();
-    render();
+    if (!tally) {
+      tab = "mine";
+      await refreshMine();
+      render();
+    }
   }
 
+  const MODEL_RE = /\.(step|stp|p21|stpz|stepz|gz|zip|ifc|stl|obj)$/i;
+
+  /** Vários ficheiros (ou uma pasta inteira): importa um a um e no fim diz quantos ficaram. */
   async function handleFiles(files: FileList | File[]) {
-    for (const f of Array.from(files)) {
+    const all = Array.from(files).filter((f) => MODEL_RE.test(f.name));
+    if (!all.length) return toast(L("emptyMine"), "error");
+    const t = { ok: 0, dup: 0, bad: 0 };
+    const many = all.length > 1;
+    for (let i = 0; i < all.length; i++) {
+      const f = all[i];
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      if (many) toast(`${L("batch")} ${i + 1}/${all.length}: ${f.name}`);
       try {
         const list = await modelsFromFile(f.name, await f.arrayBuffer());
-        await importModels(list, f.name);
+        await importModels(list.map((m) => ({ ...m, path: `${rel} ${m.path ?? ""}` })), f.name, many ? t : undefined);
       } catch (e) {
+        t.bad++;
         toast(`${f.name}: ${(e as Error).message}`, "error");
       }
     }
+    if (many) {
+      toast(`${L("batchDone")}: ${t.ok} ${L("saved")}${t.dup ? `, ${t.dup} ${L("skipped")}` : ""}${t.bad ? `, ${t.bad} ${L("failed")}` : ""}.`, t.ok ? "ok" : "error");
+      tab = "mine";
+      await refreshMine();
+      render();
+    }
+  }
+
+  /** Escolher vários ficheiros ou uma pasta (com as subpastas). */
+  function pickMany(folder: boolean) {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.multiple = true;
+    if (folder) (inp as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
+    else inp.accept = MODEL_ACCEPT;
+    inp.onchange = () => inp.files && handleFiles(inp.files);
+    inp.click();
+  }
+
+  /** Ficheiros largados: entra também nas pastas arrastadas. */
+  async function droppedFiles(dt: DataTransfer): Promise<File[]> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const entries = Array.from(dt.items ?? []).map((it) => (it as any).webkitGetAsEntry?.()).filter(Boolean);
+    if (!entries.length) return Array.from(dt.files);
+    const out: File[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const walk = async (en: any, path: string): Promise<void> => {
+      if (en.isFile) {
+        const f: File = await new Promise((res, rej) => en.file(res, rej));
+        Object.defineProperty(f, "webkitRelativePath", { value: path + f.name });
+        out.push(f);
+      } else if (en.isDirectory) {
+        const rd = en.createReader();
+        for (;;) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const batch: any[] = await new Promise((res, rej) => rd.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const c of batch) await walk(c, path + en.name + "/");
+        }
+      }
+    };
+    for (const en of entries) await walk(en, "");
+    return out;
   }
 
   box.addEventListener("dragover", (e) => {
@@ -170,7 +246,8 @@ export function openLibrary(opts: LibraryOptions) {
   box.addEventListener("drop", (e) => {
     e.preventDefault();
     box.classList.remove("dragging");
-    if (e.dataTransfer?.files.length) handleFiles(e.dataTransfer.files);
+    const dt = e.dataTransfer;
+    if (dt?.items?.length || dt?.files.length) void droppedFiles(dt).then(handleFiles);
   });
 
   function header() {
@@ -400,13 +477,11 @@ export function openLibrary(opts: LibraryOptions) {
           "button",
           {
             class: "btn primary",
-            onclick: async () => {
-              const f = await pickFile(MODEL_ACCEPT);
-              if (f) handleFiles([f]);
-            },
+            onclick: () => pickMany(false),
           },
           L("chooseFile"),
         ),
+        h("button", { class: "btn", onclick: () => pickMany(true) }, L("chooseFolder")),
       ),
       h(
         "div",
@@ -432,7 +507,10 @@ export function openLibrary(opts: LibraryOptions) {
       h("div", { class: "muted", style: "font-size:12px" }, L("url")),
     );
     const words = fold(q).split(/\s+/).filter(Boolean);
-    const list = mine.filter((e) => words.every((w) => fold(`${e.name} ${e.manufacturer ?? ""} ${e.reference ?? ""}`).includes(w)));
+    const order = (c: string) => (c === "other" ? 999 : CATEGORIES.findIndex((x) => x.id === c));
+    const list = mine
+      .filter((e) => words.every((w) => fold(`${e.name} ${e.manufacturer ?? ""} ${e.reference ?? ""} ${catName(e.category)}`).includes(w)))
+      .sort((a, b) => order(a.category) - order(b.category) || a.name.localeCompare(b.name));
     const items = h("div", { class: "lib-mine" });
     if (!list.length) items.append(h("div", { class: "msg info" }, L("emptyMine")));
     for (const e of list)
@@ -445,7 +523,7 @@ export function openLibrary(opts: LibraryOptions) {
             "span",
             { style: "flex:1" },
             h("b", {}, e.name),
-            h("small", {}, `${e.reference ? e.reference + " · " : ""}${e.ports.length} ${L("ports").toLowerCase()} · ${(e.step.length / 1024).toFixed(0)} KB${e.source ? " · " + e.source.slice(0, 60) : ""}`),
+            h("small", {}, `${catName(e.category)} · ${e.reference ? e.reference + " · " : ""}${e.ports.length} ${L("ports").toLowerCase()} · ${(e.step.length / 1024).toFixed(0)} KB${e.source ? " · " + e.source.slice(0, 60) : ""}`),
           ),
           h("button", { class: "btn primary", title: L("asAssemblyTip"), onclick: () => insertSplit(e) }, icon("assembly", 16), L("asAssembly")),
           h("button", { class: "btn", onclick: () => insert(userLibPart(e, opts.assemblyId ?? undefined)) }, opts.assemblyId ? L("insertAsm") : L("insertPart")),
@@ -459,7 +537,11 @@ export function openLibrary(opts: LibraryOptions) {
                 if (name === null) return;
                 const ref = prompt(L("codeQ"), e.reference ?? "");
                 if (ref === null) return;
-                await saveUserLib({ ...e, name: name.trim() || e.name, reference: ref.trim() || undefined });
+                const opts2 = [...CATEGORIES.map((c) => c.name[lang]), L("other")];
+                const cq = prompt(`${L("cat")}:\n${opts2.map((c, i) => `${i + 1}. ${c}`).join("\n")}`, String((CATEGORIES.findIndex((c) => c.id === e.category) + 1 || opts2.length)));
+                const ci = cq === null ? -1 : Number(cq) - 1;
+                const category = ci >= 0 && ci < CATEGORIES.length ? CATEGORIES[ci].id : ci === CATEGORIES.length ? "other" : e.category;
+                await saveUserLib({ ...e, name: name.trim() || e.name, reference: ref.trim() || undefined, category });
                 refreshMine();
               },
             },

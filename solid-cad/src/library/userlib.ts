@@ -50,6 +50,10 @@ export const deleteUserLib = (id: string) => tx("readwrite", (s) => s.delete(id)
 export interface FoundModel {
   name: string;
   text: string;
+  /** pasta de onde veio (dentro do ZIP ou da pasta escolhida), para adivinhar a categoria */
+  path?: string;
+  /** como foi convertido (IFC, STL, OBJ) */
+  from?: string;
 }
 
 const isStepName = (n: string) => /\.(step|stp|p21)$/i.test(n);
@@ -81,7 +85,7 @@ export async function stepsFromZip(buf: ArrayBuffer, depth = 0): Promise<FoundMo
     const local = dv.getUint32(p + 42, true);
     const name = dec.decode(new Uint8Array(buf, p + 46, nlen));
     p += 46 + nlen + xlen + clen;
-    const nested = depth < 2 && /\.(zip|stpz|stepz|gz)$/i.test(name);
+    const nested = depth < 2 && /\.(zip|stpz|stepz|gz|ifc|stl|obj)$/i.test(name);
     if (!isStepName(name) && !nested) continue;
     const lnlen = dv.getUint16(local + 26, true);
     const lxlen = dv.getUint16(local + 28, true);
@@ -94,11 +98,11 @@ export async function stepsFromZip(buf: ArrayBuffer, depth = 0): Promise<FoundMo
     } else continue;
     if (nested) {
       try {
-        out.push(...(await modelsFromFile(name.split("/").pop()!, bytes.slice().buffer as ArrayBuffer, depth + 1)));
+        out.push(...(await modelsFromFile(name.split("/").pop()!, bytes.slice().buffer as ArrayBuffer, depth + 1)).map((m) => ({ ...m, path: m.path ?? name })));
       } catch {}
       continue;
     }
-    out.push({ name: name.split("/").pop()!, text: decodeStep(bytes) });
+    out.push({ name: name.split("/").pop()!, text: decodeStep(bytes), path: name });
   }
   return out;
 }
@@ -121,7 +125,6 @@ const OTHER_FORMATS: [RegExp, string][] = [
   [/\.(3dxml|catpart|catproduct)$/i, "CATIA"],
   [/\.(dwg|dxf)$/i, "AutoCAD (2D)"],
   [/\.(pdf)$/i, "PDF"],
-  [/\.(stl|obj)$/i, "malha (STL/OBJ)"],
 ];
 
 const gunzip = async (data: Uint8Array) => new Uint8Array(await new Response(new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
@@ -147,12 +150,40 @@ export async function modelsFromFile(name: string, buf: ArrayBuffer, depth = 0):
     return list;
   }
   const bytes = new Uint8Array(buf);
+  const mesh = await meshModel(name, bytes);
+  if (mesh) return [mesh];
   const text = decodeStep(bytes);
   if (looksLikeStep(text)) return [{ name, text }];
   const other = OTHER_FORMATS.find(([re]) => re.test(name));
   if (other) throw new Error(`"${name}" é ${other[1]}, não STEP. O SolidCAD só lê STEP: no site do fabricante escolha o formato STEP (AP203/AP214/AP242).`);
   if (looksLikeHtmlText(text)) throw new Error("O ficheiro é uma página web, não um modelo. No site, use o botão de transferência do STEP.");
   throw new Error("O ficheiro não é STEP. Peça ao site o formato STEP (AP203/AP214/AP242).");
+}
+
+const isIfcText = (head: string) => /FILE_SCHEMA\s*\(\s*\(\s*'IFC/i.test(head);
+
+/** IFC, STL e OBJ: lê a malha e converte-a num STEP de sólidos facetados (um por elemento / objeto). */
+async function meshModel(name: string, bytes: Uint8Array): Promise<FoundModel | null> {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2000));
+  const base = name.replace(/\.(ifc|stl|obj)$/i, "");
+  const { meshesToStep, parseObj } = await import("./meshStep.ts");
+  if (/\.ifc$/i.test(name) || (head.includes("ISO-10303-21") && isIfcText(head))) {
+    const { ifcToMeshes, loadIfcApi } = await import("./ifcImport.ts");
+    const r = ifcToMeshes(await loadIfcApi(), bytes);
+    return { name: base, text: meshesToStep(r.objects, base).text, from: `IFC: ${r.objects.length} elemento(s)` };
+  }
+  if (/\.stl$/i.test(name) || /^solid\s/.test(head) && /facet\s+normal/.test(head)) {
+    const { parseStl } = await import("../export/ifc.ts");
+    const m = parseStl(bytes.slice().buffer as ArrayBuffer);
+    if (!m.tri.length) throw new Error("O STL não tem triângulos.");
+    return { name: base, text: meshesToStep([{ name: base, pos: m.pos, tri: m.tri }], base).text, from: "STL" };
+  }
+  if (/\.obj$/i.test(name)) {
+    const objs = parseObj(new TextDecoder().decode(bytes));
+    if (!objs.length) throw new Error("O OBJ não tem faces.");
+    return { name: base, text: meshesToStep(objs, base).text, from: `OBJ: ${objs.length} objeto(s)` };
+  }
+  return null;
 }
 
 const looksLikeHtmlText = (t: string) => /^\s*<(!doctype|html)/i.test(t.slice(0, 300));
@@ -236,4 +267,32 @@ export function stepErrorText(e: unknown): string {
 export const mainModel = (list: FoundModel[]) => list.reduce((a, b) => (b.text.length > a.text.length ? b : a));
 
 /** Extensões que as janelas "abrir ficheiro" mostram para modelos. */
-export const MODEL_ACCEPT = ".step,.stp,.STEP,.STP,.p21,.stpz,.gz,.zip";
+export const MODEL_ACCEPT = ".step,.stp,.STEP,.STP,.p21,.stpz,.gz,.zip,.ifc,.IFC,.stl,.STL,.obj,.OBJ";
+
+/** Adivinha a categoria pelo nome do ficheiro e da pasta (palavras em português, inglês e espanhol). */
+const CAT_WORDS: [CategoryId, RegExp][] = [
+  ["units", /unidade.?condensadora|grupo.?condensador|condensing.?unit|unidad.?condensadora/i],
+  ["compressors", /compress/i],
+  ["condensers", /condensador|condenser/i],
+  ["evaporators", /evaporador|evaporator|unit.?cooler|forced.?air/i],
+  ["fans", /ventilador|\bfan\b|\bfans\b|motor.?ventilador|axial/i],
+  ["vessels", /recipiente|receiver|separador|separator|acumulador|accumulator|dep[oó]sito|vessel/i],
+  ["valves", /v[aá]lvula|valve|valvula|solen[oó]ide|\beev\b|\btxv\b|expans/i],
+  ["line", /filtro|filter|visor|sight.?glass|secador|drier|silenciador|muffler/i],
+  ["controls", /pressostato|pressure.?switch|termostato|thermostat|controlador|controller|sensor|sonda|transmissor|transmitter/i],
+  ["fittings", /curva|cotovelo|elbow|\btee?\b|redu[cç]|reducer|uni[aã]o|coupling|brasar|solder/i],
+  ["electrical", /disjuntor|breaker|contactor|rel[eé]|relay|borne|terminal|fus[ií]vel|fuse|cabo|cable|quadro|enclosure|interruptor|switch|tomada|socket|bucim|gland|calha|din/i],
+  ["mechanical", /parafuso|screw|bolt|porca|\bnut\b|anilha|washer|rebite|rivet|perfil|profile|suporte|bracket|abra[cç]adeira|clamp/i],
+  ["hydraulic", /bomba|\bpump\b|circulador|vaso.?expans|glicol|glycol|hidr[aá]ulic/i],
+  ["hvac", /conduta|\bduct|difusor|diffuser|grelha|grille|registo|damper|\bahu\b|uta\b|climatiza/i],
+  ["plumbing", /sanit[aá]ri|lavat[oó]rio|sanita|torneira|tap\b|faucet|esgoto|drain|sif[aã]o/i],
+  ["heating", /radiador|radiator|caldeira|boiler|aquecimento|heating|piso.?radiante/i],
+  ["pneumatic", /pneum[aá]tic|cilindro|cylinder|electrov[aá]lvula/i],
+  ["telecom", /telecom|\brj45\b|fibra|fiber|bastidor|rack|patch/i],
+  ["structure", /viga|beam|pilar|column|laje|slab|parede|wall|estrutura|structure|chassis|base.?frame/i],
+];
+export function guessCategory(...texts: (string | undefined)[]): UserLibEntry["category"] {
+  const t = texts.filter(Boolean).join(" ").replace(/[_\-.]+/g, " ");
+  for (const [c, re] of CAT_WORDS) if (re.test(t)) return c;
+  return "other";
+}

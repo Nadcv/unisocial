@@ -1,7 +1,7 @@
 {
   "name": "solid-cad",
   "private": true,
-  "version": "1.109.0",
+  "version": "1.110.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "pdfjs-dist": "^6.5.438",
     "replicad": "^1.2.1",
     "replicad-opencascadejs": "^1.2.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "web-ifc": "^0.0.81"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
