@@ -124,6 +124,28 @@ Modelador CAD 3D paramétrico que corre no browser, com interface em português.
 **1.109** — Bornes de ligação: nova opção «2 push-in do mesmo lado + ficha» em «Ligações por borne». Tem duas entradas push-in de um lado, cada uma com o seu botão laranja; do outro lado fica o poço da ficha com o pino. Com o lado aberto, vê-se o fundo de chapa estanhada atrás das duas molas e a barra em degrau até ao pino.
 
 **1.110** — Biblioteca → A minha biblioteca: passa a importar **IFC** (exportado do CYPE, Revit, ArchiCAD, Tekla…), **STL** e **OBJ**, além de STEP e ZIP.
+
+**1.111** — Nova área de cálculo **Linhas, postes e fundações** (Cálculos):
+- **Esforços no apoio e escolha do poste / torre**:
+  - vento nos condutores e no próprio apoio, resultante do ângulo, fim de linha ou desequilíbrio, carga vertical com gelo;
+  - momento na base e esforço equivalente no topo;
+  - comprimento e encastramento do poste;
+  - o poste recomendado (betão, madeira, metálico ou torre treliçada), com desenho das forças.
+- **Altura do poste e distâncias de segurança**: distância ao solo ou ao obstáculo pela tensão, afastamento entre fases pela flecha e comprimento total do poste.
+- **Fundação de poste em betão (método de Sulzer)**:
+  - profundidade do maciço, momentos resistentes e coeficiente ao derrube;
+  - escavação e volume de betão;
+  - materiais: cimento em sacos, areia, brita e água, para as classes C12/15 a C30/37.
+- **Fundação de torre treliçada (4 pés)**: compressão e arrancamento em cada pé, peso do betão mais o cone de terras, tensão no terreno, sapata mínima e betão das 4 fundações.
+- **Rede de distribuição BT por troços**: cabos torçados ou subterrâneos; corrente, queda de tensão por troço e acumulada (com gráfico), perdas e corrente admissível.
+- **Lista de materiais de uma linha aérea** (BT a 400 kV): apoios por função, condutor, cabo de guarda, cadeias e isoladores (ou pinças da torçada), armações, grampos, amortecedores, espaçadores, betão, terras e sinalização.
+
+Nova peça na biblioteca, **Poste / torre de linha elétrica**:
+- tipos: betão em H com janelas, madeira, metálico tubular ou torre treliçada;
+- comprimentos de 8 a 60 m;
+- armação em esteira, triângulo, dupla bandeira ou pinça de torçada;
+- cadeias de isoladores conforme a tensão;
+- maciço de fundação em betão.
 - Cada elemento do IFC fica como sub-peça, com o seu nome. Com «Abrir como montagem editável», cada elemento vira um componente.
 - As medidas passam para milímetros e o eixo Z do IFC fica para cima, como no SolidCAD.
 - Os triângulos que estão no mesmo plano juntam-se em faces, para o modelo ficar leve. Os modelos demasiado grandes são recusados com uma explicação.

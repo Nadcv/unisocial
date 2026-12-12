@@ -20,13 +20,14 @@ import { ELECTRONIC_CALCS } from "./electronic.ts";
 import { PLUMBING_CALCS } from "./plumbing.ts";
 import { CIRCUIT_CALCS } from "./circuits.ts";
 import { POWER_CALCS } from "./power.ts";
+import { LINES_CALCS } from "./lines.ts";
 import { MACHINE_CALCS } from "./machines.ts";
 import { PLANT_CALCS } from "./plants.ts";
 import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {

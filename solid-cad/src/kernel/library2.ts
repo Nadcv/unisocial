@@ -7,7 +7,7 @@ const RP = R;
 import type { Vec3 } from "../core/types.ts";
 import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
-import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, rivnutDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
+import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, rivnutDims, linePoleDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
@@ -1880,6 +1880,108 @@ export const BUILDERS2: Record<string, Builder> = {
       // colar: boca alargada, corpo direito e pescoço cónico até ao tubo
       const rm = Math.max(ri + 0.3, R - Math.max(0.35, R * 0.18));
       out.push(tint(toX(revolveY([[rm, -Lc], [R - 0.1, -Lc], [R, -Lc + 0.2], [R, -Lc * 0.32], [rt + 0.25, 0], [rt, 0], [rt, -Lc * 0.45], [rt + 0.35, -Lc * 0.5], [rt + 0.35, -Lc * 0.56], [ri + 0.05, -Lc * 0.62]])), F.col));
+    }
+    return out;
+  },
+  line_pole: (p) => {
+    const D = linePoleDims(p), { H, embed, top, base, ph, disc, kv } = D, out: S[] = [];
+    const CONC = "#a7abae", GALV = "#9aa3ab", GLASS = "#5f8f6a", PORC = "#7a4b2a", BLK = "#222";
+    const y0 = -embed;
+    // trapézio extrudido (para os postes de secção afunilada): x em função da altura, espessura em z
+    const taper = (w0: number, w1: number, d0: number, d1: number, ya: number, yb: number) => {
+      const a = RP.draw([-w0 / 2, ya]).lineTo([w0 / 2, ya]).lineTo([w1 / 2, yb]).lineTo([-w1 / 2, yb]).close().sketchOnPlane("XY").extrude(Math.max(d0, d1) + 2).translate([0, 0, -Math.max(d0, d1) / 2 - 1]) as S;
+      const b2 = RP.draw([ya, -d0 / 2]).lineTo([yb, -d1 / 2]).lineTo([yb, d1 / 2]).lineTo([ya, d0 / 2]).close().sketchOnPlane("YZ").extrude(Math.max(w0, w1) + 2).translate([-Math.max(w0, w1) / 2 - 1, 0, 0]) as S;
+      return a.intersect(b2) as S;
+    };
+    let topY = H;
+    if (D.type === "concrete") {
+      // poste de betão: secção em H afunilada com janelas ao longo da alma
+      const d0 = base * 0.7, d1 = top * 0.75;
+      let b = taper(base, top, d0, d1, y0, H);
+      const nw = Math.floor((H - 1500) / 900);
+      for (let k = 0; k < nw; k++) {
+        const y = 1200 + k * 900, wy = base - ((base - top) * (y - y0)) / (H - y0);
+        b = b.cut(box([-wy * 0.28, y, -d0], [wy * 0.28, y + 520, d0])) as S;
+      }
+      out.push(tint(b, CONC));
+    } else if (D.type === "wood") {
+      out.push(tint(revolveY([[0, y0], [base / 2, y0], [top / 2, H], [0, H + top * 0.15]]), "#9a6b3c"));
+      out.push(tint(cyl(base / 2 + 3, [0, -150, 0], [0, 250, 0]), "#3b2f25")); // proteção na linha de terra
+    } else if (D.type === "steel") {
+      out.push(tint(revolveY([[0, y0], [base / 2 + 60, y0], [base / 2 + 60, y0 + 600], [base / 2, y0 + 620], [top / 2, H], [0, H]]), "#7a8590"));
+    } else {
+      // torre treliçada: 4 montantes de cantoneira, travessas e diagonais
+      const lat = (y: number) => base / 2 - ((base - top) / 2) * (y / H);
+      const r = Math.max(40, base / 70), rb = r * 0.55;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push(tint(cyl(r, [sx * base / 2, -300, sz * base / 2], [sx * top / 2, H, sz * top / 2]), GALV));
+      const panels = Math.max(4, Math.round(H / Math.max(2500, base * 0.8)));
+      for (let k = 0; k <= panels; k++) {
+        const ya = (H * k) / panels, yb = (H * (k + 1)) / panels, a = lat(ya), c = lat(yb);
+        for (const [sx, sz, ex, ez] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
+          out.push(tint(cyl(rb, [sx * a, ya, sz * a], [ex * a, ya, ez * a]), GALV));
+          if (k < panels) out.push(tint(cyl(rb * 0.8, [sx * a, ya, sz * a], [ex * c, yb, ez * c]), GALV), tint(cyl(rb * 0.8, [ex * a, ya, ez * a], [sx * c, yb, sz * c]), GALV));
+        }
+      }
+      // pico do cabo de guarda
+      out.push(tint(cyl(rb, [0, H + ph * 0.8, 0], [-top / 2, H, -top / 2]), GALV), tint(cyl(rb, [0, H + ph * 0.8, 0], [top / 2, H, top / 2]), GALV), tint(cyl(rb, [0, H + ph * 0.8, 0], [-top / 2, H, top / 2]), GALV), tint(cyl(rb, [0, H + ph * 0.8, 0], [top / 2, H, -top / 2]), GALV));
+      out.push(tint(cyl(12, [0, H + ph * 0.8, -1500], [0, H + ph * 0.8, 1500]), "#6b7177"));
+      topY = H;
+    }
+    // cadeia de isoladores (discos) ou isolador rígido, a pender de (x, y, z)
+    const insulator = (x: number, y: number, z: number, hang: boolean) => {
+      if (!disc) return;
+      if (!hang || kv <= 30 && !D.lattice && D.arm !== "vert") {
+        // isolador rígido de espigão (MT)
+        out.push(tint(cyl(12, [x, y, z], [x, y + 120, z]), GALV));
+        for (let k = 0; k < Math.max(2, disc); k++) out.push(tint(cyl(70 - k * 8, [x, y + 120 + k * 55, z], [x, y + 150 + k * 55, z]), PORC), tint(cyl(32, [x, y + 120 + k * 55, z], [x, y + 175 + k * 55, z]), PORC));
+        out.push(tint(cyl(8, [x - 400, y + 120 + Math.max(2, disc) * 55 + 10, z], [x + 400, y + 120 + Math.max(2, disc) * 55 + 10, z]), "#c27a3e"));
+        return;
+      }
+      out.push(tint(cyl(10, [x, y, z], [x, y - 120, z]), GALV));
+      for (let k = 0; k < disc; k++) {
+        const yy = y - 150 - k * 146;
+        out.push(tint(revolveY([[0, yy - 20], [127, yy - 20], [110, yy], [40, yy + 40], [0, yy + 45]]).translate([x, 0, z]) as S, GLASS));
+        out.push(tint(cyl(9, [x, yy - 60, z], [x, yy - 20, z]), GALV));
+      }
+      const ye = y - 150 - disc * 146 - 80;
+      out.push(tint(box([x - 60, ye - 40, z - 20], [x + 60, ye, z + 20]), GALV));
+      out.push(tint(cyl(D.kv >= 150 ? 16 : 11, [x, ye - 20, z - 800], [x, ye - 20, z + 800]), "#c27a3e"));
+    };
+    const ax = D.lattice ? top / 2 : top * 0.4;
+    const yArm = topY - (D.lattice ? 0 : 350);
+    if (D.arm === "bt") {
+      // pinça de suspensão do cabo torçado e o feixe
+      out.push(tint(box([-ax - 40, yArm - 400, -40], [-ax, yArm - 200, 40]), BLK), tint(cyl(22, [-ax - 120, yArm - 300, -800], [-ax - 120, yArm - 300, 800]), BLK));
+    } else if (D.arm === "horiz") {
+      const w = ph + ax;
+      out.push(tint(box([-w - 150, yArm - 100, -60], [w + 150, yArm, 60]), GALV));
+      for (const x of [-w, 0, w]) insulator(x, x === 0 && !D.lattice ? topY : yArm - 100, 0, x !== 0 || D.lattice);
+    } else if (D.arm === "tri") {
+      const w = ph * 0.6 + ax;
+      out.push(tint(box([-w - 150, yArm - 100, -60], [w + 150, yArm, 60]), GALV));
+      insulator(-w, yArm - 100, 0, true), insulator(w, yArm - 100, 0, true), insulator(0, topY + (D.lattice ? ph * 0.5 : 0), 0, D.lattice);
+      if (D.lattice) out.push(tint(box([-150, topY, -60], [150, topY + ph * 0.5, 60]), GALV));
+    } else if (D.arm === "vert") {
+      const w = ph * 0.9 + ax;
+      for (let k = 0; k < 3; k++) {
+        const y = yArm - k * Math.max(1500, ph * 1.4), ww = w * (k === 1 ? 1.25 : 1);
+        out.push(tint(box([-ww - 150, y - 100, -60], [ww + 150, y, 60]), GALV));
+        insulator(-ww, y - 100, 0, true), insulator(ww, y - 100, 0, true);
+      }
+    }
+    // chapa de sinalização
+    if (kv >= 1 && !D.lattice) out.push(tint(box([-150, 2500, top * 0.4 + 2], [150, 2900, top * 0.4 + 8]), "#e8c22f"));
+    // fundação: maciço de betão com a boca à vista e o terreno à volta
+    if (D.found === "block") {
+      if (D.lattice) {
+        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const c: Vec3 = [(sx * base) / 2, 0, (sz * base) / 2];
+          out.push(tint(box([c[0] - 300, -2600, c[2] - 300], [c[0] + 300, 200, c[2] + 300]), "#c8c8c4"), tint(box([c[0] - 900, -3000, c[2] - 900], [c[0] + 900, -2400, c[2] + 900]), "#c8c8c4"));
+        }
+      } else {
+        const a = Math.max(800, base * 2.6), t = embed + 200;
+        out.push(tint(box([-a / 2, -t, -a / 2], [a / 2, 80, a / 2]).cut(box([-base / 2 + 1, -embed + 1, -base / 2 + 1], [base / 2 - 1, 100, base / 2 - 1])) as S, "#c8c8c4"));
+      }
     }
     return out;
   },

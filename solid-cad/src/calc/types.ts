@@ -34,7 +34,7 @@ export interface Result {
   figure?: string;
 }
 
-export type Area = "elec" | "circ" | "power" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro";
 
 export interface Calc {
   id: string;
@@ -53,6 +53,7 @@ export const AREAS: [Area, string][] = [
   ["elec", "Elétrica BT"],
   ["circ", "Circuitos"],
   ["power", "AT / MAT e subestações"],
+  ["lines", "Linhas, postes e fundações"],
   ["mach", "Máquinas elétricas"],
   ["gen", "Centrais e barragens"],
   ["tele", "Telecomunicações"],

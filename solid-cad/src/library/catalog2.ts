@@ -836,6 +836,29 @@ export function rivnutDims(p: Params) {
   return { th, M, D, Dh, hh, L, pitch, head, body: String(p.body ?? "knurl"), end: String(p.end ?? "open"), t, fitted };
 }
 
+/** poste / torre de linha elétrica (medidas em mm, solo em y = 0) */
+export const LINE_VOLT: Record<string, [string, number, number]> = {
+  // [nome, kV, discos por cadeia]
+  bt: ["BT 400 V (torçada)", 0.4, 0], mt15: ["MT 15 kV", 15, 2], mt30: ["MT 30 kV", 30, 3], at60: ["AT 60 kV", 60, 5], at150: ["AT 150 kV", 150, 10], mat220: ["MAT 220 kV", 220, 14], mat400: ["MAT 400 kV", 400, 20],
+};
+export function linePoleDims(p: Params) {
+  const type = String(p.type ?? "concrete"), lattice = type === "lattice";
+  const L = Math.max(6, Math.min(lattice ? 60 : 30, Number(p.len) || 12)) * 1000;
+  const F = Math.max(100, Number(p.load) || 630);
+  const embed = lattice ? 0 : 0.1 * L + 600;
+  const H = L - embed;
+  const v = LINE_VOLT[String(p.volt)] ?? LINE_VOLT.mt30;
+  const kv = v[1];
+  // largura da armação e afastamento entre fases
+  const ph = kv < 1 ? 0 : Math.max(500, 600 * Math.sqrt(2.5) + (kv / 150) * 1000);
+  const disc = v[2];
+  const chain = disc ? disc * 146 + 250 : 0;
+  const k = 1 + F / 4000;
+  const top = lattice ? Math.max(1200, ph * 0.6) : type === "wood" ? 170 : 160 * k;
+  const base = lattice ? Math.max(3000, H / 7) : type === "wood" ? 170 + H * 0.012 : top + H * 0.014 * k;
+  return { type, lattice, L, H, embed, F, kv, ph, disc, chain, top, base, arm: String(p.arm ?? "horiz"), found: String(p.found ?? "block"), volt: String(p.volt ?? "mt30") };
+}
+
 export const LIBRARY2: LibDef[] = [
   // ---------------------------------------------------------- cobre: curvas e dobras
   {
@@ -2197,5 +2220,29 @@ export const LIBRARY2: LibDef[] = [
     ports: () => [],
     color: "#2f6fd2",
     colorOf: (p) => createModel(String(p.model))?.parts.find((x) => x.id === p.part)?.color ?? "#9aa1a8",
+  },
+  {
+    id: "line_pole",
+    cat: "electrical",
+    name: t3("Poste / torre de linha elétrica", "Power line pole / tower", "Poste / torre de línea eléctrica"),
+    desc: t3(
+      "Apoio de linha aérea BT, MT, AT ou MAT à escala real: poste de betão (secção em H com janelas), madeira tratada, metálico tubular ou torre metálica treliçada; armação em esteira, triângulo, dupla bandeira ou pinça de torçada, com as cadeias de isoladores conforme a tensão, e maciço de fundação em betão com o encastramento. Use o cálculo «Esforços no apoio e escolha do poste» (Cálculos → Linhas, postes e fundações) para escolher o comprimento e o esforço.",
+      "Overhead line support for LV, MV, HV or EHV at real scale: concrete pole (H section with windows), treated wood, tubular steel or steel lattice tower; horizontal, triangle, double-circuit or LV bundled-cable crossarm, with insulator strings for the voltage, and concrete foundation block with embedment.",
+      "Apoyo de línea aérea BT, MT, AT o MAT: hormigón, madera, metálico o torre de celosía, con cruceta, aisladores y cimentación.",
+    ),
+    keywords: "poste postes torre torres apoio apoios linha aerea eletrica bt mt at mat betao madeira metalico trelicado celosia armacao cruzeta isoladores cadeia fundacao macico pylon pole tower",
+    web: t3("poste betão linha elétrica", "power line pole", "poste línea eléctrica"),
+    params: [
+      P.select("type", t3("Tipo", "Type", "Tipo"), "concrete", [["concrete", t3("Betão", "Concrete", "Hormigón")], ["wood", t3("Madeira", "Wood", "Madera")], ["steel", t3("Metálico tubular", "Tubular steel", "Metálico tubular")], ["lattice", t3("Torre treliçada", "Lattice tower", "Torre de celosía")]]),
+      P.select("len", t3("Comprimento total", "Total length", "Longitud total"), "12", ["8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "22", "24", "27", "30", "36", "42", "48", "54", "60"].map((k): [string, T3] => [k, t3(`${k} m`, `${k} m`, `${k} m`)])),
+      P.select("load", t3("Esforço nominal", "Nominal load", "Esfuerzo nominal"), "630", ["250", "400", "630", "800", "1000", "1250", "1600", "2000", "2500", "3200", "4000", "5000", "10000", "20000"].map((k): [string, T3] => [k, t3(`${k} daN`, `${k} daN`, `${k} daN`)])),
+      P.select("volt", t3("Tensão da linha", "Line voltage", "Tensión"), "mt30", Object.entries(LINE_VOLT).map(([k, v]): [string, T3] => [k, t3(v[0], v[0], v[0])])),
+      P.select("arm", t3("Armação", "Crossarm", "Cruceta"), "horiz", [["horiz", t3("Esteira horizontal", "Horizontal", "Horizontal")], ["tri", t3("Triângulo", "Triangle", "Triángulo")], ["vert", t3("Dupla bandeira (2 circuitos)", "Double circuit", "Doble circuito")], ["bt", t3("Pinça de cabo torçado (BT)", "LV bundled cable clamp", "Pinza trenzado BT")], ["none", t3("Sem armação", "None", "Sin cruceta")]]),
+      P.select("found", t3("Fundação", "Foundation", "Cimentación"), "block", [["block", t3("Maciço de betão", "Concrete block", "Macizo de hormigón")], ["none", t3("Sem fundação (só o poste)", "None", "Sin cimentación")]]),
+    ],
+    ports: () => [],
+    color: "#a7abae",
+    colorOf: (p) => (p.type === "wood" ? "#9a6b3c" : p.type === "steel" ? "#7a8590" : p.type === "lattice" ? "#8a929b" : "#a7abae"),
+    mass: (p) => { const D = linePoleDims(p); return Math.round((D.lattice ? (35 + 0.012 * D.F) : D.type === "wood" ? 18 + 0.05 * D.F : D.type === "steel" ? 25 + 0.025 * D.F : 45 + 0.13 * D.F) * D.L / 1000); },
   },
 ];
