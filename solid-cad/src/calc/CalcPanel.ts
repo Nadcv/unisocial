@@ -1,7 +1,7 @@
 // Janela "Cálculos": calculadoras de elétrica, telecomunicações, mecânica e eletrónica. Os valores
 // introduzidos ficam guardados no navegador; o resultado atualiza-se ao escrever e pode ser impresso.
 
-import { h, icon } from "../ui/dom.ts";
+import { download, h, icon } from "../ui/dom.ts";
 import { modal } from "../ui/dom.ts";
 import { esc, kv, printHtml } from "../ui/report.ts";
 import { evalNumber } from "../sketch/SketchEditor.ts";
@@ -22,6 +22,7 @@ import { CONVERSION_CALCS } from "./conversions.ts";
 import { CONNECTOR_CALCS } from "./connectors.ts";
 import { MOTOR_CALCS } from "./motors.ts";
 import { WINDING_CALCS } from "./winding.ts";
+import { TRANSFORMER_CALCS } from "./transformers.ts";
 import { STANDARD_CALCS, STDS, stdName, stdOf } from "./standards.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
@@ -35,7 +36,7 @@ import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...WINDING_CALCS, ...STANDARD_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -178,6 +179,82 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
         h("button", { class: "btn", onclick: () => printCalc(calc, vals(calc)) }, icon("pdf", 16), "Imprimir"),
       ),
     );
+    if (calc.library) form.append(libraryBox());
+  };
+
+  /** Biblioteca de fichas guardadas (por cálculo), no armazenamento local. */
+  const libraryBox = () => {
+    const all = ((store as any)._lib ??= {}) as Record<string, Record<string, Vals>>;
+    const lib = (all[calc.id] ??= {});
+    const nameKey = calc.library!;
+    const cur = () => String(vals(calc)[nameKey] ?? "").trim();
+    const names = Object.keys(lib).sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
+    const box = h("div", { class: "calc-lib" }, h("h4", {}, `Biblioteca (${names.length})`));
+    const sel = h("select", {
+      onchange: (e: Event) => {
+        const k = (e.target as HTMLSelectElement).value;
+        if (!k || !lib[k]) return;
+        store[calc.id] = { ...lib[k] };
+        save(store);
+        renderForm();
+        result();
+      },
+    }) as HTMLSelectElement;
+    sel.append(h("option", { value: "" }, names.length ? "Abrir ficha guardada…" : "Ainda não há fichas guardadas"));
+    for (const k of names) sel.append(h("option", { value: k }, k));
+    if (lib[cur()]) sel.value = cur();
+    const status = h("span", { class: "muted" });
+    const file = h("input", { type: "file", accept: ".json,application/json", style: "display:none" }) as HTMLInputElement;
+    file.addEventListener("change", async () => {
+      const fl = file.files?.[0];
+      if (!fl) return;
+      try {
+        const data = JSON.parse(await fl.text());
+        const rec = (data && data.fichas) || data;
+        let nAdd = 0;
+        for (const [k, v] of Object.entries(rec as Record<string, Vals>)) if (v && typeof v === "object") ((lib[k] = v), nAdd++);
+        save(store);
+        renderForm();
+        status.textContent = `${nAdd} fichas importadas.`;
+      } catch {
+        status.textContent = "Ficheiro inválido.";
+      }
+    });
+    box.append(
+      sel,
+      h(
+        "div",
+        { class: "btnrow" },
+        h("button", {
+          class: "btn",
+          onclick: () => {
+            const k = cur();
+            if (!k) return void (status.textContent = "Escreva primeiro a referência da ficha.");
+            const v = { ...vals(calc) } as Record<string, unknown>;
+            delete v.std;
+            lib[k] = v as Vals;
+            save(store);
+            renderForm();
+          },
+        }, "Guardar na biblioteca"),
+        h("button", {
+          class: "btn",
+          onclick: () => {
+            const k = cur();
+            if (!lib[k]) return void (status.textContent = "Esta referência não está na biblioteca.");
+            if (!confirm(`Apagar a ficha «${k}» da biblioteca?`)) return;
+            delete lib[k];
+            save(store);
+            renderForm();
+          },
+        }, "Apagar"),
+        h("button", { class: "btn", onclick: () => download(`fichas-${calc.id}.json`, JSON.stringify({ calculo: calc.name, fichas: lib }, null, 1), "application/json") }, "Exportar"),
+        h("button", { class: "btn", onclick: () => file.click() }, "Importar"),
+      ),
+      status,
+      file,
+    );
+    return box;
   };
 
   const renderList = () => {

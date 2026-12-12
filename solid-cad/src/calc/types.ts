@@ -58,6 +58,8 @@ export interface Calc {
   keywords?: string;
   /** o resultado depende da norma escolhida no topo do painel (IEC, CEI, NEC, CEC) */
   std?: boolean;
+  /** guarda os valores em fichas com nome (chave do campo que dá o nome) */
+  library?: string;
 }
 
 export const AREAS: [Area, string][] = [

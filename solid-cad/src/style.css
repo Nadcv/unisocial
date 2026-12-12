@@ -1840,6 +1840,8 @@ textarea {
 .calc-std { display: flex; background: var(--bg2, #ececee); border-radius: 9px; padding: 2px; flex: none; }
 .calc-std-b { border: 0; background: transparent; padding: 5px 14px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
 .calc-std-b.active { background: var(--panel2, #fff); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); font-weight: 600; }
+.calc-lib { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line, #ddd); display: flex; flex-direction: column; gap: 6px; }
+.calc-lib h4 { margin: 0; }
 .calc-stdnote { font-size: 11.5px; color: var(--muted, #777); margin-bottom: 2px; }
 @media (max-width: 700px) { .calc-top { flex-direction: column; } .calc-std { align-self: stretch; } .calc-std-b { flex: 1; } }
 .calc-tabs .rf-tab {

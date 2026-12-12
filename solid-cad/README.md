@@ -236,6 +236,17 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 - induzido de corrente contínua ou universal (imbricado e ondulado), com a tabela de ligações às lamelas;
 - tabela de fio esmaltado (mm e AWG) e ensaio do enrolamento (desequilíbrio, aquecimento, isolamento).
 
+**1.119** — Bobinagem:
+
+- **Ficha de rebobinagem do motor**, para imprimir. Regista a chapa, as ranhuras, as espiras, o fio, o passo, a ligação, as resistências medidas, o cobre retirado e as observações. Desenha o estator visto de frente e confere as resistências e a massa de cobre.
+- **Biblioteca de fichas.** Guardar, abrir, apagar, exportar e importar (JSON), para encontrar os motores já bobinados.
+- O esquema de ranhuras ganhou a vista do **estator visto de frente** e a escolha da fase desenhada.
+- **Transformadores e bobinas:**
+  - transformador monofásico com chapas EI e vários secundários: núcleo, espiras por volt, espiras e fio de cada enrolamento, enchimento da janela, perdas, aquecimento e desenho;
+  - transformador trifásico por coluna, com o grupo de ligação;
+  - autotransformador;
+  - bobina de choque com entreferro.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

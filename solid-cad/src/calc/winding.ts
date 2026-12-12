@@ -95,7 +95,7 @@ export function threePhaseLayout(Z: number, poles: number, double: boolean, yIn 
 const PH_COL = ["#a0522d", "#222", "#8a8f96"];
 const PH_N = ["U", "V", "W"];
 
-function layoutFig(L: Layout, Z: number, double: boolean): string {
+function layoutFig(L: Layout, Z: number, double: boolean, showPh = 0): string {
   const it: string[] = [];
   const w = 1.6, gap = 0.5, H = 6, rowH = H + 9;
   const rows = Z <= 24 ? 1 : Math.ceil(Z / 18), per = Math.ceil(Z / rows);
@@ -115,17 +115,62 @@ function layoutFig(L: Layout, Z: number, double: boolean): string {
   // bobinas da fase U: do lado de ida (U+) ao de retorno y ranhuras depois
   const xEnd = per * (w + gap);
   for (let k = 0; k < Z; k++) {
-    if (!(L.top[k].ph === 0 && L.top[k].sg > 0)) continue;
+    if (!(L.top[k].ph === showPh && L.top[k].sg > 0)) continue;
     const [a, y0] = pos(k);
     const k2 = k + L.y;
     const sameRow = Math.floor(k2 / per) === Math.floor(k / per) && k2 < Z;
     const b = sameRow ? pos(k2)[0] : Math.min(a + L.y * (w + gap), xEnd);
     const r = (b - a) / 2;
     const yy = y0 + H + 1.6;
-    it.push(`<path d="M${a + w / 2} ${yy} A ${r} ${Math.min(r * 0.45, 3.2)} 0 0 0 ${b + w / 2} ${yy}" fill="none" stroke="${PH_COL[0]}" stroke-width="0.2"${sameRow ? "" : ' stroke-dasharray="0.6 0.4"'}/>`);
+    it.push(`<path d="M${a + w / 2} ${yy} A ${r} ${Math.min(r * 0.45, 3.2)} 0 0 0 ${b + w / 2} ${yy}" fill="none" stroke="${PH_COL[showPh]}" stroke-width="0.2"${sameRow ? "" : ' stroke-dasharray="0.6 0.4"'}/>`);
   }
   const bottom = -(rows - 1) * rowH - 2.5;
   return drawing(it, [-0.5, bottom, xEnd + 3, H + 5], 600, 30 + 215 * rows);
+}
+
+
+// ------------------------------------------------------------ vista circular do estator
+
+/** Estator visto de frente: ranhuras coloridas por fase (fora: camada superior, dentro: inferior) e as bobinas de uma fase. */
+export function statorFig(L: Layout, Z: number, double: boolean, showPh = 0): string {
+  const it: string[] = [];
+  const R0 = 10, R1 = 13, Rm = 11.5, Rout = 16.5;
+  const ang = (k: number) => rad(90 - (k * 360) / Z);
+  const pt = (r: number, a: number): [number, number] => [r * Math.cos(a), r * Math.sin(a)];
+  const fill = (ph: number, sg: number) => (sg > 0 ? PH_COL[ph] : `url(#sneg${ph})`);
+  it.push(`<defs>${PH_COL.map((c, i) => `<pattern id="sneg${i}" width="0.45" height="0.45" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.45" height="0.45" fill="#fff"/><rect width="0.22" height="0.45" fill="${c}"/></pattern>`).join("")}</defs>`);
+  it.push(`<circle r="${Rout}" fill="#eef0f3" stroke="#555" stroke-width="0.15"/><circle r="${R0 - 0.4}" fill="#fff" stroke="#555" stroke-width="0.15"/>`);
+  const half = Math.min(0.42, (Math.PI * R0) / Z / 2.6);
+  const wedge = (k: number, r1: number, r2: number, c: string) => {
+    const a = ang(k), d = half / ((r1 + r2) / 2);
+    const P = [pt(r1, a - d), pt(r2, a - d), pt(r2, a + d), pt(r1, a + d)];
+    it.push(`<path d="M${P.map((q) => q.map((x) => x.toFixed(3)).join(" ")).join(" L")} Z" fill="${c}" stroke="#333" stroke-width="0.05"/>`);
+  };
+  for (let k = 0; k < Z; k++) {
+    const t = L.top[k], b = L.bot[k];
+    if (double) {
+      wedge(k, R0, Rm, fill(t.ph, t.sg));
+      wedge(k, Rm, R1, fill(b.ph, b.sg));
+    } else wedge(k, R0, R1, fill(t.ph, t.sg));
+    const [x, y] = pt(R1 + 1.2, ang(k));
+    it.push(dtext(x, y - 0.35, String(k + 1), Z > 36 ? 0.7 : 0.85));
+  }
+  // bobinas da fase escolhida: cabeças de bobina em arco por dentro do furo (níveis para não se sobreporem)
+  let lvl = 0;
+  for (let k = 0; k < Z; k++) {
+    if (!(L.top[k].ph === showPh && L.top[k].sg > 0)) {
+      lvl = 0;
+      continue;
+    }
+    const a1 = ang(k), a2 = ang(k + L.y);
+    const r = R0 - 1.2 - (lvl++ % 4) * 0.75;
+    const P1 = pt(R0 - 0.4, a1), Q1 = pt(r, a1), Q2 = pt(r, a2), P2 = pt(R0 - 0.4, a2);
+    const large = (L.y * 360) / Z > 180 ? 1 : 0;
+    const F = (q: [number, number]) => `${q[0].toFixed(3)} ${q[1].toFixed(3)}`;
+    it.push(`<path d="M${F(P1)} L${F(Q1)} A ${r} ${r} 0 ${large} 0 ${F(Q2)} L${F(P2)}" fill="none" stroke="${PH_COL[showPh]}" stroke-width="0.16"/>`);
+  }
+  it.push(dtext(0, -0.4, `${Z} ranhuras`, 1.1), dtext(0, -1.9, `bobinas da fase ${PH_N[showPh]}`, 0.85, "middle", "#666"));
+  return drawing(it, [-Rout - 2.5, -Rout - 1, Rout + 2.5, Rout + 1], 460, 460);
 }
 
 const POLES: [string, string][] = [["2", "2 polos (3000 rpm)"], ["4", "4 polos (1500 rpm)"], ["6", "6 polos (1000 rpm)"], ["8", "8 polos (750 rpm)"], ["10", "10 polos"], ["12", "12 polos"], ["16", "16 polos"]];
@@ -143,6 +188,8 @@ const slotLayout: Calc = fx({
     ["poles", "N.º de polos", "", "4", POLES],
     ["layer", "Tipo de enrolamento", "", "double", LAYER],
     ["y", "Passo da bobina em ranhuras (0 = automático)", "", 0],
+    ["view", "Desenho", "", "flat", [["flat", "Planificado"], ["round", "Estator visto de frente"]]],
+    ["ph", "Bobinas desenhadas", "", "0", [["0", "Fase U"], ["1", "Fase V"], ["2", "Fase W"]]],
   ],
   calc(n, s) {
     const Z = Math.max(6, Math.round(n.Z)), P = Number(s.poles), dbl = s.layer === "double";
@@ -170,10 +217,10 @@ const slotLayout: Calc = fx({
       tables: [{ title: "Ranhuras de cada fase (camada superior; − = sentido inverso)", head: ["Fase", "Ranhuras"], rows: seqRows }],
       notes: [
         "q = Z / (2p · 3); τ = Z / 2p; α = p · 360° / Z; kd pela soma vetorial das ranhuras da fase; kp = sin(y/τ · 90°).",
-        `Desenho: as cores são as fases U (castanho), V (preto) e W (cinzento); tracejado diagonal = sentido inverso; os arcos são as bobinas da fase U (passo 1 → ${1 + L.y}; linha tracejada = continua na linha seguinte)${dbl ? "; em cada ranhura, em cima a camada superior" : ""}.`,
+        `Desenho: as cores são as fases U (castanho), V (preto) e W (cinzento); tracejado diagonal = sentido inverso; os arcos são as bobinas da fase escolhida (passo 1 → ${1 + L.y}; linha tracejada = continua na linha seguinte)${dbl ? "; em cada ranhura, em cima a camada superior" : ""}.`,
         dbl ? "Camada dupla: em cada ranhura há um lado de bobina em cima e outro em baixo (no desenho: em baixo a camada inferior). Os grupos ligam-se alternando o sentido (fim com fim, princípio com princípio)." : "Camada simples: um lado de bobina por ranhura; os grupos da mesma fase ligam-se no mesmo sentido (fim com princípio).",
       ],
-      figure: layoutFig(L, Z, dbl),
+      figure: s.view === "round" ? statorFig(L, Z, dbl, Number(s.ph) || 0) : layoutFig(L, Z, dbl, Number(s.ph) || 0),
     };
   },
 });
@@ -525,4 +572,85 @@ const test: Calc = fx({
   },
 });
 
-export const WINDING_CALCS: Calc[] = [slotLayout, design, reVolt, rePoles, single, dcArm, wireTable, test];
+
+// ------------------------------------------------------------ ficha de rebobinagem
+
+const sheet: Calc = fx({
+  id: "w_sheet",
+  area: "wind",
+  group: "Ficha de rebobinagem",
+  name: "Ficha de rebobinagem do motor",
+  desc: "Registo do motor e do enrolamento para a oficina: dados da chapa, ranhuras, espiras, fio, passo, ligação e resistências medidas, com o estator desenhado, a verificação das resistências e a impressão da ficha. Guarde as fichas na biblioteca para as encontrar mais tarde.",
+  keywords: "ficha rebobinagem motor registo oficina bobinagem dados chapa espiras fio passo ligacao resistencias biblioteca guardar imprimir cliente",
+  library: "ref",
+  inputs: [
+    { key: "ref", label: "Referência da ficha (ex.: n.º de obra)", def: "M-001", text: "line" },
+    { key: "client", label: "Cliente / local", def: "", text: "line" },
+    { key: "plate", label: "Marca, modelo e n.º de série da chapa", def: "", text: "line" },
+    ["kind", "Tipo de motor", "", "tri", [["tri", "Trifásico"], ["mono", "Monofásico"], ["dc", "Corrente contínua / universal"]]],
+    ["P", "Potência", "kW", 4],
+    { key: "U", label: "Tensões da chapa", def: "230/400 V", text: "line" },
+    ["I", "Corrente nominal", "A", 8.2],
+    ["rpm", "Velocidade", "rpm", 1440],
+    ["f", "Frequência", "Hz", 50],
+    ["poles", "N.º de polos", "", "4", POLES],
+    ["Z", "N.º de ranhuras", "", 36],
+    ["layer", "Tipo de enrolamento", "", "single", [...LAYER, ["conc", "Concêntrico"]]],
+    ["y", "Passo da bobina (ranhuras)", "", 9],
+    { key: "steps", label: "Passos das bobinas concêntricas (ex.: 1-10, 2-9, 3-8)", def: "", text: "line", show: (v) => v.layer === "conc" },
+    ["Nc", "Espiras por bobina", "", 43],
+    ["d", "Diâmetro do fio (sem esmalte)", "mm", 0.9],
+    ["np", "Fios em paralelo", "", 2],
+    ["a", "Circuitos em paralelo por fase", "", 1],
+    ["conn", "Ligação", "", "Y", [["Y", "Estrela"], ["D", "Triângulo"], ["YD", "Estrela-triângulo (6 pontas)"], ["dahl", "Dahlander"], ["mono", "Monofásico"]]],
+    ["ins", "Classe de isolamento", "", "F", [["B", "B (130 °C)"], ["F", "F (155 °C)"], ["H", "H (180 °C)"]]],
+    ["D", "Diâmetro interior do estator", "mm", 110],
+    ["L", "Comprimento do pacote", "mm", 100],
+    ["meas", "Resistências medidas", "", "ph", [["ph", "Por fase (U1–U2, V1–V2, W1–W2)"], ["line", "Entre fases, com o motor ligado"]]],
+    ["R1", "Resistência medida U (ou U–V)", "Ω", 1.62],
+    ["R2", "Resistência medida V (ou V–W)", "Ω", 1.63],
+    ["R3", "Resistência medida W (ou W–U)", "Ω", 1.61],
+    ["Tm", "Temperatura na medição", "°C", 20],
+    ["kg", "Peso do cobre retirado", "kg", 4.6],
+    { key: "notes", label: "Observações (avarias, rolamentos, verniz…)", def: "", text: "area", rows: 3 },
+  ],
+  calc(n, s) {
+    const Z = Math.max(6, Math.round(n.Z)), P = Number(s.poles), a = Math.max(1, Math.round(n.a));
+    const dbl = s.layer === "double";
+    const L = threePhaseLayout(Z, P, dbl, n.y);
+    const tri = s.kind === "tri";
+    const coilsPh = tri ? (dbl ? Z / 3 : Z / 6) : Z / P;
+    const Nph = tri ? (n.Nc * coilsPh) / a : n.Nc * P;
+    const Aw = area(n.d) * Math.max(1, n.np);
+    const lm = 2 * (n.L + 1.3 * (L.y * Math.PI * n.D) / Z + 15);
+    const Rcalc = ((0.017241 * Nph * lm) / 1000 / (Aw * a)) * (1 + 0.00393 * (n.Tm - 20));
+    const Rm = (n.R1 + n.R2 + n.R3) / 3;
+    const Rref = s.meas !== "line" ? Rcalc : s.conn === "D" ? (2 / 3) * Rcalc : s.conn === "Y" ? 2 * Rcalc : Rcalc;
+    const dev = Math.max(...[n.R1, n.R2, n.R3].map((x) => Math.abs(x - Rm))) / Math.max(1e-9, Rm);
+    const massCalc = (3 * Nph * a * lm * Aw * 8.89) / 1e6;
+    return {
+      main: [s.ref || "Ficha", `${f(n.Nc, 0)} esp./bobina · Ø ${f(n.d, 2)} mm${n.np > 1 ? ` × ${f(n.np, 0)}` : ""} · passo ${s.layer === "conc" && s.steps ? s.steps : `1–${1 + Math.round(n.y)}`}`],
+      rows: [
+        ["Motor", `${f(n.P, 2)} kW · ${s.U} · ${f(n.I, 1)} A · ${f(n.rpm, 0)} rpm · ${f(n.f, 0)} Hz`],
+        ["Estator", `${Z} ranhuras · ${P} polos · q = ${f(L.q, 2)} · Ø ${f(n.D, 0)} × ${f(n.L, 0)} mm`],
+        ["Espiras por fase (calculadas)", f(Nph, 0)],
+        ["Secção do condutor", u(Aw, "mm²", 3)],
+        ["Comprimento médio da espira (≈)", u(lm, "mm", 0)],
+        [s.meas === "line" ? "Resistência esperada entre fases (≈)" : "Resistência esperada por fase (≈)", u(tri ? Rref : Rcalc, "Ω", 3)],
+        ["Resistência medida (média)", u(Rm, "Ω", 3)],
+        ["Desequilíbrio entre fases", u(100 * dev, "%", 1)],
+        ["Massa de cobre calculada / retirada", `${f(massCalc, 2)} / ${f(n.kg, 2)} kg`],
+        ["Isolamento", `Classe ${s.ins}`],
+      ],
+      checks: [
+        chk(dev <= 0.02, "Fases equilibradas.", "Desequilíbrio acima de 2 %: confira espiras e ligações.", dev <= 0.05 ? "warn" : "error"),
+        chk(!tri || Math.abs(Rm / Rref - 1) <= 0.25, "Resistência medida de acordo com os dados da ficha.", "A resistência medida difere mais de 25 % da esperada: confira espiras, fio, ligação ou os dados do estator.", "warn"),
+        chk(!tri || n.kg <= 0 || Math.abs(massCalc / n.kg - 1) <= 0.25, "Massa de cobre coerente.", "A massa calculada difere mais de 25 % da retirada: confira espiras ou fio.", "warn"),
+      ],
+      notes: [s.client ? `Cliente: ${s.client}` : "", s.plate ? `Chapa: ${s.plate}` : "", s.notes ? `Observações: ${s.notes}` : "", "A resistência esperada é estimada pelo comprimento médio da espira; serve para detetar erros grosseiros."].filter(Boolean),
+      figure: tri ? statorFig(L, Z, dbl, 0) : undefined,
+    };
+  },
+});
+
+export const WINDING_CALCS: Calc[] = [sheet, slotLayout, design, reVolt, rePoles, single, dcArm, wireTable, test];
