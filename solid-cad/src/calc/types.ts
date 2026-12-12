@@ -43,7 +43,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin";
 
 export interface Calc {
   id: string;
@@ -76,6 +76,8 @@ export const AREAS: [Area, string][] = [
   ["petro", "Petróleo e gás"],
   ["form", "Formulário elétrico"],
   ["ref", "Recursos e tabelas"],
+  ["conv", "Conversões"],
+  ["pin", "Fichas e ligações"],
 ];
 
 export const num = (v: Vals, k: string) => {

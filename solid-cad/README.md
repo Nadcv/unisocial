@@ -183,6 +183,27 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
   - resoluções de CCTV e distâncias DORI.
 - Os cálculos passam a poder mostrar tabelas, também na impressão.
 
+**1.114** — Cálculos: mais duas abas novas.
+- **Conversões**:
+  - grandezas, com o valor em todas as unidades de uma vez: energia, temperatura, pressão, potência, comprimento, área, volume, massa, força, binário, velocidade, caudal, ângulos e bytes;
+  - elétricas:
+    - Ah ↔ kWh, com a energia útil;
+    - var ↔ µF, em monofásico, estrela ou triângulo;
+    - gauss ↔ tesla;
+    - rpm ↔ rad/s ↔ m/s;
+    - frequência ↔ velocidade angular, com a velocidade de sincronismo;
+    - valores eficaz, de pico, pico-a-pico e médio de várias formas de onda;
+    - sin/cos/tan/φ;
+    - dBm ↔ W ↔ dBµV;
+  - condutores:
+    - conversão entre mm², diâmetro, AWG e kcmil;
+    - tabelas AWG e SWG;
+    - comparação de secções métricas com AWG/kcmil.
+- **Fichas e ligações** — pinagem, com tabela e desenho da face da ficha:
+  - rede e telefone: RJ45 T568A/T568B e cabo cruzado; Ethernet com PoE (modos A, B e 4 pares, com as potências das normas); RJ9, RJ11, RJ14, RJ25 e RJ48;
+  - áudio e vídeo: SCART, HDMI, VGA, DVI-I/DVI-D, XLR e jack TRS/TRRS;
+  - dados e computador: USB 2.0, mini/micro, USB 3.x e USB-C (com as correntes); RS-232 DE-9/DB-25, nulo-modem e RS-485/RS-422; IEEE 1394; alimentação de periféricos de 4 pinos; SATA de dados e de alimentação.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.
