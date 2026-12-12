@@ -2157,3 +2157,27 @@ textarea {
   color: #5b6773;
   pointer-events: none;
 }
+.calc-ttitle {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.calc-tscroll {
+  overflow-x: auto;
+}
+.calc-ref {
+  width: 100%;
+  font-size: 12px;
+}
+.calc-ref th {
+  text-align: left;
+  background: #eef3f9;
+}
+.calc-ref td,
+.calc-ref th {
+  padding: 3px 6px;
+  vertical-align: top;
+}
+.calc-ref tr.mark td {
+  background: #fff4cc;
+  font-weight: 600;
+}

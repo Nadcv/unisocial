@@ -155,6 +155,34 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 
 **1.112** — Telecomunicações: novo grupo **Cobertura rádio** (Cálculos). **Raio de alcance de uma antena / torre**: modelos Okumura-Hata (urbano, suburbano, rural), COST-231 e espaço livre, EIRP, perda máxima admissível, raio e área coberta, horizonte rádio e curva do sinal com a distância. **Cobertura de várias antenas / torres**: lista de estações (coordenadas, altura, EIRP, frequência, operador e setor opcional com azimute e abertura), mapa com as zonas **brancas** (sem cobertura), **cinzentas** (um só operador) e **pretas** (dois ou mais operadores) — ou por número de antenas —, áreas em km² e %, área por operador e população por zona.
 
+**1.113** — Cálculos: duas abas novas.
+- **Formulário elétrico** — fórmulas rápidas, cada uma com a fórmula usada:
+  - corrente de serviço;
+  - corrente de neutro (desequilíbrio e 3.ª harmónica);
+  - resistência, reatância e impedância do cabo;
+  - queda de tensão com cargas distribuídas (lista de cargas ou cargas iguais, com gráfico ao longo da linha);
+  - reatância indutiva e capacitiva;
+  - impedância a partir de R e X;
+  - potência do condensador a outra tensão ou frequência;
+  - compensação do fator de potência de transformadores MT/BT;
+  - terra e coordenação com o diferencial (TT, TN, IT);
+  - curto-circuito num ponto da linha a partir da corrente na origem.
+- **Recursos e tabelas** — tabelas de consulta:
+  - marcações e tamanhos de fusíveis, com as cores do indicador D/D0;
+  - classes de fusíveis UL/CSA;
+  - curvas de disparo B, C, D, K e Z, com gráfico;
+  - regimes de neutro TT, TN-C, TN-S, TN-C-S e IT, com o esquema de cada um;
+  - reatância dos cabos;
+  - queda de tensão unitária (mV/A/m) e queda num circuito;
+  - dimensões e peso dos cabos;
+  - cores dos condutores;
+  - resistividade e condutividade;
+  - valores padrão de resistências (E6 a E192), com o valor mais próximo;
+  - graus IP, IK e NEMA, com a leitura de um código IP;
+  - marcação ATEX/IECEx, com a leitura de uma marcação;
+  - resoluções de CCTV e distâncias DORI.
+- Os cálculos passam a poder mostrar tabelas, também na impressão.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

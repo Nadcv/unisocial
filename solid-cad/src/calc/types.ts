@@ -32,9 +32,18 @@ export interface Result {
   notes?: string[];
   /** figura SVG (gráfico, corte, diagrama fasorial…) */
   figure?: string;
+  /** tabelas de consulta (cabeçalho e linhas) */
+  tables?: RefTable[];
+}
+export interface RefTable {
+  title?: string;
+  head: string[];
+  rows: string[][];
+  /** linha a realçar (índice) */
+  mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref";
 
 export interface Calc {
   id: string;
@@ -65,6 +74,8 @@ export const AREAS: [Area, string][] = [
   ["math", "Matemática"],
   ["comp", "Informática"],
   ["petro", "Petróleo e gás"],
+  ["form", "Formulário elétrico"],
+  ["ref", "Recursos e tabelas"],
 ];
 
 export const num = (v: Vals, k: string) => {

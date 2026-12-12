@@ -16,6 +16,8 @@ import { COMP_CALCS } from "./computing.ts";
 import { PETRO_CALCS } from "./petroleum.ts";
 import { TELECOM_CALCS } from "./telecom.ts";
 import { COVERAGE_CALCS } from "./coverage.ts";
+import { FORMULARY_CALCS } from "./formulary.ts";
+import { RESOURCE_CALCS } from "./resources.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
 import { PLUMBING_CALCS } from "./plumbing.ts";
@@ -28,7 +30,7 @@ import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -90,6 +92,12 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     out.append(h("table", { class: "datatable calc-table" }, h("tbody", {}, ...r.rows.map(([k, x]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, x)))))));
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
     for (const n of r.notes ?? []) out.append(h("p", { class: "muted" }, n));
+    for (const t of r.tables ?? []) {
+      if (t.title) out.append(h("h4", { class: "calc-ttitle" }, t.title));
+      out.append(
+        h("div", { class: "calc-tscroll" }, h("table", { class: "datatable calc-ref" }, h("thead", {}, h("tr", {}, ...t.head.map((x) => h("th", {}, x)))), h("tbody", {}, ...t.rows.map((row, i) => h("tr", i === t.mark ? { class: "mark" } : {}, ...row.map((x) => h("td", {}, x))))))),
+      );
+    }
     if (r.figure) {
       const fig = h("div", { class: "calc-fig" });
       fig.innerHTML = r.figure;
@@ -207,6 +215,7 @@ function printCalc(c: Calc, v: Vals) {
     kv(r.rows) +
     (r.checks.length ? `<ul>${r.checks.map(([l, t]) => `<li>${l === "ok" ? "✔" : l === "warn" ? "⚠" : "✖"} ${esc(t)}</li>`).join("")}</ul>` : "") +
     (r.notes ?? []).map((n) => `<p style="color:#666;font-size:11px">${esc(n)}</p>`).join("") +
+    (r.tables ?? []).map((t) => (t.title ? `<h3>${esc(t.title)}</h3>` : "") + `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;font-size:11px"><tr>${t.head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr>${t.rows.map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`).join("") +
     (r.figure ? `<div style="max-width:150mm;margin:4mm 0">${r.figure}</div>` : "") +
     `<p style="color:#666;font-size:11px">SolidCAD · ${new Date().toLocaleDateString("pt-PT")}</p>`;
   printHtml(c.name, body);
