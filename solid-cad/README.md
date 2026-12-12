@@ -227,6 +227,15 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 
 **1.117** — Seletor de norma no topo dos Cálculos: **IEC · CEI · NEC · CEC**. Os cálculos que dependem da norma seguem a escolha (e mostram-na no resultado e na impressão): dimensionamento de condutores em mm² ou AWG/kcmil (cargas contínuas a 125 %, calibres normalizados, queda de tensão pelo limite da norma), intensidade admissível pela norma, calibres normalizados das proteções, corrente dos motores em kW a 50 Hz ou em hp a 60 Hz (com as regras do circuito do motor) e uma tabela de comparação entre as quatro normas. A escolha fica guardada.
 
+**1.118** — Nova aba **Bobinagem** nos cálculos, para rebobinar qualquer motor:
+
+- esquema de ranhuras de enrolamentos trifásicos (camada simples ou dupla, q inteiro ou fracionário), com o desenho planificado, os grupos de bobinas e os fatores de distribuição, de passo e de enrolamento;
+- cálculo do enrolamento pelas medidas do estator: espiras por fase e por bobina, condutores por ranhura, fio esmaltado (com fios em paralelo), enchimento da ranhura, resistência e massa de cobre;
+- rebobinar para outra tensão, ligação ou frequência, e para outra velocidade (n.º de polos);
+- enrolamento monofásico (principal e auxiliar);
+- induzido de corrente contínua ou universal (imbricado e ondulado), com a tabela de ligações às lamelas;
+- tabela de fio esmaltado (mm e AWG) e ensaio do enrolamento (desequilíbrio, aquecimento, isolamento).
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.
