@@ -5,6 +5,7 @@
 
 import type { Calc, RefTable } from "./types.ts";
 import { chk, drawing, dtext, f, fx, u } from "./kit.ts";
+import { STD_INFO, isAwg, stdOf } from "./standards.ts";
 
 const SQ3 = Math.sqrt(3);
 const SYS: [string, string][] = [["tri", "Trifásico"], ["mono", "Monofásico"]];
@@ -242,24 +243,54 @@ const torque: Calc = fx({
 
 export const FLC400: [number, number][] = [[0.18, 0.6], [0.25, 0.8], [0.37, 1.1], [0.55, 1.5], [0.75, 1.9], [1.1, 2.6], [1.5, 3.5], [2.2, 4.8], [3, 6.4], [4, 8.2], [5.5, 11], [7.5, 14.5], [11, 21], [15, 28], [18.5, 35], [22, 41], [30, 55], [37, 66], [45, 80], [55, 97], [75, 132], [90, 160], [110, 195], [132, 230], [160, 280], [200, 350], [250, 430], [315, 540]];
 
+/** Correntes típicas a plena carga por cv (hp), 460 V trifásico e 115 V monofásico (motores de 60 Hz). */
+export const FLC_HP3: [number, number][] = [[0.5, 1.1], [0.75, 1.6], [1, 2.1], [1.5, 3], [2, 3.4], [3, 4.8], [5, 7.6], [7.5, 11], [10, 14], [15, 21], [20, 27], [25, 34], [30, 40], [40, 52], [50, 65], [60, 77], [75, 96], [100, 124], [125, 156], [150, 180], [200, 240], [250, 302], [300, 361], [350, 414], [400, 477], [500, 590]];
+export const FLC_HP1: [number, number][] = [[1 / 6, 4.4], [0.25, 5.8], [1 / 3, 7.2], [0.5, 9.8], [0.75, 13.8], [1, 16], [1.5, 20], [2, 24], [3, 34], [5, 56], [7.5, 80], [10, 100]];
+const hpName = (h: number) => (h < 1 ? ({ [1 / 6]: "1/6", 0.25: "1/4", [1 / 3]: "1/3", 0.5: "1/2", 0.75: "3/4" } as Record<number, string>)[h] ?? f(h, 2) : f(h, Number.isInteger(h) ? 0 : 1));
+const nearestIdx = (t: [number, number][], x: number) => t.reduce((m, [p], i) => (Math.abs(p - x) < Math.abs(t[m][0] - x) ? i : m), 0);
+
 const flc: Calc = fx({
   id: "m_flc",
   area: "motor",
   group: "Grandezas do motor",
   name: "Corrente do motor em carga total (tabela típica)",
-  desc: "Correntes típicas a plena carga de motores trifásicos de indução de 4 polos a 230, 400, 500 e 690 V, e de motores monofásicos a 230 V, para pré-dimensionamento.",
-  keywords: "corrente motor plena carga total tabela tipica 230 400 690 v kw cv pre dimensionamento",
-  inputs: [["P", "Realçar a potência", "kW", 7.5]],
-  calc(n) {
+  desc: "Correntes típicas a plena carga segundo a norma escolhida no topo: em kW a 230/400/500/690 V e 50 Hz (IEC/CEI) ou em cv (hp) a 115/208/230/460/575 V e 60 Hz (NEC/CEC), com as regras de dimensionamento do circuito do motor.",
+  keywords: "corrente motor plena carga total tabela tipica 230 400 690 460 575 v kw hp cv nec cec iec pre dimensionamento 125 250",
+  std: true,
+  inputs: [["P", "Potência do motor", "kW", 7.5]],
+  calc(n, _s, v) {
+    const std = stdOf(v), info = STD_INFO[std];
+    if (isAwg(std)) {
+      const hp = n.P / 0.746;
+      const mark = nearestIdx(FLC_HP3, hp);
+      const [h, i460] = FLC_HP3[mark];
+      const ocpd = info.ratings.find((r) => r >= 2.5 * i460) ?? 0;
+      return {
+        main: [`Motor de ${hpName(h)} hp (≈ ${f(h * 0.746, 2)} kW) a 460 V`, u(i460, "A", 1)],
+        rows: [
+          ["Condutor do motor (125 %)", u(1.25 * i460, "A", 1)],
+          ["Relé de sobrecarga (pela chapa)", "115–125 % da corrente de chapa"],
+          ["Disjuntor de tempo inverso (≤ 250 %)", ocpd ? `${ocpd} A` : "—"],
+          ["Fusível temporizado (≤ 175 %)", `${info.ratings.find((r) => r >= 1.75 * i460) ?? "—"} A`],
+        ],
+        tables: [
+          { title: "Trifásicos, 60 Hz (corrente de tabela)", head: ["hp", "kW", "208 V (A)", "230 V (A)", "460 V (A)", "575 V (A)"], rows: FLC_HP3.map(([p, i]) => [hpName(p), f(p * 0.746, 2), f(i * 2.2, 1), f(i * 2, 1), f(i, 1), f(i * 0.8, 1)]), mark },
+          { title: "Monofásicos, 60 Hz", head: ["hp", "115 V (A)", "230 V (A)"], rows: FLC_HP1.map(([p, i]) => [hpName(p), f(i, 1), f(i / 2, 1)]), mark: nearestIdx(FLC_HP1, hp) },
+        ],
+        notes: ["Nas normas norte-americanas o condutor e a proteção de curto-circuito do motor calculam-se pela corrente de tabela; o relé de sobrecarga pela corrente da chapa. Valores típicos de referência."],
+      };
+    }
     let mark = 0;
     FLC400.forEach(([p], i) => { if (Math.abs(p - n.P) < Math.abs(FLC400[mark][0] - n.P)) mark = i; });
+    const In = FLC400[mark][1];
     return {
-      main: [`Motor de ${f(FLC400[mark][0], FLC400[mark][0] < 1 ? 2 : 1)} kW a 400 V`, u(FLC400[mark][1], "A", 1)],
+      main: [`Motor de ${f(FLC400[mark][0], FLC400[mark][0] < 1 ? 2 : 1)} kW a 400 V`, u(In, "A", 1)],
+      rows: [["Relé térmico regulado a", u(In, "A", 1)], ["Corrente de arranque direto (≈ 7 In)", u(7 * In, "A", 0)], ["Disjuntor-motor (gama)", `${f(In * 0.8, 1)} – ${f(In * 1.25, 1)} A`]],
       tables: [
         { title: "Trifásicos, 4 polos, 50 Hz", head: ["kW", "cv", "230 V (A)", "400 V (A)", "500 V (A)", "690 V (A)"], rows: FLC400.map(([p, i]) => [f(p, p < 1 ? 2 : 1), f((p * 1000) / 735.5, 2), f(i * 1.74, 1), f(i, 1), f(i * 0.8, 1), f(i * 0.58, 1)]), mark },
         { title: "Monofásicos 230 V (condensador)", head: ["kW", "Corrente (A)"], rows: [[0.18, 1.6], [0.25, 2.1], [0.37, 3], [0.55, 4.1], [0.75, 5.3], [1.1, 7.2], [1.5, 9.6], [2.2, 13.5]].map(([p, i]) => [f(p, 2), f(i, 1)]) },
       ],
-      notes: ["Valores médios de fabricantes para motores de rendimento IE2/IE3; use sempre a corrente da chapa quando a tenha."],
+      notes: ["Valores médios de motores IE2/IE3; use sempre a corrente da chapa quando a tenha. O cabo tem de ter Iz ≥ In do motor e suportar a queda de tensão no arranque."],
     };
   },
 });

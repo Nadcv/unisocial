@@ -56,6 +56,8 @@ export interface Calc {
   group?: string;
   /** palavras para a pesquisa */
   keywords?: string;
+  /** o resultado depende da norma escolhida no topo do painel (IEC, CEI, NEC, CEC) */
+  std?: boolean;
 }
 
 export const AREAS: [Area, string][] = [

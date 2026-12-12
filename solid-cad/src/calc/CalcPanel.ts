@@ -21,6 +21,7 @@ import { RESOURCE_CALCS } from "./resources.ts";
 import { CONVERSION_CALCS } from "./conversions.ts";
 import { CONNECTOR_CALCS } from "./connectors.ts";
 import { MOTOR_CALCS } from "./motors.ts";
+import { STANDARD_CALCS, STDS, stdName, stdOf } from "./standards.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
 import { PLUMBING_CALCS } from "./plumbing.ts";
@@ -33,7 +34,7 @@ import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS];
+export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...STANDARD_CALCS];
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -58,7 +59,14 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   const last = (store._last as unknown as Record<string, string>) ?? {};
   let cur: Area = calcId ? (ALL_CALCS.find((c) => c.id === calcId)?.area ?? area) : (last.area as Area) ?? area;
   let calc: Calc = ALL_CALCS.find((c) => c.id === (calcId ?? last[cur])) ?? ALL_CALCS.find((c) => c.area === cur)!;
-  const vals = (c: Calc): Vals => ({ ...defaults(c), ...(store[c.id] ?? {}) });
+  let std = stdOf({ std: (store as any)._std });
+  const vals = (c: Calc): Vals => ({ ...defaults(c), ...(store[c.id] ?? {}), std });
+  const stdBar = h("div", { class: "calc-std", title: "Norma de referência dos cálculos que dependem dela" });
+  const renderStd = () => {
+    stdBar.innerHTML = "";
+    for (const [k, l, d] of STDS)
+      stdBar.append(h("button", { class: "calc-std-b" + (k === std ? " active" : ""), title: d, onclick: () => ((std = k), ((store as any)._std = k), save(store), renderStd(), renderForm(), result()) }, l));
+  };
 
   const tabs = h("div", { class: "rf-tabs calc-tabs" });
   let query = "";
@@ -73,7 +81,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   const list = h("div", { class: "calc-list" });
   const form = h("div", { class: "rf-in calc-form" });
   const out = h("div", { class: "rf-out calc-out" });
-  const body = h("div", { class: "calc" }, search, tabs, h("div", { class: "calc-cols" }, list, form, out));
+  const body = h("div", { class: "calc" }, h("div", { class: "calc-top" }, search, stdBar), tabs, h("div", { class: "calc-cols" }, list, form, out));
 
   const remember = () => {
     (store as any)._last = { ...last, area: cur, [cur]: calc.id };
@@ -91,6 +99,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       out.append(h("div", { class: "msg error" }, "Não foi possível calcular: " + (e as Error).message));
       return;
     }
+    if (calc.std) out.append(h("div", { class: "calc-stdnote" }, "Norma: " + stdName(std)));
     if (r.main) out.append(h("div", { class: "rf-big" }, h("span", {}, r.main[0]), h("b", {}, r.main[1])));
     out.append(h("table", { class: "datatable calc-table" }, h("tbody", {}, ...r.rows.map(([k, x]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, x)))))));
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
@@ -195,6 +204,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   };
 
   const render = () => {
+    renderStd();
     tabs.innerHTML = "";
     for (const [k, l] of AREAS) tabs.append(h("button", { class: "rf-tab" + (k === cur ? " active" : ""), onclick: () => ((cur = k), (calc = ALL_CALCS.find((c) => c.id === last[k]) ?? ALL_CALCS.find((c) => c.area === k)!), render()) }, l));
     renderList();
@@ -213,7 +223,7 @@ function printCalc(c: Calc, v: Vals) {
     .filter((fd) => !fd.show || fd.show(v))
     .map((fd) => [fd.label + (fd.unit ? ` (${fd.unit})` : ""), fd.options ? (fd.options.find(([k]) => k === String(v[fd.key]))?.[1] ?? String(v[fd.key])) : String(v[fd.key]).replace(".", ",")]);
   const body =
-    `<h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p><h2>Dados</h2>${kv(inputs)}<h2>Resultados</h2>` +
+    `<h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p>${c.std ? `<p><b>Norma:</b> ${esc(stdName(stdOf(v)))}</p>` : ""}<h2>Dados</h2>${kv(inputs)}<h2>Resultados</h2>` +
     (r.main ? `<p style="font-size:16px">${esc(r.main[0])}: <b>${esc(r.main[1])}</b></p>` : "") +
     kv(r.rows) +
     (r.checks.length ? `<ul>${r.checks.map(([l, t]) => `<li>${l === "ok" ? "✔" : l === "warn" ? "⚠" : "✖"} ${esc(t)}</li>`).join("")}</ul>` : "") +

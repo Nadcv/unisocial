@@ -15,6 +15,7 @@ export interface FxSpec {
   name: string;
   desc: string;
   keywords?: string;
+  std?: boolean;
   inputs: (In | Field)[];
   calc: (n: Record<string, number>, s: Record<string, string>, v: Vals) => Partial<Result> & { main?: [string, string] };
 }
@@ -31,6 +32,7 @@ export function fx(sp: FxSpec): Calc {
     name: sp.name,
     desc: sp.desc,
     keywords: sp.keywords,
+    std: sp.std,
     fields,
     run(v) {
       const n: Record<string, number> = {};
