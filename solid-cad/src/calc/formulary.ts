@@ -4,6 +4,7 @@
 
 import type { Calc } from "./types.ts";
 import { chk, f, fx, plot, u } from "./kit.ts";
+import { SEC } from "./wiring.ts";
 
 const SQ3 = Math.sqrt(3);
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -467,4 +468,206 @@ const distDrop: Calc = fx({
   },
 });
 
-export const FORMULARY_CALCS: Calc[] = [service, neutral, cableRxz, distDrop, reactance, impedance, capVoltage, trafoPf, earthRcd, scPoint];
+
+// ------------------------------------------------------------ comprimento máximo, curto mínimo, temperatura, perdas, secção com cargas distribuídas
+
+/** Comprimento máximo (m) para uma queda ΔU% dada. */
+export function maxLenDrop(sys: string, I: number, U: number, pc: number, mat: string, S: number, cos: number, xm: number) {
+  const k = sys === "tri" ? SQ3 : 2;
+  const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+  const z = (sys === "dc" ? rhoAt(mat, 70) / S : (rhoAt(mat, 70) / S) * cos + (xm / 1000) * sin);
+  return ((pc / 100) * U) / (k * I * Math.max(1e-12, z));
+}
+
+const maxLenDv: Calc = fx({
+  id: "f_max_len_dv",
+  area: "form",
+  group: "Cabos",
+  name: "Comprimento máximo do cabo (queda de tensão)",
+  desc: "Comprimento máximo de um cabo para não ultrapassar a queda de tensão admitida, com a tabela para as secções vizinhas.",
+  keywords: "comprimento maximo cabo queda tensao distancia maxima seccao corrente percentagem",
+  inputs: [
+    ["sys", "Sistema", "", "tri", SYS_OPTS],
+    ["I", "Corrente", "A", 32],
+    ["U", "Tensão", "V", 400],
+    ["pc", "Queda admitida", "%", 3],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+    ["S", "Secção", "mm²", 6],
+    ["cos", "cos φ", "", 0.9],
+    ["x", "Reatância linear", "mΩ/m", "0.08", X_OPTS],
+  ],
+  calc(n, s) {
+    const L = maxLenDrop(s.sys, n.I, n.U, n.pc, s.mat, n.S, n.cos, Number(s.x));
+    const i = Math.max(0, SEC.indexOf(n.S));
+    const near = SEC.slice(Math.max(0, i - 2), i + 4);
+    return {
+      main: ["Comprimento máximo", u(L, "m", 0)],
+      rows: [["Queda admitida", `${f((n.pc / 100) * n.U, 1)} V`]],
+      tables: [{ title: "Outras secções (mesmos dados)", head: ["Secção (mm²)", "Comprimento máximo (m)"], rows: near.map((S) => [f(S, S < 1 ? 2 : 1), f(maxLenDrop(s.sys, n.I, n.U, n.pc, s.mat, S, n.cos, Number(s.x)), 0)]), mark: near.indexOf(n.S) }],
+      notes: ["L = ΔU / [k · I · (ρ cos φ / S + x sin φ)], k = √3 trifásico, 2 monofásico e CC; condutores a 70 °C."],
+    };
+  },
+});
+
+/** Comprimento máximo protegido: o curto fase-neutro (ou fase-PE) no fim tem de atingir Ia do disjuntor. */
+export function maxLenIsc(U0: number, Ia: number, mat: string, S: number, Spe: number, Zup = 0) {
+  const r = rhoAt(mat, 20) * 1.5; // condutores quentes durante o defeito (≈ 1,5 × ρ20)
+  const L = (0.8 * U0 / Ia - Zup) / (r * (1 / S + 1 / Spe));
+  return Math.max(0, L);
+}
+const CURVES: [string, string, number][] = [["B", "Curva B (5 In)", 5], ["C", "Curva C (10 In)", 10], ["D", "Curva D (20 In)", 20], ["gG", "Fusível gG (≈ 5 s, 5 In)", 5]];
+
+const maxLenIk: Calc = fx({
+  id: "f_max_len_isc",
+  area: "form",
+  group: "Proteção",
+  name: "Comprimento máximo do cabo (curto-circuito mínimo)",
+  desc: "Comprimento máximo protegido de um circuito: o curto-circuito mínimo no fim (fase-neutro ou fase-PE) tem de fazer disparar o disjuntor no magnético (método convencional).",
+  keywords: "comprimento maximo cabo curto circuito minimo protegido disjuntor curva b c d magnetico metodo convencional tn",
+  inputs: [
+    ["U0", "Tensão fase-terra U0", "V", 230],
+    ["In", "Calibre da proteção", "A", 16],
+    ["curve", "Proteção", "", "C", CURVES.map(([k, l]) => [k, l] as [string, string])],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+    ["S", "Secção da fase", "mm²", 2.5],
+    ["Spe", "Secção do neutro / PE", "mm²", 2.5],
+  ],
+  calc(n, s) {
+    const m = CURVES.find((c) => c[0] === s.curve)?.[2] ?? 10;
+    const Ia = m * n.In;
+    const L = maxLenIsc(n.U0, Ia, s.mat, n.S, n.Spe);
+    return {
+      main: ["Comprimento máximo protegido", u(L, "m", 0)],
+      rows: [["Corrente de disparo Ia", u(Ia, "A", 0)], ["Curto mínimo necessário", `≥ ${f(Ia, 0)} A`]],
+      tables: [{ title: "Comprimento máximo por curva (mesmo cabo)", head: ["Proteção", "Ia (A)", "L máx (m)"], rows: CURVES.map(([, l, k]) => [l, f(k * n.In, 0), f(maxLenIsc(n.U0, k * n.In, s.mat, n.S, n.Spe), 0)]) }],
+      notes: ["L = 0,8 · U0 · S / [1,5 · ρ · (1 + m) · Ia], m = S / S_PE: admite 80 % de U0 na origem e condutores quentes (×1,5). Para circuitos longos use curva B ou diferencial."],
+    };
+  },
+});
+
+const minSc: Calc = fx({
+  id: "f_min_sc",
+  area: "form",
+  group: "Proteção",
+  name: "Corrente mínima de curto-circuito",
+  desc: "Corrente de curto-circuito mínima no fim de um circuito (método convencional, defeito fase-neutro ou fase-PE) e verificação do disparo magnético.",
+  keywords: "corrente minima curto circuito fim circuito fase neutro pe metodo convencional disparo magnetico verificacao",
+  inputs: [
+    ["U0", "Tensão fase-terra U0", "V", 230],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+    ["S", "Secção da fase", "mm²", 2.5],
+    ["Spe", "Secção do neutro / PE", "mm²", 2.5],
+    ["L", "Comprimento", "m", 40],
+    ["In", "Calibre da proteção", "A", 16],
+    ["curve", "Proteção", "", "C", CURVES.map(([k, l]) => [k, l] as [string, string])],
+  ],
+  calc(n, s) {
+    const r = rhoAt(s.mat, 20) * 1.5;
+    const Ik = (0.8 * n.U0) / (r * n.L * (1 / n.S + 1 / n.Spe));
+    const Ia = (CURVES.find((c) => c[0] === s.curve)?.[2] ?? 10) * n.In;
+    return {
+      main: ["Curto-circuito mínimo", u(Ik, "A", 0)],
+      rows: [["Resistência do anel (quente)", u(r * n.L * (1 / n.S + 1 / n.Spe), "Ω", 3)], ["Disparo magnético Ia", u(Ia, "A", 0)], ["Margem", u(Ik / Ia, "×", 2)]],
+      checks: [chk(Ik >= Ia, "A proteção dispara no magnético.", "O curto mínimo não chega ao magnético: reduza o comprimento, aumente a secção ou mude de curva.")],
+      notes: ["Ik mín = 0,8 · U0 / [1,5 · ρ20 · L · (1/S + 1/S_PE)]."],
+    };
+  },
+});
+
+/** Temperatura de regime do condutor: θ = θa + (θmax − θa)·(I/Iz)². */
+export const cableTemp = (I: number, Iz: number, ta: number, tmax: number) => ta + (tmax - ta) * (I / Iz) ** 2;
+
+const cableTempC: Calc = fx({
+  id: "f_cable_temp",
+  area: "form",
+  group: "Cabos",
+  name: "Cálculo da temperatura do cabo",
+  desc: "Temperatura do condutor em regime permanente para uma dada corrente, a partir da intensidade admissível e da temperatura máxima do isolamento, e o aumento da resistência.",
+  keywords: "temperatura cabo condutor regime corrente admissivel iz isolamento pvc xlpe 70 90 aquecimento resistencia",
+  inputs: [
+    ["I", "Corrente de serviço", "A", 25],
+    ["Iz", "Intensidade admissível do cabo", "A", 32],
+    ["ta", "Temperatura ambiente", "°C", 30],
+    ["ins", "Isolamento", "", "70", [["70", "PVC (70 °C)"], ["90", "XLPE / EPR (90 °C)"], ["105", "Isolamento mineral (105 °C)"]]],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+  ],
+  calc(n, s) {
+    const tmax = Number(s.ins);
+    const t = cableTemp(n.I, n.Iz, n.ta, tmax);
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 30; i++) pts.push([(i / 20) * n.Iz, cableTemp((i / 20) * n.Iz, n.Iz, n.ta, tmax)]);
+    return {
+      main: ["Temperatura do condutor", u(t, "°C", 1)],
+      rows: [["Carga I / Iz", u((100 * n.I) / n.Iz, "%", 0)], ["Resistência face a 20 °C", u(100 * (rhoAt(s.mat, t) / rhoAt(s.mat, 20)), "%", 0)]],
+      checks: [chk(t <= tmax, "Dentro do limite do isolamento.", "Temperatura acima do limite do isolamento: sobrecarga.")],
+      notes: ["θ = θa + (θmax − θa) · (I / Iz)², com Iz já corrigida para o modo de instalação e o ambiente."],
+      figure: plot([{ pts }], { xlab: "A", ylab: "°C", hlines: [[tmax, `${tmax} °C`]], vlines: [[n.I, `${f(n.I, 0)} A`]] }),
+    };
+  },
+});
+
+const cableLoss: Calc = fx({
+  id: "f_cable_loss",
+  area: "form",
+  group: "Cabos",
+  name: "Perdas de potência nos cabos",
+  desc: "Perdas por efeito Joule num cabo (W e % da potência transmitida) e o custo anual da energia perdida.",
+  keywords: "perdas potencia cabo joule i2r energia perdida custo anual kwh eficiencia seccao",
+  inputs: [
+    ["sys", "Sistema", "", "tri", SYS_OPTS],
+    ["I", "Corrente", "A", 50],
+    ["U", "Tensão", "V", 400],
+    ["cos", "cos φ", "", 0.9],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+    ["S", "Secção", "mm²", 16],
+    ["L", "Comprimento", "m", 80],
+    ["h", "Horas de funcionamento por ano", "h", 3000],
+    ["eur", "Preço da energia", "€/kWh", 0.15],
+  ],
+  calc(n, s) {
+    const nc = s.sys === "tri" ? 3 : 2;
+    const theta = 30 + 40 * 0.6; // estimativa ≈ 55 °C
+    const R = (rhoAt(s.mat, theta) * n.L) / n.S;
+    const Pl = nc * n.I * n.I * R;
+    const P = s.sys === "dc" ? n.U * n.I : (s.sys === "tri" ? SQ3 : 1) * n.U * n.I * n.cos;
+    const E = (Pl * n.h) / 1000;
+    return {
+      main: ["Perdas no cabo", u(Pl, "W", 0)],
+      rows: [["Resistência de um condutor", u(R * 1000, "mΩ", 1)], ["Potência transmitida", u(P / 1000, "kW", 2)], ["Perdas relativas", u((100 * Pl) / P, "%", 2)], ["Energia perdida por ano", u(E, "kWh", 0)], ["Custo anual", u(E * n.eur, "€", 0)]],
+      notes: ["P perdas = n · I² · R (n = 3 trifásico, 2 monofásico/CC), R a ≈ 55 °C. Subir uma secção reduz as perdas na proporção das secções."],
+    };
+  },
+});
+
+const distSize: Calc = fx({
+  id: "f_dist_size",
+  area: "form",
+  group: "Cabos",
+  name: "Dimensionamento de condutores com cargas distribuídas",
+  desc: "Menor secção que mantém a queda de tensão no limite numa linha com várias cargas ao longo do percurso, com a queda para cada secção.",
+  keywords: "dimensionamento seccao cargas distribuidas linha varias cargas queda tensao momentos iluminacao publica escolher seccao",
+  inputs: [
+    { key: "loads", label: "Cargas: distância à origem (m) e corrente (A), uma por linha", def: "25 4\n50 4\n75 4\n100 4\n125 4\n150 4", text: "area", rows: 5 },
+    ["sys", "Sistema", "", "mono", [["mono", "Monofásico"], ["tri", "Trifásico (cargas equilibradas)"]]],
+    ["mat", "Material", "", "cu", MAT_OPTS],
+    ["cos", "cos φ das cargas", "", 0.95],
+    ["U", "Tensão", "V", 230],
+    ["pc", "Queda admitida", "%", 3],
+  ],
+  calc(n, s) {
+    const loads = parseLoads(s.loads);
+    if (!loads.length) return { main: ["Secção", "—"], checks: [["error", "Escreva as cargas: distância e corrente."]] };
+    const cands = SEC.filter((S) => S >= 1.5 && S <= 240);
+    const res = cands.map((S) => ({ S, pc: (100 * distributedDrop(loads, s.sys, s.mat, S, n.cos, 0.08).dU) / n.U }));
+    const ok = res.find((r) => r.pc <= n.pc);
+    return {
+      main: ["Secção mínima", ok ? `${f(ok.S, 1)} mm²` : "acima de 240 mm²"],
+      rows: [["Corrente total", u(loads.reduce((a, l) => a + l[1], 0), "A", 1)], ["Queda com essa secção", ok ? u(ok.pc, "%", 2) : "—"]],
+      tables: [{ title: "Queda no fim por secção", head: ["Secção (mm²)", "Queda (%)"], rows: res.slice(0, 12).map((r) => [f(r.S, 1), f(r.pc, 2)]), mark: ok ? res.indexOf(ok) : undefined }],
+      checks: [chk(!!ok, "Há secção que cumpre a queda.", "Nenhuma secção até 240 mm² cumpre: alimente a meio da linha ou suba a tensão.")],
+      notes: ["Confirme também a intensidade admissível da secção para a corrente total e a proteção contra curto-circuito."],
+    };
+  },
+});
+
+export const FORMULARY_CALCS: Calc[] = [service, neutral, cableRxz, distDrop, distSize, maxLenDv, cableTempC, cableLoss, reactance, impedance, capVoltage, trafoPf, earthRcd, scPoint, maxLenIk, minSc];

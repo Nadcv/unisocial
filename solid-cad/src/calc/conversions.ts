@@ -417,4 +417,35 @@ const compare: Calc = fx({
   },
 });
 
-export const CONVERSION_CALCS: Calc[] = [...qtyCalcs, ahKwh, varUf, gaussT, rpm, freq, rms, trig, db, sectConv, awgTable, swgTable, compare];
+
+/** Triângulo → estrela e estrela → triângulo (impedâncias, Ω). */
+export function deltaToStar(a: number, b: number, c: number): [number, number, number] {
+  const sum = a + b + c;
+  return [(a * c) / sum, (a * b) / sum, (b * c) / sum];
+}
+export function starToDelta(a: number, b: number, c: number): [number, number, number] {
+  const p = a * b + b * c + c * a;
+  return [p / c, p / a, p / b];
+}
+
+const deltaStar: Calc = fx({
+  id: "cv_delta_star",
+  area: "conv",
+  group: "Elétricas",
+  name: "Conversão triângulo-estrela",
+  desc: "Converte três resistências (ou impedâncias) em triângulo para a estrela equivalente, e o inverso.",
+  keywords: "conversao triangulo estrela delta y resistencias impedancias equivalente kennelly",
+  inputs: [["dir", "Converter", "", "d2y", [["d2y", "Triângulo → estrela"], ["y2d", "Estrela → triângulo"]]], ["a", "R1 (Δ: entre A–B · Y: no nó A)", "Ω", 30], ["b", "R2 (Δ: entre B–C · Y: no nó B)", "Ω", 30], ["c", "R3 (Δ: entre C–A · Y: no nó C)", "Ω", 30]],
+  calc(n, s) {
+    const d2y = s.dir !== "y2d";
+    const r = d2y ? deltaToStar(n.a, n.b, n.c) : starToDelta(n.a, n.b, n.c);
+    const lab = d2y ? ["RA (nó A)", "RB (nó B)", "RC (nó C)"] : ["RAB", "RBC", "RCA"];
+    return {
+      main: [d2y ? "Estrela equivalente" : "Triângulo equivalente", r.map((x) => f(x, 3)).join(" · ") + " Ω"],
+      rows: r.map((x, i) => [lab[i], u(x, "Ω", 3)] as [string, string]),
+      notes: [d2y ? "RA = RAB·RCA / ΣR, RB = RAB·RBC / ΣR, RC = RBC·RCA / ΣR. Iguais: R_Y = R_Δ / 3." : "RAB = (RA·RB + RB·RC + RC·RA) / RC, etc. Iguais: R_Δ = 3 · R_Y."],
+    };
+  },
+});
+
+export const CONVERSION_CALCS: Calc[] = [deltaStar, ...qtyCalcs, ahKwh, varUf, gaussT, rpm, freq, rms, trig, db, sectConv, awgTable, swgTable, compare];

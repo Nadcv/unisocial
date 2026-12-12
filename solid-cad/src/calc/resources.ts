@@ -588,4 +588,46 @@ const cctvRes: Calc = fx({
   },
 });
 
-export const RESOURCE_CALCS: Calc[] = [fuseMarks, fuseUl, tripCurves, earthing, cableReact, unitDropT, cableDim, colors, resTable, eSeries, ipCodes, atex, cctvRes];
+
+// ------------------------------------------------------------ código de cores de indutores
+
+const IND_COL: [string, string][] = [["Preto", "#111"], ["Castanho", "#7b3f00"], ["Vermelho", "#d62828"], ["Laranja", "#f77f00"], ["Amarelo", "#f6c90e"], ["Verde", "#2a9d3f"], ["Azul", "#1f6feb"], ["Violeta", "#8e44ad"], ["Cinzento", "#888"], ["Branco", "#fff"]];
+const IND_TOL: Record<string, [string, string]> = { "20": ["Preto", "#111"], "1": ["Castanho", "#7b3f00"], "2": ["Vermelho", "#d62828"], "3": ["Laranja", "#f77f00"], "4": ["Amarelo", "#f6c90e"], "5": ["Dourado", "#d4af37"], "10": ["Prateado", "#c0c0c0"] };
+
+/** Bandas de um indutor (valor em µH): 2 algarismos + multiplicador (µH), ou "Dourado" para ×0,1. */
+export function inductorBands(uH: number): { bands: [string, string][]; value: number } | null {
+  if (!(uH > 0)) return null;
+  let e = Math.floor(Math.log10(uH)) - 1;
+  let m = Math.round(uH / 10 ** e);
+  if (m >= 100) { m = Math.round(m / 10); e += 1; }
+  if (e < -2 || e > 6) return null;
+  const mul: [string, string] = e === -1 ? ["Dourado", "#d4af37"] : e === -2 ? ["Prateado", "#c0c0c0"] : IND_COL[e];
+  return { bands: [IND_COL[Math.floor(m / 10)], IND_COL[m % 10], mul], value: m * 10 ** e };
+}
+
+const indColors: Calc = fx({
+  id: "r_ind_colors",
+  area: "ref",
+  group: "Eletrónica",
+  name: "Código de cores de indutores",
+  desc: "Bandas de cor de indutores axiais (valor em µH): dois algarismos, multiplicador e tolerância, com a tabela das cores.",
+  keywords: "codigo cores indutores bobina indutancia uh bandas multiplicador tolerancia axial",
+  inputs: [["L", "Indutância", "µH", 47], ["tol", "Tolerância", "", "10", Object.entries(IND_TOL).map(([k, v]) => [k, `± ${k} % (${v[0].toLowerCase()})`] as [string, string])]],
+  calc(n, s) {
+    const r = inductorBands(n.L);
+    if (!r) return { main: ["Bandas", "—"], checks: [["error", "Valor fora da gama (0,1 µH a 99 H)."]] };
+    const all = [...r.bands, IND_TOL[s.tol] ?? IND_TOL["10"]];
+    const it = [`<rect x="-14" y="-0.4" width="28" height="0.8" fill="#999"/>`, `<rect x="-8" y="-3" width="16" height="6" rx="2.5" fill="#cfe3d0" stroke="#555" stroke-width="0.2"/>`];
+    all.forEach(([name, c], i) => it.push(`<rect x="${-5.6 + i * 2.6 + (i === 3 ? 1.4 : 0)}" y="-3" width="1.5" height="6" fill="${c}" stroke="#555" stroke-width="0.1"/>`, dtext(-4.85 + i * 2.6 + (i === 3 ? 1.4 : 0), i % 2 ? 4 : -5, name, 0.9)));
+    const fmt = r.value >= 1000 ? `${f(r.value / 1000, 3)} mH` : `${f(r.value, 2)} µH`;
+    return {
+      main: ["Bandas", all.map((b) => b[0]).join(" · ")],
+      rows: [["Valor normalizado", fmt]],
+      tables: [{ head: ["Cor", "Algarismo", "Multiplicador", "Tolerância"], rows: [...IND_COL.map(([c], i) => [c, String(i), i <= 6 ? `× ${f(10 ** i, 0)} µH` : "—", Object.entries(IND_TOL).find(([, v]) => v[0] === c)?.[0] ? `± ${Object.entries(IND_TOL).find(([, v]) => v[0] === c)![0]} %` : "—"]), ["Dourado", "—", "× 0,1 µH", "± 5 %"], ["Prateado", "—", "× 0,01 µH", "± 10 %"]] }],
+      notes: ["Lê-se como as resistências, mas o resultado vem em µH. Uma banda dourada entre algarismos marca a vírgula (ex.: vermelho-dourado-vermelho = 2,2 µH)."],
+      figure: drawing(it, [-15, -6.5, 15, 5.5], 460, 180),
+    };
+  },
+});
+
+export const RESOURCE_CALCS: Calc[] = [fuseMarks, fuseUl, tripCurves, earthing, cableReact, unitDropT, cableDim, colors, resTable, eSeries, indColors, ipCodes, atex, cctvRes];
