@@ -204,6 +204,25 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
   - áudio e vídeo: SCART, HDMI, VGA, DVI-I/DVI-D, XLR e jack TRS/TRRS;
   - dados e computador: USB 2.0, mini/micro, USB 3.x e USB-C (com as correntes); RS-232 DE-9/DB-25, nulo-modem e RS-485/RS-422; IEEE 1394; alimentação de periféricos de 4 pinos; SATA de dados e de alimentação.
 
+**1.115** — Fichas e ligações: novas fichas, cada uma com a tabela de pinos e o desenho.
+- **Rede e telefone:** código de cores da fibra ótica (12 cores, bainhas e conectores UPC/APC).
+- **Áudio e vídeo:**
+  - DisplayPort;
+  - MIDI (DIN 5);
+  - cores RCA, com as do som envolvente;
+  - DMX 512 em XLR de 5 pinos, junto do áudio XLR.
+- **Dados e computador:**
+  - PS/2;
+  - cartão SD e microSD, em modo SD e SPI;
+  - cartão SIM, com os tamanhos.
+- **Automóvel:**
+  - ISO 10487 (rádio de automóvel, blocos A e B, com as cores);
+  - OBD II (16 pinos e protocolos).
+- **Indústria e eletrónica:**
+  - IO-Link e sensores M12, com as cores dos fios;
+  - LED: ânodo e cátodo, LED RGB, tensões por cor e resistência a 5, 12 e 24 V;
+  - display LCD de caracteres 16×2.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

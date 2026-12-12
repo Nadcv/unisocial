@@ -52,3 +52,13 @@ test("fichas", () => {
   assert.equal(run("p_scart", {}).tables![0].rows.length, 21);
   assert.equal(run("p_dvi", { v: "I" }).tables![0].rows.length, 29);
 });
+
+test("fichas novas", () => {
+  assert.equal(run("p_dp", {}).tables![0].rows.length, 20);
+  assert.equal(run("p_obd", {}).tables![0].rows.length, 16);
+  assert.equal(run("p_fiber", {}).tables![0].rows.length, 12);
+  assert.equal(run("p_lcd", {}).tables![0].rows.length, 16);
+  assert.equal(run("p_audio", { v: "dmx" }).tables![0].rows.length, 5);
+  // LED vermelho a 5 V e 20 mA: (5 − 2) / 0,02 = 150 Ω
+  assert.equal(run("p_led", { v: "5" }).tables![0].rows[0][2], "150");
+});

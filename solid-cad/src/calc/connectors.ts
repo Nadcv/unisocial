@@ -18,7 +18,7 @@ interface P {
 
 const COL: Record<string, string> = {
   "branco-laranja": "#f7a440|#fff", laranja: "#f7a440", "branco-verde": "#3aa655|#fff", verde: "#3aa655", azul: "#2f6fd6", "branco-azul": "#2f6fd6|#fff", "branco-castanho": "#8a5a2b|#fff", castanho: "#8a5a2b",
-  vermelho: "#d33", preto: "#222", amarelo: "#e8c21a", branco: "#f4f4f4", cinzento: "#999",
+  vermelho: "#d33", preto: "#222", amarelo: "#e8c21a", branco: "#f4f4f4", cinzento: "#999", violeta: "#8e44ad",
 };
 
 /** Desenho da face: contorno + contactos (com cor e número). */
@@ -344,11 +344,17 @@ const sata: Conn = {
 
 const audio: Conn = {
   id: "p_audio",
-  name: "Esquema de áudio (XLR e jack)",
+  name: "Esquema de áudio (XLR, DMX e jack)",
   desc: "Ligações de áudio: XLR de 3 pinos balanceado, jack TRS (estéreo ou balanceado) e jack TRRS de auriculares com microfone.",
-  keywords: "audio xlr jack trs trrs 3,5 mm 6,35 mm balanceado estereo microfone auricular ctia omtp ponta anel manga",
-  variants: [["xlr", "XLR 3 pinos"], ["trs", "Jack TRS (3 contactos)"], ["trrs", "Jack TRRS (4 contactos)"]],
+  keywords: "audio dmx dmx512 iluminacao palco xlr jack trs trrs 3,5 mm 6,35 mm balanceado estereo microfone auricular ctia omtp ponta anel manga",
+  variants: [["xlr", "XLR 3 pinos (áudio)"], ["dmx", "XLR 5 pinos (DMX 512)"], ["trs", "Jack TRS (3 contactos)"], ["trrs", "Jack TRRS (4 contactos)"]],
   build(v) {
+    if (v === "dmx") {
+      const pins: Pin[] = [["1", "Massa / blindagem"], ["2", "Dados 1 −"], ["3", "Dados 1 +"], ["4", "Dados 2 − (opcional)"], ["5", "Dados 2 + (opcional)"]];
+      const o = `<circle cx="0" cy="0" r="6" fill="#eef1f4" stroke="#444" stroke-width="0.4"/>`;
+      const pos: [number, number][] = [[-3.4, 1.4], [3.4, 1.4], [2.4, -2.6], [-2.4, -2.6], [0, 0]];
+      return { main: "DMX 512 — XLR 5 pinos", tables: [pinTable(pins)], notes: ["DMX 512 usa RS-485 a 250 kbit/s: cabo de 110–120 Ω (não usar cabo de microfone), terminação de 120 Ω no último aparelho, até 32 aparelhos por linha. Em XLR de 3 pinos usam-se só os pinos 1, 2 e 3."], figure: face(o, pos.map(([x, y], i) => ({ x, y, t: String(i + 1), round: true, w: 1.3 })), [-8, -8, 8, 8], "Ficha macho (vista de frente)") };
+    }
     if (v === "xlr") {
       const pins: Pin[] = [["1", "Massa / blindagem"], ["2", "Sinal + (quente)"], ["3", "Sinal − (frio)"]];
       const o = `<circle cx="0" cy="0" r="6" fill="#eef1f4" stroke="#444" stroke-width="0.4"/>`;
@@ -365,8 +371,228 @@ const audio: Conn = {
   },
 };
 
-const CONNS: Conn[] = [rj45, poe, rjTel, scart, hdmi, vga, dvi, audio, usb, rs232, ieee1394, molex, sata];
-const GROUP: Record<string, string> = { p_rj45: "Rede e telefone", p_poe: "Rede e telefone", p_rj_tel: "Rede e telefone", p_scart: "Áudio e vídeo", p_hdmi: "Áudio e vídeo", p_vga: "Áudio e vídeo", p_dvi: "Áudio e vídeo", p_audio: "Áudio e vídeo", p_usb: "Dados e computador", p_rs232: "Dados e computador", p_1394: "Dados e computador", p_periph4: "Dados e computador", p_sata: "Dados e computador" };
+
+// ------------------------------------------------------------ mais fichas (vídeo, computador, automóvel, indústria)
+
+const circleO = (r: number, fill = "#eef1f4") => `<circle cx="0" cy="0" r="${r}" fill="${fill}" stroke="#444" stroke-width="0.3"/>`;
+
+const DP_P: Pin[] = [["1", "ML_Lane0+"], ["2", "Massa"], ["3", "ML_Lane0−"], ["4", "ML_Lane1+"], ["5", "Massa"], ["6", "ML_Lane1−"], ["7", "ML_Lane2+"], ["8", "Massa"], ["9", "ML_Lane2−"], ["10", "ML_Lane3+"], ["11", "Massa"], ["12", "ML_Lane3−"], ["13", "CONFIG1", "Massa no emissor"], ["14", "CONFIG2", "Massa no emissor"], ["15", "AUX+", "Canal auxiliar (EDID, controlo)"], ["16", "Massa"], ["17", "AUX−"], ["18", "Deteção de ligação (HPD)"], ["19", "Retorno do DP_PWR"], ["20", "DP_PWR", "+3,3 V, 500 mA"]];
+const displayport: Conn = {
+  id: "p_dp",
+  name: "Esquema DisplayPort",
+  desc: "Pinagem da ficha DisplayPort de 20 pinos: quatro vias de dados, canal auxiliar, deteção de ligação e alimentação.",
+  keywords: "displayport dp pinagem 20 pinos ml lane aux hpd video digital monitor mini displayport",
+  variants: [],
+  build() {
+    const top = row(10, 1.4, 1.5, 1, 2, { w: 0.75, h: 1.5 });
+    const bot = row(10, -1.4, 1.5, 2, 2, { w: 0.75, h: 1.5 });
+    const o = `<path d="M-8.5,3 L8.5,3 L8.5,-1.5 L7,-3 L-8.5,-3 Z" fill="#eef1f4" stroke="#444" stroke-width="0.3"/>`;
+    return { main: "DisplayPort — 20 pinos", tables: [pinTable(DP_P)], notes: ["Ao contrário do HDMI, o pino 20 (alimentação) não deve ser ligado entre aparelhos num cabo normal. Mini DisplayPort tem os mesmos sinais noutra ordem; o USB-C transporta DisplayPort em modo alternativo."], figure: face(o, [...top, ...bot], [-10.5, -6, 10.5, 6.5], "Fila de cima: ímpares 1–19; fila de baixo: pares 2–20 (canto chanfrado à direita)") };
+  },
+};
+
+const ps2: Conn = {
+  id: "p_ps2",
+  name: "Esquema PS/2 (mini-DIN 6)",
+  desc: "Pinagem da ficha mini-DIN de 6 pinos de teclado e rato: dados, relógio, +5 V e massa.",
+  keywords: "ps2 ps/2 mini din 6 pinos teclado rato dados relogio",
+  variants: [],
+  build() {
+    const pins: Pin[] = [["1", "Dados"], ["2", "Sem ligação"], ["3", "Massa"], ["4", "+5 V"], ["5", "Relógio"], ["6", "Sem ligação"]];
+    const pos: [number, number, string][] = [[-2.2, 2.2, "6"], [2.2, 2.2, "5"], [-3.2, -0.4, "4"], [3.2, -0.4, "3"], [-1.6, -2.8, "2"], [1.6, -2.8, "1"]];
+    return { main: "PS/2 — mini-DIN 6", tables: [pinTable(pins), { title: "Cores", head: ["Aparelho", "Cor da ficha"], rows: [["Teclado", "Roxo"], ["Rato", "Verde"]] }], notes: ["Linhas de dados e relógio em coletor aberto com resistências de puxar a +5 V. Não ligar nem desligar com o computador em funcionamento."], figure: face(circleO(6) + `<rect x="-0.8" y="3.4" width="1.6" height="2.2" fill="#fff" stroke="#444" stroke-width="0.2"/>`, pos.map(([x, y, t]) => ({ x, y, t, round: true, w: 1.1 })), [-8, -8, 8, 8], "Tomada (vista de frente)") };
+  },
+};
+
+const FIBER: [string, string][] = [["1", "azul"], ["2", "laranja"], ["3", "verde"], ["4", "castanho"], ["5", "cinzento (ardósia)"], ["6", "branco"], ["7", "vermelho"], ["8", "preto"], ["9", "amarelo"], ["10", "violeta"], ["11", "rosa"], ["12", "água-marinha"]];
+const FIBER_HEX = ["#2f6fd6", "#f7a440", "#3aa655", "#8a5a2b", "#8c99a6", "#f4f4f4", "#d33", "#222", "#e8c21a", "#8e44ad", "#f48fb1", "#40c4c4"];
+const fiber: Conn = {
+  id: "p_fiber",
+  name: "Código de cores da fibra ótica",
+  desc: "Cores das fibras e dos tubos (TIA-598, 12 cores), das bainhas por tipo de fibra e dos conectores (UPC, APC, multimodo).",
+  keywords: "fibra otica codigo cores tia 598 12 cores tubos bainha om1 om2 om3 om4 om5 os2 conector upc apc",
+  variants: [],
+  build() {
+    const pins: P[] = FIBER_HEX.map((c, i) => ({ x: (i - 5.5) * 2.4, y: 0, t: String(i + 1), c, round: true, w: 1.9 }));
+    return {
+      main: "TIA-598 — 12 cores",
+      tables: [
+        { title: "Fibras e tubos", head: ["N.º", "Cor", "N.º (13–24)"], rows: FIBER.map(([n, c]) => [n, c, `${Number(n) + 12} — ${c} com marca preta (o 20, preto, leva marca amarela)`]) },
+        { title: "Bainha do cabo (interior)", head: ["Fibra", "Cor"], rows: [["Monomodo OS1 / OS2", "Amarelo"], ["Multimodo OM1 / OM2", "Laranja"], ["Multimodo OM3", "Água-marinha"], ["Multimodo OM4", "Água-marinha ou violeta"], ["Multimodo OM5", "Verde-lima"]] },
+        { title: "Conectores", head: ["Polimento / fibra", "Cor do conector"], rows: [["Monomodo UPC", "Azul"], ["Monomodo APC (ângulo de 8°)", "Verde"], ["Multimodo OM1/OM2", "Bege ou cinzento"], ["Multimodo OM3/OM4", "Água-marinha"]] },
+      ],
+      notes: ["Nunca ligar um conector APC (verde) a um UPC (azul): danifica as faces e dá grandes perdas."],
+      figure: face(rectO(-15.5, -2.4, 15.5, 2.4, 1.2, "#fafafa"), pins, [-16.5, -5, 16.5, 5], "Ordem das 12 cores (fibras e tubos)"),
+    };
+  },
+};
+
+const LEDS: [string, number, number][] = [["Vermelho", 1.8, 2.2], ["Laranja", 2.0, 2.2], ["Amarelo", 2.0, 2.2], ["Verde (clássico)", 2.0, 2.4], ["Verde (puro)", 2.8, 3.3], ["Azul", 2.9, 3.4], ["Branco", 2.9, 3.4], ["Infravermelho", 1.2, 1.5], ["Ultravioleta", 3.1, 4.0]];
+const led: Conn = {
+  id: "p_led",
+  name: "Esquema LED",
+  desc: "Identificação do ânodo e cátodo de um LED, LED RGB de ânodo ou cátodo comum, tensões diretas típicas por cor e a resistência em série.",
+  keywords: "led anodo catodo perna longa curta lado plano rgb anodo comum catodo comum tensao direta cor resistencia serie",
+  variants: [["5", "LED 5 V"], ["12", "LED 12 V"], ["24", "LED 24 V"]],
+  build(v) {
+    const U = Number(v) || 5, I = 0.02;
+    const it: string[] = [];
+    it.push(`<path d="M-2.5,2 L-2.5,6 A2.5,2.5 0 0 0 2.5,6 L2.5,2 Z" fill="#f28b82" stroke="#444" stroke-width="0.15"/>`, `<rect x="-3" y="1.4" width="6" height="0.8" fill="#f28b82" stroke="#444" stroke-width="0.15"/>`, `<line x1="2.9" y1="1.4" x2="2.9" y2="2.2" stroke="#fff" stroke-width="0.4"/>`);
+    it.push(`<line x1="-1.2" y1="1.4" x2="-1.2" y2="-7" stroke="#888" stroke-width="0.35"/>`, `<line x1="1.2" y1="1.4" x2="1.2" y2="-5" stroke="#888" stroke-width="0.35"/>`);
+    it.push(dtext(-1.2, -8.2, "Ânodo (+) perna longa", 0.75, "end"), dtext(1.2, -6.2, "Cátodo (−) perna curta, lado plano", 0.75, "start"));
+    // símbolo
+    it.push(`<line x1="6" y1="0" x2="8" y2="0" stroke="#333" stroke-width="0.2"/><path d="M8,-1.2 L8,1.2 L10,0 Z" fill="#333"/><line x1="10" y1="-1.2" x2="10" y2="1.2" stroke="#333" stroke-width="0.25"/><line x1="10" y1="0" x2="12" y2="0" stroke="#333" stroke-width="0.2"/>`, dtext(7, 0.6, "+", 0.9), dtext(11.4, 0.6, "−", 0.9));
+    return {
+      main: "Ânodo (+) = perna longa",
+      tables: [
+        { title: `Tensão direta e resistência em série (${U} V, 20 mA)`, head: ["Cor", "Tensão direta típica (V)", "Resistência (Ω)", "Potência na resistência (W)"], rows: LEDS.map(([c, a, b]) => { const vf = (a + b) / 2; const R = (U - vf) / I; return [c, `${a.toFixed(1).replace(".", ",")} – ${b.toFixed(1).replace(".", ",")}`, R > 0 ? String(Math.round(R)) : "—", R > 0 ? ((U - vf) * I).toFixed(3).replace(".", ",") : "—"]; }) },
+        { title: "LED RGB (4 pernas)", head: ["Tipo", "Perna mais comprida", "Ligar"], rows: [["Ânodo comum", "Ânodo comum (+)", "Comum ao +, cada cor à massa por uma resistência"], ["Cátodo comum", "Cátodo comum (−)", "Comum à massa, cada cor ao + por uma resistência"]] },
+      ],
+      notes: ["R = (U − Uf) / I. Cada LED leva a sua resistência (não pôr LEDs em paralelo com uma só resistência). Nos LED SMD o cátodo vem marcado com um canto, ponto ou traço."],
+      figure: drawing(it, [-8, -10, 14, 9], 460, 240),
+    };
+  },
+};
+
+const iso10487: Conn = {
+  id: "p_iso10487",
+  name: "Esquema ISO 10487 (rádio de automóvel)",
+  desc: "Fichas ISO do rádio do automóvel: bloco A (alimentação, ignição, iluminação, antena) e bloco B (altifalantes), com as cores habituais.",
+  keywords: "iso 10487 radio auto automovel autoradio ficha iso alimentacao permanente ignicao altifalantes cores amarelo vermelho",
+  variants: [],
+  build() {
+    const A: Pin[] = [["A1", "Variável (velocidade / silenciar telefone)", "", ""], ["A2", "Variável (silenciar)", "", ""], ["A3", "Variável", "", ""], ["A4", "+12 V permanente (memória)", "", "amarelo"], ["A5", "+12 V comando de antena / amplificador", "", "azul"], ["A6", "Iluminação", "", "laranja"], ["A7", "+12 V com a ignição", "", "vermelho"], ["A8", "Massa", "", "preto"]];
+    const B: Pin[] = [["B1", "Traseiro direito +", "", "violeta"], ["B2", "Traseiro direito −", "", "violeta/preto"], ["B3", "Dianteiro direito +", "", "cinzento"], ["B4", "Dianteiro direito −", "", "cinzento/preto"], ["B5", "Dianteiro esquerdo +", "", "branco"], ["B6", "Dianteiro esquerdo −", "", "branco/preto"], ["B7", "Traseiro esquerdo +", "", "verde"], ["B8", "Traseiro esquerdo −", "", "verde/preto"]];
+    const blk = (x0: number, list: Pin[]) =>
+      list.map(([t, , , c], i): P => ({ x: x0 + Math.floor(i / 2) * 1.8, y: i % 2 === 0 ? 1.2 : -1.2, t, c: c && !c.includes("/") ? c : "#c8a24a", w: 1, h: 1 }));
+    const pins = [...blk(-9.2, A), ...blk(2.2, B)];
+    return {
+      main: "ISO 10487 — blocos A e B",
+      tables: [pinTable(A, "Bloco A — alimentação (castanho)", true), pinTable(B, "Bloco B — altifalantes (preto)", true)],
+      notes: ["As cores são as habituais, mas cada marca de automóvel pode trocar A4 e A7 (permanente e ignição): confirme com o multímetro antes de ligar. A posição dos números no desenho é indicativa."],
+      figure: face(rectO(-10.5, -2.8, -2.6, 2.8, 0.4, "#c9a27a") + rectO(1, -2.8, 8.9, 2.8, 0.4, "#9aa3ab"), pins, [-12, -5.5, 10.5, 5.5], "Blocos A e B: ímpares em cima, pares em baixo"),
+    };
+  },
+};
+
+const obd: Conn = {
+  id: "p_obd",
+  name: "Esquema OBD II (SAE J1962)",
+  desc: "Ficha de diagnóstico de 16 pinos dos automóveis: alimentação, massas e os protocolos CAN, K-line e J1850.",
+  keywords: "obd obd2 obdii j1962 diagnostico automovel can k-line iso 9141 14230 15765 j1850 16 pinos",
+  variants: [],
+  build() {
+    const pins: Pin[] = [["1", "Livre (fabricante)"], ["2", "J1850 bus + (PWM / VPW)"], ["3", "Livre (fabricante)"], ["4", "Massa do chassis"], ["5", "Massa de sinal"], ["6", "CAN alto (ISO 15765-4)"], ["7", "K-line (ISO 9141-2 / 14230)"], ["8", "Livre (fabricante)"], ["9", "Livre (fabricante)"], ["10", "J1850 bus − (PWM)"], ["11", "Livre (fabricante)"], ["12", "Livre (fabricante)"], ["13", "Livre (fabricante)"], ["14", "CAN baixo (ISO 15765-4)"], ["15", "L-line (ISO 9141-2 / 14230)"], ["16", "+12 V da bateria (permanente)"]];
+    const o = `<path d="M-9,3 L9,3 L8,-3 L-8,-3 Z" fill="#aab2ba" stroke="#444" stroke-width="0.3"/>`;
+    const p = [...row(8, 1.3, 2, 1, 1, { w: 1, h: 1.4 }), ...row(8, -1.3, 2, 9, 1, { w: 1, h: 1.4 })];
+    return { main: "OBD II — 16 pinos", tables: [pinTable(pins)], notes: ["Os carros a partir de 2008 usam CAN (6 e 14). A ficha fica no habitáculo, normalmente por baixo do volante."], figure: face(o, p.map((q) => ({ ...q, c: ["4", "5", "6", "7", "14", "15", "16", "2", "10"].includes(q.t) ? "#c8a24a" : "#777" })), [-11, -6, 11, 6], "Tomada do automóvel (vista de frente)") };
+  },
+};
+
+const midi: Conn = {
+  id: "p_midi",
+  name: "Esquema MIDI (DIN 5)",
+  desc: "Ficha DIN de 5 pinos (180°) da ligação MIDI: laço de corrente, blindagem e ligação entre saída e entrada.",
+  keywords: "midi din 5 pinos 180 graus laço corrente instrumento musical teclado sintetizador",
+  variants: [],
+  build() {
+    const pins: Pin[] = [["1", "Sem ligação"], ["2", "Blindagem (só à massa na saída)"], ["3", "Sem ligação"], ["4", "Fonte de corrente (+5 V por 220 Ω)"], ["5", "Dados (dreno de corrente)"]];
+    const ang = [[1, 210], [4, 165], [2, 90], [5, 15], [3, -30]] as [number, number][];
+    const pos = ang.map(([t, a]) => ({ x: 3.6 * Math.cos((a * Math.PI) / 180), y: 3.6 * Math.sin((a * Math.PI) / 180), t: String(t), round: true, w: 1.1 }));
+    return { main: "MIDI — DIN 5 (180°)", tables: [pinTable(pins)], notes: ["Laço de corrente de 5 mA a 31,25 kbit/s, com opto-acoplador na entrada. Cabo até 15 m, liga os pinos 2, 4 e 5 entre saída (OUT) e entrada (IN)."], figure: face(circleO(6) + `<rect x="-0.8" y="-6.2" width="1.6" height="1.6" fill="#fff" stroke="#444" stroke-width="0.2"/>`, pos, [-8, -8, 8, 8], "Ficha macho (vista de frente)") };
+  },
+};
+
+const rca: Conn = {
+  id: "p_rca",
+  name: "Codificação de cores RCA",
+  desc: "Cores das fichas RCA (cinch) para vídeo composto, componentes, áudio estéreo, áudio digital e canais de som envolvente.",
+  keywords: "rca cinch cores amarelo branco vermelho video composto componentes ypbpr audio estereo spdif coaxial som envolvente subwoofer",
+  variants: [],
+  build() {
+    const cols: [string, string, string][] = [["Amarelo", "#e8c21a", "Vídeo composto"], ["Branco (ou preto)", "#f4f4f4", "Áudio esquerdo"], ["Vermelho", "#d33", "Áudio direito"], ["Verde", "#3aa655", "Componentes Y (luminância)"], ["Azul", "#2f6fd6", "Componentes Pb / Cb"], ["Vermelho", "#d33", "Componentes Pr / Cr"], ["Laranja", "#f7a440", "Áudio digital coaxial (S/PDIF)"], ["Roxo", "#8e44ad", "Subwoofer / LFE (alguns aparelhos)"]];
+    const pins: P[] = cols.slice(0, 7).map(([, c], i) => ({ x: (i - 3) * 3.2, y: 0, t: String(i + 1), c, round: true, w: 2.2 }));
+    return {
+      main: "RCA — cores",
+      tables: [
+        { title: "Utilização mais comum", head: ["N.º", "Cor", "Sinal"], rows: cols.map(([n, , s], i) => [String(i + 1), n, s]) },
+        { title: "Som envolvente (cores CEA-863)", head: ["Canal", "Cor"], rows: [["Frontal esquerdo / direito", "Branco / vermelho"], ["Central", "Verde"], ["Surround esquerdo / direito", "Azul / cinzento"], ["Surround traseiro esquerdo / direito", "Castanho / castanho-claro"], ["Subwoofer (LFE)", "Roxo"]] },
+      ],
+      notes: ["A vermelha aparece com dois usos (áudio direito e Pr): veja a etiqueta do aparelho. A ficha de vídeo composto pode servir para áudio digital coaxial (ambas 75 Ω)."],
+      figure: face(rectO(-11.8, -2.4, 11.8, 2.4, 1, "#fafafa"), pins, [-12.5, -5, 12.5, 5], "Fichas RCA mais usadas"),
+    };
+  },
+};
+
+const sd: Conn = {
+  id: "p_sd",
+  name: "Esquema cartão SD e microSD",
+  desc: "Pinagem dos cartões SD (9 contactos) e microSD (8 contactos) em modo SD de 4 bits e em modo SPI.",
+  keywords: "cartao sd microsd pinagem spi modo sd dat0 dat3 cmd clk cs mosi miso 3,3 v",
+  variants: [["sd", "Cartão SD (9 contactos)"], ["micro", "microSD (8 contactos)"]],
+  build(v) {
+    const sdP: [string, string, string][] = [["1", "CD / DAT3", "CS (seleção)"], ["2", "CMD", "DI (MOSI)"], ["3", "VSS1 (massa)", "Massa"], ["4", "VDD (+3,3 V)", "+3,3 V"], ["5", "CLK", "SCLK"], ["6", "VSS2 (massa)", "Massa"], ["7", "DAT0", "DO (MISO)"], ["8", "DAT1", "— (interrupção)"], ["9", "DAT2", "—"]];
+    const microP: [string, string, string][] = [["1", "DAT2", "—"], ["2", "CD / DAT3", "CS (seleção)"], ["3", "CMD", "DI (MOSI)"], ["4", "VDD (+3,3 V)", "+3,3 V"], ["5", "CLK", "SCLK"], ["6", "VSS (massa)", "Massa"], ["7", "DAT0", "DO (MISO)"], ["8", "DAT1", "—"]];
+    const P0 = v === "micro" ? microP : sdP;
+    let fig: string;
+    if (v === "micro") fig = face(`<path d="M-5.5,7 L5.5,7 L5.5,-7 L-3,-7 L-3,-4 L-5.5,-3 Z" fill="#9aa3ab" stroke="#444" stroke-width="0.2"/>`, row(8, 4.5, 1.25, 1, 1, { w: 0.8, h: 3 }), [-8, -9, 8, 9], "Vista pelos contactos");
+    else fig = face(`<path d="M-8,10 L6.5,10 L8,8.5 L8,-10 L-8,-10 Z" fill="#8fa8d0" stroke="#444" stroke-width="0.2"/>`, [{ x: -6.3, y: 7.4, t: "9", w: 1.2, h: 3 }, ...row(8, 7.8, 1.65, 1, 1, { w: 1.2, h: 3 }).map((q) => ({ ...q, x: q.x + 1.1 }))], [-10, -12, 10, 13], "Vista pelos contactos (canto cortado à direita)");
+    return { main: v === "micro" ? "microSD — 8 contactos" : "Cartão SD — 9 contactos", tables: [{ head: ["Pino", "Modo SD (4 bits)", "Modo SPI"], rows: P0.map(([a, b, c]) => [a, b, c]) }], notes: ["Alimentação e sinais a 3,3 V: num microcontrolador de 5 V usar conversor de níveis. Em SPI basta CS, MOSI, MISO, SCLK, 3,3 V e massa."], figure: fig };
+  },
+};
+
+const sim: Conn = {
+  id: "p_sim",
+  name: "Esquema cartão SIM",
+  desc: "Contactos do cartão SIM (ISO/IEC 7816-2): alimentação, reinício, relógio, dados e os contactos opcionais; tamanhos dos cartões.",
+  keywords: "cartao sim iso 7816 contactos c1 c2 c3 c5 c7 vcc rst clk io mini micro nano sim esim",
+  variants: [],
+  build() {
+    const pins: Pin[] = [["C1", "VCC", "Alimentação (1,8 / 3 / 5 V)"], ["C2", "RST", "Reinício"], ["C3", "CLK", "Relógio"], ["C4", "Reservado", "Opcional (USB D+ em alguns cartões)"], ["C5", "GND", "Massa"], ["C6", "VPP / SWP", "Antes programação; hoje NFC (SWP)"], ["C7", "I/O", "Dados (meio-duplex)"], ["C8", "Reservado", "Opcional (USB D− em alguns cartões)"]];
+    const pos: P[] = [];
+    for (let i = 0; i < 4; i++) pos.push({ x: -2.4, y: 3.3 - i * 2.2, t: `C${i + 1}`, w: 2.6, h: 1.6 }, { x: 2.4, y: 3.3 - i * 2.2, t: `C${i + 5}`, w: 2.6, h: 1.6 });
+    return {
+      main: "Cartão SIM — 8 contactos",
+      tables: [pinTable(pins), { title: "Tamanhos", head: ["Formato", "Medidas (mm)"], rows: [["Mini-SIM (2FF)", "25 × 15"], ["Micro-SIM (3FF)", "15 × 12"], ["Nano-SIM (4FF)", "12,3 × 8,8"], ["eSIM (MFF2)", "Soldado na placa, 6 × 5"]] }],
+      notes: ["Os contactos são os mesmos em todos os formatos; só muda o plástico à volta."],
+      figure: face(rectO(-5, -5.6, 5, 5.6, 1, "#d9b44a"), pos.map((q) => ({ ...q, c: "#e8cf7a" })), [-8, -8, 8, 8.5], "Contactos C1–C4 à esquerda, C5–C8 à direita (canto cortado em cima)"),
+    };
+  },
+};
+
+const lcd: Conn = {
+  id: "p_lcd",
+  name: "Esquema de display LCD 16×2",
+  desc: "Pinagem dos displays LCD de caracteres 16×2 / 20×4 com interface paralela padrão (16 pinos), em modo de 8 e 4 bits.",
+  keywords: "lcd 16x2 20x4 display caracteres 16 pinos rs rw e d4 d7 contraste retroiluminacao 4 bits 8 bits microcontrolador",
+  variants: [],
+  build() {
+    const pins: Pin[] = [["1", "VSS", "Massa"], ["2", "VDD", "+5 V"], ["3", "V0", "Contraste (cursor de potenciómetro de 10 kΩ)"], ["4", "RS", "Registo: 0 = comando, 1 = dados"], ["5", "R/W", "0 = escrever (ligar à massa se só escreve)"], ["6", "E", "Habilitação (impulso)"], ["7", "D0", "Dados (só modo 8 bits)"], ["8", "D1", "Dados (só modo 8 bits)"], ["9", "D2", "Dados (só modo 8 bits)"], ["10", "D3", "Dados (só modo 8 bits)"], ["11", "D4", "Dados"], ["12", "D5", "Dados"], ["13", "D6", "Dados"], ["14", "D7", "Dados"], ["15", "A (LED+)", "Retroiluminação + (com resistência, se não tiver)"], ["16", "K (LED−)", "Retroiluminação −"]];
+    const it = [rectO(-16, -6, 16, 6, 0.6, "#2e7d32"), rectO(-13, -3.2, 13, 3.6, 0.3, "#9ccc65")];
+    return { main: "LCD de caracteres — 16 pinos", tables: [pinTable(pins)], notes: ["Em modo de 4 bits ligam-se só D4–D7 (mais RS, E e R/W à massa): 6 fios ao microcontrolador. Há módulos com adaptador I²C que reduzem a 4 fios (VCC, GND, SDA, SCL)."], figure: face(it.join(""), row(16, 4.8, 1.6, 1, 1, { round: true, w: 0.9 }).map((q) => ({ ...q, x: q.x - 2 })), [-17, -8, 17, 8], "Vista de frente (pinos em cima, 1 à esquerda)") };
+  },
+};
+
+const iolink: Conn = {
+  id: "p_iolink",
+  name: "Esquema IO-Link / sensores M12",
+  desc: "Ficha M12 codificação A de sensores e IO-Link (IEC 61131-9): pinos, cores dos fios e portas classe A e B.",
+  keywords: "io-link iolink m12 m8 sensor ficha codificacao a cores castanho azul preto branco cinzento classe a b iec 61131-9 24 v pnp",
+  variants: [["A", "Porta classe A"], ["B", "Porta classe B"]],
+  build(v) {
+    const pins: Pin[] = [["1", "L+ (+24 V)", "", "castanho"], ["2", v === "B" ? "P24 (+24 V auxiliar, atuadores)" : "DI / DO (entrada ou saída digital)", "", "branco"], ["3", "L− (0 V)", "", "azul"], ["4", "C/Q (comunicação IO-Link ou saída digital)", "", "preto"], ["5", v === "B" ? "N24 (0 V auxiliar)" : "Sem ligação / opcional", "", "cinzento"]];
+    const pos: P[] = [{ x: 2.6, y: 2.6, t: "1", c: "castanho" }, { x: -2.6, y: 2.6, t: "2", c: "branco" }, { x: -2.6, y: -2.6, t: "3", c: "azul" }, { x: 2.6, y: -2.6, t: "4", c: "preto" }, { x: 0, y: 0, t: "5", c: "cinzento" }].map((q) => ({ ...q, round: true, w: 1.3 }));
+    return {
+      main: `IO-Link — M12, porta classe ${v}`,
+      tables: [pinTable(pins, undefined, true), { title: "Cores dos fios dos sensores (IEC 60947-5-2)", head: ["Cor", "Ligação"], rows: [["Castanho", "+24 V"], ["Azul", "0 V"], ["Preto", "Saída / comutação (NA)"], ["Branco", "Saída complementar (NF) ou 2.ª saída"], ["Cinzento", "Função adicional"]] }],
+      notes: ["IO-Link é ponto-a-ponto em cabo de 3 fios não blindado, até 20 m, a 4,8 / 38,4 / 230,4 kbit/s. A mesma porta funciona como entrada digital (SIO) com sensores comuns."],
+      figure: face(circleO(6) + `<rect x="-0.7" y="5" width="1.4" height="1.5" fill="#fff" stroke="#444" stroke-width="0.2"/>`, pos, [-8, -8, 8, 8], "Ficha macho do sensor (vista de frente)"),
+    };
+  },
+};
+
+const CONNS: Conn[] = [rj45, poe, rjTel, fiber, scart, hdmi, displayport, vga, dvi, audio, midi, rca, usb, rs232, ieee1394, ps2, molex, sata, sd, sim, iso10487, obd, iolink, led, lcd];
+const GROUP: Record<string, string> = { p_rj45: "Rede e telefone", p_poe: "Rede e telefone", p_rj_tel: "Rede e telefone", p_scart: "Áudio e vídeo", p_hdmi: "Áudio e vídeo", p_vga: "Áudio e vídeo", p_dvi: "Áudio e vídeo", p_audio: "Áudio e vídeo", p_usb: "Dados e computador", p_rs232: "Dados e computador", p_1394: "Dados e computador", p_periph4: "Dados e computador", p_sata: "Dados e computador", p_fiber: "Rede e telefone", p_dp: "Áudio e vídeo", p_midi: "Áudio e vídeo", p_rca: "Áudio e vídeo", p_ps2: "Dados e computador", p_sd: "Dados e computador", p_sim: "Dados e computador", p_iso10487: "Automóvel", p_obd: "Automóvel", p_iolink: "Indústria e eletrónica", p_led: "Indústria e eletrónica", p_lcd: "Indústria e eletrónica" };
 
 export const CONNECTOR_CALCS: Calc[] = CONNS.map((c) =>
   fx({
