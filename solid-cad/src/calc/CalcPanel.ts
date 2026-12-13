@@ -24,7 +24,7 @@ import { MOTOR_CALCS } from "./motors.ts";
 import { COMPRESSOR_CALCS } from "./compressors.ts";
 import { WINDING_CALCS } from "./winding.ts";
 import { TRANSFORMER_CALCS } from "./transformers.ts";
-import { STANDARD_CALCS, STDS, stdName, stdOf } from "./standards.ts";
+import { STANDARD_CALCS, STDS, stdName, stdOf, stdWrap } from "./standards.ts";
 import { MECHANIC_CALCS } from "./mechanic.ts";
 import { ELECTRONIC_CALCS } from "./electronic.ts";
 import { PLUMBING_CALCS } from "./plumbing.ts";
@@ -37,7 +37,7 @@ import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 
-export const ALL_CALCS: Calc[] = [...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS];
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -60,9 +60,24 @@ export const defaults = (c: Calc): Vals => Object.fromEntries(c.fields.map((f) =
 export function openCalcs(area: Area = "elec", calcId?: string) {
   const store = load();
   const last = (store._last as unknown as Record<string, string>) ?? {};
-  let cur: Area = calcId ? (ALL_CALCS.find((c) => c.id === calcId)?.area ?? area) : (last.area as Area) ?? area;
+  const favLast = last.area === "_fav" ? ALL_CALCS.find((c) => c.id === last._favCalc) : undefined;
+  let cur: Area = calcId ? (ALL_CALCS.find((c) => c.id === calcId)?.area ?? area) : favLast ? favLast.area : AREAS.some(([k]) => k === last.area) ? (last.area as Area) : area;
   let calc: Calc = ALL_CALCS.find((c) => c.id === (calcId ?? last[cur])) ?? ALL_CALCS.find((c) => c.area === cur)!;
   let std = stdOf({ std: (store as any)._std });
+  let favMode = !calcId && !!favLast;
+  const favs = (): string[] => ((store as any)._fav ??= []);
+  const recents = (): string[] => ((store as any)._recent ??= []);
+  const report = (): { id: string; v: Vals }[] => ((store as any)._report ??= []);
+  const isFav = (c: Calc) => favs().includes(c.id);
+  const toggleFav = (c: Calc) => {
+    const l = favs();
+    const i = l.indexOf(c.id);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(c.id);
+    save(store);
+    renderForm();
+    renderList();
+  };
   const vals = (c: Calc): Vals => ({ ...defaults(c), ...(store[c.id] ?? {}), std });
   const stdBar = h("div", { class: "calc-std", title: "Norma de referência dos cálculos que dependem dela" });
   const renderStd = () => {
@@ -87,7 +102,14 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   const body = h("div", { class: "calc" }, h("div", { class: "calc-top" }, search, stdBar), tabs, h("div", { class: "calc-cols" }, list, form, out));
 
   const remember = () => {
-    (store as any)._last = { ...last, area: cur, [cur]: calc.id };
+    const rl = recents();
+    const at = rl.indexOf(calc.id);
+    if (at !== 0) {
+      if (at > 0) rl.splice(at, 1);
+      rl.unshift(calc.id);
+      rl.length = Math.min(rl.length, 15);
+    }
+    (store as any)._last = { ...last, area: favMode ? "_fav" : cur, [cur]: calc.id, _favCalc: calc.id };
     Object.assign(last, (store as any)._last);
     save(store);
   };
@@ -123,7 +145,15 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   const renderForm = () => {
     form.innerHTML = "";
     const v = vals(calc);
-    form.append(h("h4", { style: "margin:0 0 4px" }, calc.name), h("p", { class: "muted" }, calc.desc));
+    form.append(
+      h(
+        "div",
+        { class: "calc-head" },
+        h("h4", { style: "margin:0 0 4px" }, calc.name),
+        h("button", { class: "calc-star" + (isFav(calc) ? " on" : ""), title: isFav(calc) ? "Tirar dos favoritos" : "Juntar aos favoritos", onclick: () => toggleFav(calc) }, isFav(calc) ? "★" : "☆"),
+      ),
+      h("p", { class: "muted" }, calc.desc),
+    );
     for (const fd of calc.fields) {
       if (fd.show && !fd.show(v)) continue;
       const set = (x: string | number) => {
@@ -178,6 +208,16 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
         { class: "btnrow" },
         h("button", { class: "btn", onclick: () => ((store[calc.id] = {}), save(store), renderForm(), result()) }, "Repor valores"),
         h("button", { class: "btn", onclick: () => printCalc(calc, vals(calc)) }, icon("pdf", 16), "Imprimir"),
+        h("button", {
+          class: "btn",
+          title: "Guarda este cálculo, com os valores atuais, para um relatório PDF com vários cálculos (aba ★ Favoritos)",
+          onclick: (e: Event) => {
+            report().push({ id: calc.id, v: { ...vals(calc) } });
+            save(store);
+            (e.target as HTMLElement).textContent = `No relatório (${report().length})`;
+            if (favMode) renderList();
+          },
+        }, "Juntar ao relatório"),
       ),
     );
     if (calc.library) form.append(libraryBox());
@@ -270,7 +310,36 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       if (!hits.length) list.append(h("p", { class: "muted" }, "Nada encontrado."));
       for (const c of hits)
         list.append(
-          h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), (cur = c.area), render()) }, c.name, h("small", { class: "calc-area" }, AREAS.find(([k]) => k === c.area)?.[1] ?? "")),
+          h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), (cur = c.area), (favMode = false), render()) }, c.name, h("small", { class: "calc-area" }, AREAS.find(([k]) => k === c.area)?.[1] ?? "")),
+        );
+      return;
+    }
+    if (favMode) {
+      const item = (c: Calc) => h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), render()) }, c.name, h("small", { class: "calc-area" }, AREAS.find(([k]) => k === c.area)?.[1] ?? ""));
+      const byId = (id: string) => ALL_CALCS.find((c) => c.id === id);
+      list.append(h("div", { class: "calc-group" }, "Favoritos"));
+      const fl = favs().map(byId).filter(Boolean) as Calc[];
+      if (!fl.length) list.append(h("p", { class: "muted" }, "Toque na estrela ☆ ao lado do nome de um cálculo para o juntar aqui."));
+      for (const c of fl) list.append(item(c));
+      list.append(h("div", { class: "calc-group" }, "Recentes"));
+      for (const c of recents().map(byId).filter(Boolean) as Calc[]) list.append(item(c));
+      const rp = report();
+      list.append(h("div", { class: "calc-group" }, `Relatório (${rp.length})`));
+      if (!rp.length) list.append(h("p", { class: "muted" }, "Use «Juntar ao relatório» em cada cálculo para fazer um PDF com vários."));
+      rp.forEach((e, i) => {
+        const c = byId(e.id);
+        if (!c) return;
+        list.append(h("div", { class: "calc-rep" }, h("span", {}, `${i + 1}. ${c.name}`), h("button", { class: "btn small", title: "Tirar do relatório", onclick: () => (rp.splice(i, 1), save(store), renderList()) }, "×")));
+      });
+      if (rp.length)
+        list.append(
+          h(
+            "div",
+            { class: "btnrow" },
+            h("button", { class: "btn primary", onclick: () => printReport(rp.map((e) => [byId(e.id)!, e.v] as [Calc, Vals]).filter(([c]) => c), String((store as any)._repTitle ?? "Relatório de cálculos")) }, icon("pdf", 16), "Gerar PDF"),
+            h("button", { class: "btn", onclick: () => { const t = prompt("Título do relatório:", String((store as any)._repTitle ?? "Relatório de cálculos")); if (t !== null) ((store as any)._repTitle = t), save(store); } }, "Título…"),
+            h("button", { class: "btn", onclick: () => { if (confirm("Limpar o relatório?")) (rp.splice(0), save(store), renderList()); } }, "Limpar"),
+          ),
         );
       return;
     }
@@ -285,7 +354,8 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   const render = () => {
     renderStd();
     tabs.innerHTML = "";
-    for (const [k, l] of AREAS) tabs.append(h("button", { class: "rf-tab" + (k === cur ? " active" : ""), onclick: () => ((cur = k), (calc = ALL_CALCS.find((c) => c.id === last[k]) ?? ALL_CALCS.find((c) => c.area === k)!), render()) }, l));
+    tabs.append(h("button", { class: "rf-tab calc-favtab" + (favMode ? " active" : ""), onclick: () => ((favMode = true), render()) }, "★ Favoritos"));
+    for (const [k, l] of AREAS) tabs.append(h("button", { class: "rf-tab" + (k === cur && !favMode ? " active" : ""), onclick: () => ((favMode = false), (cur = k), (calc = ALL_CALCS.find((c) => c.id === last[k]) ?? ALL_CALCS.find((c) => c.area === k)!), render()) }, l));
     renderList();
     remember();
     renderForm();
@@ -296,19 +366,36 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
   (body.closest(".modal") as HTMLElement | null)?.classList.add("modal-wide");
 }
 
-function printCalc(c: Calc, v: Vals) {
+function calcHtml(c: Calc, v: Vals, h1 = "h1", h2 = "h2"): string {
   const r = c.run(v);
   const inputs: [string, string][] = c.fields
     .filter((fd) => !fd.show || fd.show(v))
     .map((fd) => [fd.label + (fd.unit ? ` (${fd.unit})` : ""), fd.options ? (fd.options.find(([k]) => k === String(v[fd.key]))?.[1] ?? String(v[fd.key])) : String(v[fd.key]).replace(".", ",")]);
-  const body =
-    `<h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p>${c.std ? `<p><b>Norma:</b> ${esc(stdName(stdOf(v)))}</p>` : ""}<h2>Dados</h2>${kv(inputs)}<h2>Resultados</h2>` +
+  return (
+    `<${h1}>${esc(c.name)}</${h1}><p>${esc(c.desc)}</p>${c.std ? `<p><b>Norma:</b> ${esc(stdName(stdOf(v)))}</p>` : ""}<${h2}>Dados</${h2}>${kv(inputs)}<${h2}>Resultados</${h2}>` +
     (r.main ? `<p style="font-size:16px">${esc(r.main[0])}: <b>${esc(r.main[1])}</b></p>` : "") +
     kv(r.rows) +
     (r.checks.length ? `<ul>${r.checks.map(([l, t]) => `<li>${l === "ok" ? "✔" : l === "warn" ? "⚠" : "✖"} ${esc(t)}</li>`).join("")}</ul>` : "") +
     (r.notes ?? []).map((n) => `<p style="color:#666;font-size:11px">${esc(n)}</p>`).join("") +
     (r.tables ?? []).map((t) => (t.title ? `<h3>${esc(t.title)}</h3>` : "") + `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;font-size:11px"><tr>${t.head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr>${t.rows.map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`).join("") +
-    (r.figure ? `<div style="max-width:150mm;margin:4mm 0">${r.figure}</div>` : "") +
-    `<p style="color:#666;font-size:11px">SolidCAD · ${new Date().toLocaleDateString("pt-PT")}</p>`;
-  printHtml(c.name, body);
+    (r.figure ? `<div style="max-width:150mm;margin:4mm 0">${r.figure}</div>` : "")
+  );
+}
+
+function printCalc(c: Calc, v: Vals) {
+  printHtml(c.name, calcHtml(c, v) + `<p style="color:#666;font-size:11px">SolidCAD · ${new Date().toLocaleDateString("pt-PT")}</p>`);
+}
+
+/** Relatório com capa, índice e um cálculo por secção (cada um numa página nova). */
+export function reportHtml(items: [Calc, Vals][], title: string): string {
+  const date = new Date().toLocaleDateString("pt-PT");
+  const cover = `<div style="min-height:240mm;display:flex;flex-direction:column;justify-content:center"><h1 style="font-size:28px">${esc(title)}</h1><p style="font-size:14px">${items.length} cálculo${items.length === 1 ? "" : "s"} · ${date}</p><p style="color:#666">SolidCAD</p></div>`;
+  const toc = `<div style="page-break-before:always"><h2>Índice</h2><ol>${items.map(([c]) => `<li>${esc(c.name)}</li>`).join("")}</ol></div>`;
+  const body = items.map(([c, v], i) => `<section style="page-break-before:always">${calcHtml(c, v, "h2", "h3").replace(`<h2>${esc(c.name)}</h2>`, `<h2>${i + 1}. ${esc(c.name)}</h2>`)}</section>`).join("");
+  return cover + toc + body;
+}
+
+function printReport(items: [Calc, Vals][], title: string) {
+  if (!items.length) return;
+  printHtml(title, reportHtml(items, title));
 }

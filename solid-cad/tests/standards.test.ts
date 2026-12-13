@@ -29,3 +29,19 @@ test("normas: dimensionamento", () => {
   assert.match(m.run({ P: 7.5, std: "nec" }).main![0], /10 hp/);
   assert.match(m.run({ P: 7.5, std: "iec" }).main![0], /7,5 kW/);
 });
+
+test("normas: cálculos da Elétrica BT seguem a norma; relatório", async () => {
+  const { reportHtml } = await import("../src/calc/CalcPanel.ts");
+  const cable = ALL_CALCS.find((x) => x.id === "cable")!;
+  assert.ok(cable.std);
+  assert.match(cable.run({ ...defaults(cable), std: "nec" }).main![1], /AWG|kcmil/);
+  assert.match(cable.run({ ...defaults(cable), std: "iec" }).main![1], /mm²/);
+  assert.ok(cable.run({ ...defaults(cable), std: "cei" }).checks.some(([, t]) => /CEI/.test(t)));
+  const br = ALL_CALCS.find((x) => x.id === "breaker")!;
+  assert.match(br.run({ ...defaults(br), std: "nec" }).rows[0][1], /35 A/);
+  const html = reportHtml([[cable, { ...defaults(cable), std: "iec" }], [br, defaults(br)]], "Obra X");
+  assert.match(html, /Obra X/);
+  assert.match(html, /<h2>1\. Cabo e proteção/);
+  assert.match(html, /<h2>2\. /);
+  assert.equal((html.match(/page-break-before/g) ?? []).length, 3);
+});

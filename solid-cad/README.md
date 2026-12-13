@@ -256,6 +256,16 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 - **Ensaio de isolamento** referido a 40 °C, com o índice de polarização e a relação de absorção.
 - **Tensão no arranque com transformador e cabo:** compara o arranque direto, estrela-triângulo, autotransformador, arrancador suave e variador, e dá os contactores e o relé térmico de cada solução.
 
+**1.121** — Cálculos:
+
+- Nova aba **★ Favoritos**, com os cálculos marcados com a estrela (ao lado do nome) e os 15 usados mais recentemente.
+- **Relatório PDF com vários cálculos.** «Juntar ao relatório» guarda cada cálculo com os valores atuais; na aba Favoritos, «Gerar PDF» faz um relatório com capa, título, índice e um cálculo por página.
+- O **seletor de norma** passa a valer também na Elétrica BT:
+  - cabo e proteção de um circuito (em AWG/kcmil na NEC/CEC; limite de 4 % na CEI);
+  - escolha do disjuntor (calibres normalizados a 125 %);
+  - queda de tensão;
+  - terra (regras de elétrodos e GFCI).
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

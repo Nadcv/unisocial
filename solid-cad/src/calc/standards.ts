@@ -232,3 +232,65 @@ const compare: Calc = fx({
 });
 
 export const STANDARD_CALCS: Calc[] = [sizeStd, ampStd, breakersStd, compare];
+
+// ------------------------------------------------------------ cálculos existentes que passam a seguir a norma
+
+const nOf = (v: Vals, k: string, d = 0) => {
+  const x = Number(String(v[k] ?? d).replace(",", "."));
+  return Number.isFinite(x) ? x : d;
+};
+
+/** Faz um cálculo da Elétrica BT seguir a norma escolhida (o original fica para IEC). */
+export function stdWrap(c: Calc): Calc {
+  const orig = c.run;
+  const wrap = (fn: (v: Vals, std: Std) => ReturnType<Calc["run"]>): Calc => ({ ...c, std: true, run: (v) => fn(v, stdOf(v)) });
+  switch (c.id) {
+    case "cable":
+      return wrap((v, std) => {
+        if (isAwg(std)) {
+          const ph = String(v.phases) === "1" ? "mono" : "tri";
+          const U = ph === "tri" ? STD_INFO[std].U3 : STD_INFO[std].U1;
+          const cos = nOf(v, "cos", 0.85);
+          const I = String(v.mode) === "I" ? nOf(v, "I") : (nOf(v, "P") * 1000) / ((ph === "tri" ? Math.sqrt(3) : 1) * U * cos);
+          const r = sizeStd.run({ std, sys: ph, I, cont: "yes", U: 0, L: nOf(v, "L", 40), mat: String(v.mat ?? "cu"), ins: v.ins === "xlpe" ? "90" : "75", ta: nOf(v, "ta", 30), nl: 3 * Math.max(1, nOf(v, "group", 1)), cos });
+          return { ...r, notes: [`Cálculo pela norma ${STDS.find(([k]) => k === std)![1]}: condutores AWG/kcmil, carga considerada contínua (125 %), tensão ${f(U, 0)} V.`, ...(r.notes ?? [])] };
+        }
+        const r = orig(v);
+        if (std === "cei") {
+          const m = /\(([\d,]+) %\)/.exec(r.rows.find(([k]) => k.startsWith("Queda"))?.[1] ?? "");
+          const pc = m ? Number(m[1].replace(",", ".")) : 0;
+          return { ...r, checks: [...r.checks, chk(pc <= 4, "Queda de tensão dentro de 4 % (CEI 64-8).", "Queda de tensão acima de 4 % (CEI 64-8).", "warn")] };
+        }
+        return r;
+      });
+    case "breaker":
+      return wrap((v, std) => {
+        const r = orig(v);
+        if (!isAwg(std)) return r;
+        const Ib = nOf(v, "Ib"), Iz = nOf(v, "Iz");
+        const rt = STD_INFO[std].ratings;
+        const In = rt.find((x) => x >= Ib * 1.25) ?? rt[rt.length - 1];
+        return {
+          ...r,
+          rows: [["Calibre normalizado (cargas contínuas a 125 %)", `${In} A`], ["Condutor deve ter ampacidade ≥", `${f(Ib * 1.25, 1)} A (Iz indicado ${f(Iz, 0)} A)`], ...r.rows],
+          checks: [chk(Iz >= Ib * 1.25 && (In <= Iz || (In <= 800 && In === rt.find((x) => x >= Iz))), "Condutor e proteção coordenados pela norma norte-americana.", "Condutor insuficiente para 125 % da carga ou proteção acima do permitido."), ...r.checks],
+          notes: ["Nas normas norte-americanas os disjuntores de caixa moldada (UL 489 / CSA C22.2 n.º 5) não usam as curvas B/C/D europeias: o disparo magnético costuma ser 5–10 × In (fixo) ou regulável. Os calibres seguem a lista normalizada.", ...(r.notes ?? [])],
+        };
+      });
+    case "wire_drop":
+      return wrap((v, std) => {
+        const r = orig(v);
+        const i = STD_INFO[std];
+        return { ...r, notes: [...(r.notes ?? []), i.dropNote] };
+      });
+    case "earth":
+      return wrap((v, std) => {
+        const r = orig(v);
+        if (std === "nec") return { ...r, notes: [...(r.notes ?? []), "NEC 250.53: um elétrodo de vareta (≥ 2,44 m) com mais de 25 Ω tem de ser completado por um segundo elétrodo afastado ≥ 1,8 m. A proteção de pessoas faz-se com GFCI (≈ 5 mA) e o sistema é normalmente TN (neutro ligado à terra no quadro de entrada)."] };
+        if (std === "cec") return { ...r, notes: [...(r.notes ?? []), "CEC secção 10: elétrodos de vareta (≥ 3 m) — em regra dois, afastados ≥ 3 m. Proteção de pessoas com GFCI e sistema normalmente TN."] };
+        if (std === "cei") return { ...r, notes: [...(r.notes ?? []), "CEI 64-8 (sistema TT): Ra · IΔn ≤ 50 V; diferencial de 30 mA nos circuitos terminais das habitações."] };
+        return r;
+      });
+  }
+  return c;
+}
