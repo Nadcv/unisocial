@@ -276,6 +276,18 @@ export const SYMBOLS: SymbolDef[] = [
     pins: [pin("U", 0, -10), pin("V", 10, -10), pin("W", 20, -10), pin("PE", 30, -10)], box: [0, -10, 31, 16], pinLabels: true,
   },
   {
+    id: "e_motor6", disc: "elec", group: "Motores e cargas", name: "Motor trifásico de 6 terminais (estrela-triângulo)", prefix: "M",
+    keywords: "motor trifasico 6 terminais seis pontas estrela triangulo star delta u1 v1 w1 u2 v2 w2",
+    svg: P("M0 -10V-6M10 -10V-6M20 -10V-6M30 -10V-6M40 -10V-6M50 -10V-6M30 -1V1M-10 20V10H21") + R(-3, -6, 56, 5) + C(30, 10, 9) + T(30, 8, "M", 4, "bold") + T(30, 13, "3~", 2.6),
+    pins: ["U1", "V1", "W1", "W2", "U2", "V2"].map((l, i) => pin(l, i * 10, -10)).concat([pin("PE", -10, 20)]), box: [-11, -10, 54, 20], pinLabels: true,
+  },
+  {
+    id: "e_motor_dahl", disc: "elec", group: "Motores e cargas", name: "Motor Dahlander (2 velocidades)", prefix: "M",
+    keywords: "motor dahlander duas velocidades 2 velocidades 1u 1v 1w 2u 2v 2w polos comutaveis",
+    svg: P("M0 -10V-6M10 -10V-6M20 -10V-6M30 -10V-6M40 -10V-6M50 -10V-6M30 -1V1M-10 20V10H21") + R(-3, -6, 56, 5) + C(30, 10, 9) + T(30, 8, "M", 4, "bold") + T(30, 13, "3~ 2v", 2.4),
+    pins: ["1U", "1V", "1W", "2U", "2V", "2W"].map((l, i) => pin(l, i * 10, -10)).concat([pin("PE", -10, 20)]), box: [-11, -10, 54, 20], pinLabels: true,
+  },
+  {
     id: "e_motor1", disc: "elec", group: "Motores e cargas", name: "Motor monofásico", prefix: "M",
     keywords: "motor monofasico single phase ventilador fan 230v",
     svg: P("M0 -10V3M10 -10V3") + C(5, 8, 7) + T(5, 6.5, "M", 3.6, "bold") + T(5, 11, "1~", 2.4),

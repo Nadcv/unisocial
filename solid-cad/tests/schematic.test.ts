@@ -119,3 +119,29 @@ test("várias folhas: referências cruzadas, zonas, bornes e material do projeto
   assert.ok(pb.some((r) => r.where.includes("K1")));
   assert.ok(pb.some((r) => r.where.includes("Grupo")));
 });
+
+test("esquemas de motores: ligações de potência, encravamentos e lista de material", async () => {
+  const { dolExample, reversingExample, starDeltaExample, dahlanderExample } = await import("../src/schematic/examplesMotor.ts");
+  const net = (d: ReturnType<typeof dolExample>, pin: string) => nets(d).nets.find((n) => n.pins.includes(pin))?.pins ?? [];
+  const dol = dolExample();
+  assert.ok(net(dol, "X0:L1").includes("Q1:1"));
+  assert.ok(net(dol, "M1:U").includes("F2:2"));
+  assert.ok(net(dol, "KM1:A2").includes("H1:X2"), "neutro comum");
+  const rev = reversingExample();
+  assert.ok(net(rev, "Q1:2").includes("KM2:5"), "KM2 troca L1 com L3");
+  assert.ok(net(rev, "Q1:6").includes("KM2:1"));
+  assert.ok(rev.symbols.some((s) => s.sym === "e_nc" && s.tag === "KM2"), "encravamento");
+  const sd = starDeltaExample();
+  assert.ok(net(sd, "M1:W2").includes("KM3:2") && net(sd, "M1:U2").includes("KM3:4") && net(sd, "M1:V2").includes("KM3:6"), "triângulo");
+  assert.ok(net(sd, "M1:W2").includes("KM2:2"));
+  const star = net(sd, "KM2:1");
+  assert.ok(star.includes("KM2:3") && star.includes("KM2:5"), "ponto de estrela");
+  assert.ok(sd.symbols.some((s) => s.sym === "e_coil_timer" && s.tag === "KT1"));
+  const dh = dahlanderExample();
+  assert.ok(net(dh, "M1:1U").includes("KM3:2") && net(dh, "M1:2W").includes("F3:6"));
+  for (const d of [dol, rev, sd, dh]) {
+    const bom = schBom(d);
+    assert.ok(bom.length >= 9 && d.bom, d.name);
+    assert.ok(bom.every((r) => r.tags.length === 1), `${d.name}: aparelhos diferentes juntos na mesma linha`);
+  }
+});

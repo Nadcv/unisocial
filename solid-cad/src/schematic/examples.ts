@@ -5,6 +5,7 @@ import type { SchematicDoc, Vec2 } from "../core/types.ts";
 import { connect, newSchematic, pinPos, place } from "./model.ts";
 import { refrigGroupExample } from "./examplesRefrig.ts";
 import { pneumaticExample } from "./examplesPneu.ts";
+import { dahlanderExample, dolExample, reversingExample, starDeltaExample } from "./examplesMotor.ts";
 import { condensingGroupExample, fanWallExample, lightingExample, ventilationExample, wiringExample } from "./examplesWiring.ts";
 
 const txt = (d: SchematicDoc, x: number, y: number, text: string, size = 3.5) => d.texts.push({ id: `t_${Math.random().toString(36).slice(2, 9)}`, x, y, text, size });
@@ -229,6 +230,10 @@ export function substationExample(): SchematicDoc {
 
 export const schematicExamples = () => [
   { name: "Elétrico", desc: "Potência e comando de um grupo condensador", make: electricalExample },
+  { name: "Motor — arranque direto", desc: "Disjuntor-motor, contactor, relé térmico, botões de marcha e paragem com auto-retenção, sinalização e lista de material", make: dolExample },
+  { name: "Motor — inversão de marcha", desc: "Dois contactores com troca de L1/L3, encravamento elétrico e botões de direita/esquerda", make: reversingExample },
+  { name: "Motor — estrela-triângulo", desc: "Contactores de linha, estrela e triângulo, temporizador, térmico a 0,58 × In e encravamentos", make: starDeltaExample },
+  { name: "Motor — Dahlander", desc: "Duas velocidades: triângulo (KM1) e duplo estrela (KM2 + ponte KM3), dois térmicos e encravamentos", make: dahlanderExample },
   { name: "Refrigeração", desc: "Circuito de expansão direta com recipiente", make: refrigerationExample },
   { name: "Hidráulico", desc: "Central com distribuidor 4/2 e cilindro", make: hydraulicExample },
   { name: "Pneumático", desc: "Compressor, reservatório e tratamento de ar; cilindro de duplo efeito com electroválvula 5/2, simples efeito de dois sítios (OU) e ciclo semiautomático com fim de curso (ISO 1219)", make: pneumaticExample },
