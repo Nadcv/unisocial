@@ -44,7 +44,8 @@ export function fx(sp: FxSpec): Calc {
         s[fd.key] = str(v, fd.key);
       }
       const r = sp.calc(n, s, v);
-      return { rows: [], checks: [], ...r };
+      // verificações sem texto (chk com mensagem de "ok" vazia) não se mostram
+      return { rows: [], ...r, checks: (r.checks ?? []).filter((c) => !!c[1]) };
     },
   };
 }
