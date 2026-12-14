@@ -7457,10 +7457,11 @@ function obterDataUriLogoCliente_(cliente) {
 }
 
 var CSS_FOLHA_EMBALAMENTO_ = '' +
-  '@page { size: A4; margin: 18mm; }' +
+  '@page { size: A4 landscape; margin: 18mm; }' +
   'body { font-family: Helvetica, Arial, sans-serif; color: #1f2937; margin: 0; }' +
-  '.folha { border: 1px solid #1f2937; min-height: calc(297mm - 36mm - 2px); padding: 20mm 10mm; box-sizing: border-box; text-align: center; }' +
-  '.logo { max-width: 65mm; max-height: 45mm; margin: 10mm auto 16mm; display: block; }' +
+  '.folha { border: 1px solid #1f2937; height: calc(210mm - 36mm - 2px); padding: 10mm 15mm; box-sizing: border-box; ' +
+  'display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }' +
+  '.logo { max-width: 65mm; max-height: 40mm; margin: 0 0 14mm; display: block; }' +
   '.modelo { font-size: 30pt; font-weight: bold; margin: 0 0 4mm; text-transform: uppercase; }' +
   '.cliente { font-size: 20pt; font-weight: bold; margin: 0 0 14mm; text-transform: uppercase; }' +
   '.sn { font-size: 15pt; font-weight: bold; }';
@@ -7496,8 +7497,8 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
   var doc = DocumentApp.create('_tmp_folha_embalamento_' + new Date().getTime());
   var corpo = doc.getBody();
   corpo.clear();
-  corpo.setPageWidth(A4_LARGURA_PT_);
-  corpo.setPageHeight(A4_ALTURA_PT_);
+  corpo.setPageWidth(A4_ALTURA_PT_);
+  corpo.setPageHeight(A4_LARGURA_PT_);
 
   if (logoDataUri) {
     var match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/.exec(logoDataUri);
