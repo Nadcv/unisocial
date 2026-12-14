@@ -176,6 +176,9 @@ function doGet(e) {
   if (acao === 'configDocRaptor') {
     return respostaJson(obterConfigDocRaptor());
   }
+  if (acao === 'opcoesFolhaEmbalamento') {
+    return respostaJson(listarOpcoesFolhaEmbalamento());
+  }
   if (acao === 'materiaisPadrao') {
     return respostaJson(listarMateriaisPadrao(e.parameter.tipo, e.parameter.modelo));
   }
@@ -211,6 +214,9 @@ function doGet(e) {
   }
   if (acao === 'pdfChecklist') {
     return gerarPdfChecklistSobDemanda_(e.parameter);
+  }
+  if (acao === 'pdfFolhaEmbalamento') {
+    return gerarPdfFolhaEmbalamentoSobDemanda_(e.parameter);
   }
   if (acao === 'carregarRascunhoChecklist') {
     return respostaJson(carregarRascunhoChecklist(e.parameter));
@@ -377,6 +383,8 @@ function doPost(e) {
         resposta = configurarWhatsapp(dados);
       } else if (dados.acao === 'configurarDocRaptor') {
         resposta = configurarDocRaptor(dados);
+      } else if (dados.acao === 'guardarLogoClienteEmbalamento') {
+        resposta = guardarLogoClienteEmbalamento(dados);
       } else if (dados.acao === 'adicionarMaterialPadrao') {
         resposta = adicionarMaterialPadrao(dados);
       } else if (dados.acao === 'removerMaterialPadrao') {
@@ -4898,6 +4906,223 @@ function gerarPdfChecklistSobDemanda_(parametros) {
       '<p>Se o download nao comecar sozinho, toque no link acima. Pode fechar esta janela depois.</p>' +
       '</body></html>';
     return HtmlService.createHtmlOutput(html);
+  } catch (erro) {
+    var mensagem = erro && erro.message ? erro.message : String(erro);
+    return HtmlService.createHtmlOutput('<p>Erro ao gerar o PDF: ' + escaparHtml_(mensagem) + '</p>');
+  }
+}
+
+// ===========================================================================
+// Folhas de Embalamento: uma folha A4 por modelo (Grupo <numero> VE/VM, ou
+// Clico <prefixo>), com o logotipo do cliente, o nome do modelo e o numero
+// de serie - mesmo layout da etiqueta fisica colada nas caixas de madeira.
+// O logotipo de cada cliente fica guardado uma vez (ficheiro no Drive +
+// mapa cliente -> ficheiro nas Propriedades do Script) e e reutilizado
+// sempre que se gera uma folha para esse cliente.
+// ===========================================================================
+var LOGOS_CLIENTES_EMBALAMENTO_KEY_ = 'logosClientesEmbalamento';
+var GRUPOS_EMBALAMENTO_NUMEROS_ = ['30', '33', '46', '67', '68', '107', '108'];
+var GRUPOS_EMBALAMENTO_VARIANTES_ = ['VE', 'VM'];
+var CICLOS_EMBALAMENTO_PREFIXOS_ = ['PLH', 'PL', 'PH', 'P'];
+
+function obterMapaLogosClientes_() {
+  var valorGuardado = PropertiesService.getScriptProperties().getProperty(LOGOS_CLIENTES_EMBALAMENTO_KEY_);
+  return valorGuardado ? JSON.parse(valorGuardado) : {};
+}
+
+function guardarMapaLogosClientes_(mapa) {
+  PropertiesService.getScriptProperties().setProperty(LOGOS_CLIENTES_EMBALAMENTO_KEY_, JSON.stringify(mapa));
+}
+
+function obterPastaLogosClientes_() {
+  return obterOuCriarSubpasta(DriveApp.getFolderById(FOLDER_ID), 'Logotipos_Clientes', true);
+}
+
+/**
+ * Opcoes de modelo e lista de clientes ja com logotipo guardado, para
+ * preencher os menus da "Folha de Embalamento" no Controlo de Producao.
+ */
+function listarOpcoesFolhaEmbalamento() {
+  var mapa = obterMapaLogosClientes_();
+  return {
+    status: 'ok',
+    gruposNumeros: GRUPOS_EMBALAMENTO_NUMEROS_,
+    gruposVariantes: GRUPOS_EMBALAMENTO_VARIANTES_,
+    ciclosPrefixos: CICLOS_EMBALAMENTO_PREFIXOS_,
+    clientes: Object.keys(mapa).sort(function (a, b) { return a.localeCompare(b); })
+  };
+}
+
+/**
+ * Guarda (ou remove, se imagemBase64 vier vazio) o logotipo de um cliente,
+ * para ser usado em todas as folhas de embalamento geradas para esse cliente.
+ */
+function guardarLogoClienteEmbalamento(dados) {
+  var cliente = (dados.cliente || '').toString().trim();
+  if (!cliente) {
+    throw new Error('Nome do cliente em falta.');
+  }
+
+  var mapa = obterMapaLogosClientes_();
+  var imagemBase64 = (dados.imagemBase64 || '').toString();
+
+  if (!imagemBase64) {
+    var ficheiroId = mapa[cliente];
+    delete mapa[cliente];
+    guardarMapaLogosClientes_(mapa);
+    if (ficheiroId) {
+      try { DriveApp.getFileById(ficheiroId).setTrashed(true); } catch (erroLimpeza) { /* ignora */ }
+    }
+    return { status: 'ok', mensagem: 'Logótipo removido para "' + cliente + '".', clientes: Object.keys(mapa).sort() };
+  }
+
+  var blob = base64ParaBlob(imagemBase64, 'logo_' + cliente);
+  if (!blob) {
+    throw new Error('Imagem invalida.');
+  }
+
+  var ficheiroAntigoId = mapa[cliente];
+  var ficheiro = obterPastaLogosClientes_().createFile(blob);
+  mapa[cliente] = ficheiro.getId();
+  guardarMapaLogosClientes_(mapa);
+
+  if (ficheiroAntigoId) {
+    try { DriveApp.getFileById(ficheiroAntigoId).setTrashed(true); } catch (erroLimpeza) { /* ignora */ }
+  }
+
+  return { status: 'ok', mensagem: 'Logótipo de "' + cliente + '" guardado.', clientes: Object.keys(mapa).sort() };
+}
+
+function obterDataUriLogoCliente_(cliente) {
+  var mapa = obterMapaLogosClientes_();
+  var fileId = mapa[(cliente || '').toString().trim()];
+  if (!fileId) return null;
+  try {
+    var blob = DriveApp.getFileById(fileId).getBlob();
+    return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  } catch (erroLogo) {
+    return null;
+  }
+}
+
+var CSS_FOLHA_EMBALAMENTO_ = '' +
+  '@page { size: A4; margin: 18mm; }' +
+  'body { font-family: Helvetica, Arial, sans-serif; color: #1f2937; margin: 0; }' +
+  '.folha { border: 1px solid #1f2937; min-height: calc(297mm - 36mm - 2px); padding: 20mm 10mm; box-sizing: border-box; text-align: center; }' +
+  '.logo { max-width: 65mm; max-height: 45mm; margin: 10mm auto 16mm; display: block; }' +
+  '.modelo { font-size: 30pt; font-weight: bold; margin: 0 0 4mm; }' +
+  '.cliente { font-size: 20pt; font-weight: bold; margin: 0 0 14mm; }' +
+  '.sn { font-size: 15pt; font-weight: bold; }';
+
+function nomeModeloFolhaEmbalamento_(tipo, modelo, variante) {
+  if (tipo === 'ciclos') {
+    return 'CLICO ' + modelo;
+  }
+  return 'GRUPO ' + modelo + ' ' + variante;
+}
+
+function gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie) {
+  var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
+  var logoUrl = obterDataUriLogoCliente_(cliente);
+  var logoHtml = logoUrl ? '<img class="logo" src="' + logoUrl + '" />' : '';
+  var snHtml = '<div class="sn">SN: ' + (numeroSerie ? escaparHtml_(numeroSerie) : '_____________') + '</div>';
+
+  return '<!doctype html><html lang="pt"><head><meta charset="utf-8">' +
+    '<title>Folha de Embalamento ' + escaparHtml_(nomeModelo) + '</title><style>' + CSS_FOLHA_EMBALAMENTO_ + '</style></head><body>' +
+    '<div class="folha">' + logoHtml +
+    '<div class="modelo">' + escaparHtml_(nomeModelo) + '</div>' +
+    '<div class="cliente">' + escaparHtml_(cliente) + '</div>' +
+    snHtml +
+    '</div></body></html>';
+}
+
+/**
+ * Alternativa sem DocRaptor: um documento Google Docs simples (logotipo +
+ * texto), exportado como PDF e apagado logo de seguida - mesmo padrao do
+ * fallback do PDF de Checklist (criarDocChecklist_/obterPdfBlobChecklist_).
+ */
+function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoDataUri) {
+  var doc = DocumentApp.create('_tmp_folha_embalamento_' + new Date().getTime());
+  var corpo = doc.getBody();
+  corpo.clear();
+  corpo.setPageWidth(A4_LARGURA_PT_);
+  corpo.setPageHeight(A4_ALTURA_PT_);
+
+  if (logoDataUri) {
+    var match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/.exec(logoDataUri);
+    if (match) {
+      var imagem = corpo.appendImage(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/png', 'logo.png'));
+      imagem.getParent().asParagraph().setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+      var larguraOriginal = imagem.getWidth();
+      if (larguraOriginal > 200) {
+        imagem.setWidth(200);
+        imagem.setHeight(Math.round(imagem.getHeight() * (200 / larguraOriginal)));
+      }
+    }
+  }
+
+  corpo.appendParagraph(' ');
+  corpo.appendParagraph(nomeModelo).setBold(true).setFontSize(26).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  corpo.appendParagraph(cliente).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  corpo.appendParagraph(' ');
+  corpo.appendParagraph('SN: ' + (numeroSerie || '_____________'))
+    .setBold(true).setFontSize(13).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+
+  doc.saveAndClose();
+  try {
+    return exportarDocComoBlob_(doc, 'pdf');
+  } finally {
+    try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (erroLimpeza) { /* ignora */ }
+  }
+}
+
+/**
+ * Gera o PDF da folha de embalamento (via DocRaptor, com alternativa em
+ * Google Docs se a chave nao estiver configurada ou a chamada falhar) e
+ * devolve uma pagina que inicia logo o download - mesmo padrao usado em
+ * gerarPdfChecklistSobDemanda_.
+ */
+function gerarPdfFolhaEmbalamentoSobDemanda_(parametros) {
+  try {
+    var tipo = (parametros.tipo || '').toString().trim();
+    var modelo = (parametros.modelo || '').toString().trim();
+    var variante = (parametros.variante || '').toString().trim();
+    var cliente = (parametros.cliente || '').toString().trim();
+    var numeroSerie = (parametros.numeroSerie || '').toString().trim();
+
+    if (tipo !== 'grupos' && tipo !== 'ciclos') {
+      throw new Error('Tipo invalido.');
+    }
+    if (!modelo) {
+      throw new Error('Modelo em falta.');
+    }
+    if (tipo === 'grupos' && !variante) {
+      throw new Error('Variante (VE/VM) em falta.');
+    }
+    if (!cliente) {
+      throw new Error('Cliente em falta.');
+    }
+
+    var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
+    var nomeFicheiro = 'Folha_Embalamento_' + sanitizeNomeFicheiro(nomeModelo) + '_' + sanitizeNomeFicheiro(cliente) + '.pdf';
+    var html = gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie);
+
+    var blob;
+    try {
+      blob = gerarPdfViaDocRaptor_(html, nomeFicheiro);
+    } catch (erroDocRaptor) {
+      console.error('PDF estilizado (DocRaptor) indisponivel para folha de embalamento, a usar alternativa: ' +
+        (erroDocRaptor && erroDocRaptor.message ? erroDocRaptor.message : erroDocRaptor));
+      blob = gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, obterDataUriLogoCliente_(cliente)).setName(nomeFicheiro);
+    }
+
+    var base64 = Utilities.base64Encode(blob.getBytes());
+
+    var saida = '<html><body onload="document.getElementById(\'l\').click();">' +
+      '<a id="l" href="data:application/pdf;base64,' + base64 + '" download="' + blob.getName() + '">A transferir...</a>' +
+      '<p>Se o download nao comecar sozinho, toque no link acima. Pode fechar esta janela depois.</p>' +
+      '</body></html>';
+    return HtmlService.createHtmlOutput(saida);
   } catch (erro) {
     var mensagem = erro && erro.message ? erro.message : String(erro);
     return HtmlService.createHtmlOutput('<p>Erro ao gerar o PDF: ' + escaparHtml_(mensagem) + '</p>');

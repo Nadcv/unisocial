@@ -1230,6 +1230,64 @@
     </div>
   </div>
 
+  <div class="card">
+    <div class="card-titulo">Folhas de Embalamento</div>
+    <div class="ajuda" style="margin-bottom:10px;">
+      Folha A4 (logótipo do cliente + nome do modelo + nº de série) para colar na caixa de madeira antes do envio —
+      igual à etiqueta já usada em caixas anteriores.
+    </div>
+
+    <div class="campo">
+      <label class="campo-label" for="embalLogoCliente">Nome do cliente (para guardar o logótipo)</label>
+      <input type="text" id="embalLogoCliente" placeholder="ex.: Aralab" />
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalLogoFicheiro">Ficheiro do logótipo (imagem)</label>
+      <input type="file" accept="image/*" id="embalLogoFicheiro" />
+    </div>
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-verde botao-largo" id="botaoGuardarLogoCliente">Guardar logótipo</button>
+    </div>
+    <div class="ajuda" id="embalListaClientes" style="margin-top:8px;">Ainda sem nenhum logótipo guardado.</div>
+
+    <hr style="margin:16px 0;border:none;border-top:1px solid #e5e7eb;" />
+
+    <div class="campo">
+      <label class="campo-label" for="embalTipo">Tipo</label>
+      <select id="embalTipo">
+        <option value="grupos">Grupo</option>
+        <option value="ciclos">Clico</option>
+      </select>
+    </div>
+    <div class="campo" id="embalCampoNumero">
+      <label class="campo-label" for="embalNumero">Número do Grupo</label>
+      <select id="embalNumero"></select>
+    </div>
+    <div class="campo" id="embalCampoVariante">
+      <label class="campo-label" for="embalVariante">Variante</label>
+      <select id="embalVariante">
+        <option value="VE">VE</option>
+        <option value="VM">VM</option>
+      </select>
+    </div>
+    <div class="campo" id="embalCampoPrefixo" hidden>
+      <label class="campo-label" for="embalPrefixo">Prefixo do Clico</label>
+      <select id="embalPrefixo"></select>
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalCliente">Cliente</label>
+      <input type="text" id="embalCliente" list="embalClientesLista" placeholder="ex.: Aralab" />
+      <datalist id="embalClientesLista"></datalist>
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalNumeroSerie">Número de série (opcional)</label>
+      <input type="text" id="embalNumeroSerie" placeholder="ex.: 162953" />
+    </div>
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-verde botao-largo" id="botaoGerarFolhaEmbalamento">Gerar PDF</button>
+    </div>
+  </div>
+
   <div class="estado" id="estadoProducao"></div>
 </main>
 
@@ -4667,6 +4725,102 @@
       .finally(function () { botaoGuardarDocRaptor.disabled = false; });
   });
 
+  // ---------------------------------------------------------------------
+  // Folhas de Embalamento: logótipo por cliente (guardado uma vez) +
+  // gerador de PDF A4 por modelo (Grupo <número> VE/VM, ou Clico <prefixo>).
+  // ---------------------------------------------------------------------
+  var embalOpcoes = { gruposNumeros: [], gruposVariantes: ['VE', 'VM'], ciclosPrefixos: [], clientes: [] };
+
+  function preencherClientesEmbalamento() {
+    var lista = document.getElementById('embalClientesLista');
+    lista.innerHTML = embalOpcoes.clientes.map(function (c) { return '<option value="' + c + '"></option>'; }).join('');
+    document.getElementById('embalListaClientes').textContent = embalOpcoes.clientes.length
+      ? ('Logótipos guardados: ' + embalOpcoes.clientes.join(', '))
+      : 'Ainda sem nenhum logótipo guardado.';
+  }
+
+  function carregarOpcoesFolhaEmbalamento() {
+    if (!APPS_SCRIPT_URL) return;
+    fetch(APPS_SCRIPT_URL + '?action=opcoesFolhaEmbalamento').then(respostaParaJsonGlobal).then(function (dados) {
+      if (dados.status !== 'ok') return;
+      embalOpcoes = dados;
+      document.getElementById('embalNumero').innerHTML = dados.gruposNumeros.map(function (n) {
+        return '<option value="' + n + '">' + n + '</option>';
+      }).join('');
+      document.getElementById('embalPrefixo').innerHTML = dados.ciclosPrefixos.map(function (p) {
+        return '<option value="' + p + '">' + p + '</option>';
+      }).join('');
+      preencherClientesEmbalamento();
+    }).catch(function () { /* falha em silencio */ });
+  }
+
+  document.getElementById('embalTipo').addEventListener('change', function () {
+    var ehCiclos = this.value === 'ciclos';
+    document.getElementById('embalCampoNumero').hidden = ehCiclos;
+    document.getElementById('embalCampoVariante').hidden = ehCiclos;
+    document.getElementById('embalCampoPrefixo').hidden = !ehCiclos;
+  });
+
+  document.getElementById('botaoGuardarLogoCliente').addEventListener('click', function () {
+    if (!APPS_SCRIPT_URL) {
+      mostrarEstado('Configuração em falta: defina APPS_SCRIPT_URL / implante a Aplicação Web.', 'erro');
+      return;
+    }
+    var cliente = document.getElementById('embalLogoCliente').value.trim();
+    var ficheiro = document.getElementById('embalLogoFicheiro').files[0];
+    if (!cliente) { mostrarEstado('Indique o nome do cliente.', 'erro'); return; }
+    if (!ficheiro) { mostrarEstado('Escolha o ficheiro do logótipo.', 'erro'); return; }
+
+    var botaoGuardarLogoCliente = document.getElementById('botaoGuardarLogoCliente');
+    botaoGuardarLogoCliente.disabled = true;
+    mostrarEstado('A guardar logótipo...', 'info');
+
+    var leitor = new FileReader();
+    leitor.onerror = function () {
+      mostrarEstado('Falha ao ler o ficheiro.', 'erro');
+      botaoGuardarLogoCliente.disabled = false;
+    };
+    leitor.onload = function () {
+      fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ acao: 'guardarLogoClienteEmbalamento', cliente: cliente, imagemBase64: leitor.result }) })
+        .then(respostaParaJsonGlobal)
+        .then(function (dados) {
+          if (dados.status !== 'ok') { mostrarEstado('Erro: ' + (dados.msg || 'falha desconhecida.'), 'erro'); return; }
+          mostrarEstado(dados.mensagem, 'sucesso');
+          embalOpcoes.clientes = dados.clientes || embalOpcoes.clientes;
+          preencherClientesEmbalamento();
+          document.getElementById('embalLogoFicheiro').value = '';
+        })
+        .catch(function (erro) { mostrarEstado('Erro de rede/ligação: ' + erro.message, 'erro'); })
+        .finally(function () { botaoGuardarLogoCliente.disabled = false; });
+    };
+    leitor.readAsDataURL(ficheiro);
+  });
+
+  document.getElementById('botaoGerarFolhaEmbalamento').addEventListener('click', function () {
+    if (!APPS_SCRIPT_URL) {
+      mostrarEstado('Configuração em falta: defina APPS_SCRIPT_URL / implante a Aplicação Web.', 'erro');
+      return;
+    }
+    var tipo = document.getElementById('embalTipo').value;
+    var cliente = document.getElementById('embalCliente').value.trim();
+    var numeroSerie = document.getElementById('embalNumeroSerie').value.trim();
+    if (!cliente) { mostrarEstado('Indique o cliente.', 'erro'); return; }
+
+    var parametros = { action: 'pdfFolhaEmbalamento', tipo: tipo, cliente: cliente, numeroSerie: numeroSerie };
+    if (tipo === 'ciclos') {
+      parametros.modelo = document.getElementById('embalPrefixo').value;
+    } else {
+      parametros.modelo = document.getElementById('embalNumero').value;
+      parametros.variante = document.getElementById('embalVariante').value;
+    }
+
+    var query = Object.keys(parametros).map(function (chave) {
+      return encodeURIComponent(chave) + '=' + encodeURIComponent(parametros[chave]);
+    }).join('&');
+
+    window.open(APPS_SCRIPT_URL + '?' + query, '_blank');
+  });
+
   preencherSelectGrupo();
   carregarLista();
   carregarDashboard();
@@ -4676,6 +4830,7 @@
   carregarConfigEnvioAutomatico();
   carregarConfigWhatsapp();
   carregarConfigDocRaptor();
+  carregarOpcoesFolhaEmbalamento();
 })();
 
 </script>
