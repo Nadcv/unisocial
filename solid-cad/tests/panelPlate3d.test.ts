@@ -63,11 +63,18 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   const [x, y, z] = bx.transform.position;
   // compartimento de baixo 460 × 280 × 180 com a placa de potência (x −175…262, y 45…240) dentro
   assert.ok(x - 230 < -175 && x + 230 > 262 && y < 45 && y + 280 > 240 && z < -12);
-  // o controlador e a sub-placa estão no compartimento de cima
-  const uc4 = r.asm.components.find((c) => c.id === "uc4")!, sup = r.asm.components.find((c) => c.id === "pl_sup")!;
-  const [ux, uy] = up.transform.position;
-  assert.ok(uc4.transform.position[1] > uy && uc4.transform.position[1] < uy + 280 && Math.abs(uc4.transform.position[0] - ux) < 230);
-  assert.ok(Math.abs(sup.transform.position[2] - 20 - (z + 1.5)) < 1e-9); // abas de 20 mm assentes no fundo
+  // caixas em L: o controlador fica na caixa da esquerda, rodada 90° e unida pelo vinco dos fundos (x −192, z −16)
+  const uc4 = r.asm.components.find((c) => c.id === "uc4")!, evd = r.asm.components.find((c) => c.id === "evd1")!, sup = r.asm.components.find((c) => c.id === "pl_sup")!;
+  const XB = x - 230, ZB = z;
+  assert.deepEqual(up.transform.rotation, [0, -90, 0]);
+  assert.ok(Math.abs(up.transform.position[0] - XB) < 1e-9 && Math.abs(up.transform.position[2] - (ZB - 230)) < 1e-9);
+  for (const c of [uc4, evd, sup]) {
+    assert.deepEqual(c.transform.rotation, [0, -90, 0]);
+    assert.ok(c.transform.position[0] < XB && c.transform.position[2] < ZB && c.transform.position[2] > ZB - 460, c.id);
+  }
+  // o EVD1 fica do lado do vinco (junto da fonte PS1); as abas da sub-placa assentam no fundo da caixa
+  assert.ok(evd.transform.position[2] > uc4.transform.position[2]);
+  assert.ok(Math.abs(sup.transform.position[0] - (XB - 1.5 - 20)) < 1e-9);
   assert.ok(r.docs.some((d) => d.id === "drw_cx_box_flat") && r.docs.some((d) => d.id === "p_cx_box_flat"));
   const f = boxFlat({ W: 730, H: 280, D: 180, t: 1.5, F: 15 });
   assert.ok(Math.abs(f.flatW - (730 + 2 * (f.wall + f.flange))) < 1e-9);
