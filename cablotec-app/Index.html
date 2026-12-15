@@ -2551,25 +2551,29 @@
       Folha A4 (logótipo do cliente + nome do modelo + nº de série) para colar na caixa de madeira antes do envio —
       igual à etiqueta já usada em caixas anteriores.
     </div>
-    <div class="campo">
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0 14px">
+      <input type="checkbox" id="embalParaStock" style="width:auto" />
+      Para stock (sem cliente nem nº de série definido — só logótipo + "PARA STOCK")
+    </label>
+    <div class="campo embal-campo-modelo">
       <label class="campo-label" for="embalTipo">Tipo</label>
       <select id="embalTipo">
         <option value="grupos">Grupo</option>
         <option value="ciclos">Clico</option>
       </select>
     </div>
-    <div class="campo" id="embalCampoNumero">
+    <div class="campo embal-campo-modelo" id="embalCampoNumero">
       <label class="campo-label" for="embalNumero">Número do Grupo</label>
       <select id="embalNumero"></select>
     </div>
-    <div class="campo" id="embalCampoVariante">
+    <div class="campo embal-campo-modelo" id="embalCampoVariante">
       <label class="campo-label" for="embalVariante">Variante</label>
       <select id="embalVariante">
         <option value="VE">VE</option>
         <option value="VM">VM</option>
       </select>
     </div>
-    <div class="campo" id="embalCampoPrefixo" hidden>
+    <div class="campo embal-campo-modelo" id="embalCampoPrefixo" hidden>
       <label class="campo-label" for="embalPrefixo">Prefixo do Clico</label>
       <select id="embalPrefixo"></select>
     </div>
@@ -2578,7 +2582,7 @@
       <input type="text" id="embalCliente" list="embalClientesLista" placeholder="ex.: Aralab" />
       <datalist id="embalClientesLista"></datalist>
     </div>
-    <div class="campo">
+    <div class="campo embal-campo-modelo" id="embalCampoNumeroSerie">
       <label class="campo-label" for="embalNumeroSerie">Número de série (opcional)</label>
       <input type="text" id="embalNumeroSerie" placeholder="ex.: 162953" />
     </div>
@@ -5663,6 +5667,16 @@
       document.getElementById('embalCampoPrefixo').hidden = !ehCiclos;
     });
 
+    document.getElementById('embalParaStock').addEventListener('change', function () {
+      var paraStock = this.checked;
+      document.querySelectorAll('.embal-campo-modelo').forEach(function (campo) { campo.hidden = paraStock; });
+      if (!paraStock) {
+        var ehCiclos = document.getElementById('embalTipo').value === 'ciclos';
+        document.getElementById('embalCampoNumero').hidden = ehCiclos;
+        document.getElementById('embalCampoPrefixo').hidden = !ehCiclos;
+      }
+    });
+
     document.getElementById('botaoGuardarLogoCliente').addEventListener('click', function () {
       if (!APPS_SCRIPT_URL) {
         mostrarEstado('Configuração em falta: defina APPS_SCRIPT_URL / implante a Aplicação Web.', 'erro');
@@ -5703,17 +5717,22 @@
         mostrarEstado('Configuração em falta: defina APPS_SCRIPT_URL / implante a Aplicação Web.', 'erro');
         return;
       }
+      var paraStock = document.getElementById('embalParaStock').checked;
       var tipo = document.getElementById('embalTipo').value;
       var cliente = document.getElementById('embalCliente').value.trim();
       var numeroSerie = document.getElementById('embalNumeroSerie').value.trim();
       if (!cliente) { mostrarEstado('Indique o cliente.', 'erro'); return; }
 
-      var parametros = { action: 'pdfFolhaEmbalamento', tipo: tipo, cliente: cliente, numeroSerie: numeroSerie };
-      if (tipo === 'ciclos') {
-        parametros.modelo = document.getElementById('embalPrefixo').value;
-      } else {
-        parametros.modelo = document.getElementById('embalNumero').value;
-        parametros.variante = document.getElementById('embalVariante').value;
+      var parametros = { action: 'pdfFolhaEmbalamento', cliente: cliente, paraStock: paraStock ? 'true' : 'false' };
+      if (!paraStock) {
+        parametros.tipo = tipo;
+        parametros.numeroSerie = numeroSerie;
+        if (tipo === 'ciclos') {
+          parametros.modelo = document.getElementById('embalPrefixo').value;
+        } else {
+          parametros.modelo = document.getElementById('embalNumero').value;
+          parametros.variante = document.getElementById('embalVariante').value;
+        }
       }
       if (window.pinAppAtual && window.pinAppAtual()) {
         parametros.pin = window.pinAppAtual();

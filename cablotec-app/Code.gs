@@ -7460,8 +7460,8 @@ var CSS_FOLHA_EMBALAMENTO_ = '' +
   '@page { size: A4 landscape; margin: 18mm; }' +
   'body { font-family: Helvetica, Arial, sans-serif; color: #1f2937; margin: 0; }' +
   '.folha { border: 1px solid #1f2937; height: calc(210mm - 36mm - 2px); padding: 10mm 15mm; box-sizing: border-box; ' +
-  'display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }' +
-  '.logo { max-width: 65mm; max-height: 40mm; margin: 0 0 14mm; display: block; }' +
+  'display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; }' +
+  '.logo { max-width: 65mm; max-height: 40mm; margin: 0 0 10mm; display: block; align-self: flex-start; }' +
   '.modelo { font-size: 30pt; font-weight: bold; margin: 0 0 4mm; text-transform: uppercase; }' +
   '.cliente { font-size: 20pt; font-weight: bold; margin: 0 0 14mm; text-transform: uppercase; }' +
   '.sn { font-size: 15pt; font-weight: bold; }';
@@ -7473,10 +7473,17 @@ function nomeModeloFolhaEmbalamento_(tipo, modelo, variante) {
   return 'GRUPO ' + modelo + ' ' + variante;
 }
 
-function gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie) {
-  var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
+function gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie, paraStock) {
   var logoUrl = obterDataUriLogoCliente_(cliente);
   var logoHtml = logoUrl ? '<img class="logo" src="' + logoUrl + '" />' : '';
+
+  if (paraStock) {
+    return '<!doctype html><html lang="pt"><head><meta charset="utf-8">' +
+      '<title>Folha de Embalamento - Para Stock</title><style>' + CSS_FOLHA_EMBALAMENTO_ + '</style></head><body>' +
+      '<div class="folha">' + logoHtml + '<div class="modelo">PARA STOCK</div></div></body></html>';
+  }
+
+  var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
   var snHtml = '<div class="sn">SN:' + (numeroSerie ? escaparHtml_(numeroSerie) : '_____________') + '</div>';
 
   return '<!doctype html><html lang="pt"><head><meta charset="utf-8">' +
@@ -7493,7 +7500,7 @@ function gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie
  * texto), exportado como PDF e apagado logo de seguida - mesmo padrao do
  * fallback do PDF de Checklist (criarDocChecklist_/obterPdfBlobChecklist_).
  */
-function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoDataUri) {
+function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoDataUri, paraStock) {
   var doc = DocumentApp.create('_tmp_folha_embalamento_' + new Date().getTime());
   var corpo = doc.getBody();
   corpo.clear();
@@ -7504,7 +7511,7 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
     var match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/.exec(logoDataUri);
     if (match) {
       var imagem = corpo.appendImage(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/png', 'logo.png'));
-      imagem.getParent().asParagraph().setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+      imagem.getParent().asParagraph().setAlignment(DocumentApp.HorizontalAlignment.LEFT);
       var larguraOriginal = imagem.getWidth();
       if (larguraOriginal > 200) {
         imagem.setWidth(200);
@@ -7515,10 +7522,12 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
 
   corpo.appendParagraph(' ');
   corpo.appendParagraph(nomeModelo.toUpperCase()).setBold(true).setFontSize(26).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  corpo.appendParagraph(cliente.toUpperCase()).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  corpo.appendParagraph(' ');
-  corpo.appendParagraph('SN:' + (numeroSerie || '_____________'))
-    .setBold(true).setFontSize(13).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  if (!paraStock) {
+    corpo.appendParagraph(cliente.toUpperCase()).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    corpo.appendParagraph(' ');
+    corpo.appendParagraph('SN:' + (numeroSerie || '_____________'))
+      .setBold(true).setFontSize(13).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  }
 
   doc.saveAndClose();
   try {
@@ -7541,23 +7550,26 @@ function gerarPdfFolhaEmbalamentoSobDemanda_(parametros) {
     var variante = (parametros.variante || '').toString().trim();
     var cliente = (parametros.cliente || '').toString().trim();
     var numeroSerie = (parametros.numeroSerie || '').toString().trim();
+    var paraStock = parametros.paraStock === 'true' || parametros.paraStock === '1';
 
-    if (tipo !== 'grupos' && tipo !== 'ciclos') {
-      throw new Error('Tipo invalido.');
-    }
-    if (!modelo) {
-      throw new Error('Modelo em falta.');
-    }
-    if (!variante) {
-      throw new Error('Variante (VE/VM) em falta.');
-    }
     if (!cliente) {
       throw new Error('Cliente em falta.');
     }
+    if (!paraStock) {
+      if (tipo !== 'grupos' && tipo !== 'ciclos') {
+        throw new Error('Tipo invalido.');
+      }
+      if (!modelo) {
+        throw new Error('Modelo em falta.');
+      }
+      if (!variante) {
+        throw new Error('Variante (VE/VM) em falta.');
+      }
+    }
 
-    var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
+    var nomeModelo = paraStock ? 'PARA_STOCK' : nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
     var nomeFicheiro = 'Folha_Embalamento_' + sanitizeNomeFicheiro(nomeModelo) + '_' + sanitizeNomeFicheiro(cliente) + '.pdf';
-    var html = gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie);
+    var html = gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie, paraStock);
 
     var blob;
     try {
@@ -7565,7 +7577,7 @@ function gerarPdfFolhaEmbalamentoSobDemanda_(parametros) {
     } catch (erroDocRaptor) {
       console.error('PDF estilizado (DocRaptor) indisponivel para folha de embalamento, a usar alternativa: ' +
         (erroDocRaptor && erroDocRaptor.message ? erroDocRaptor.message : erroDocRaptor));
-      blob = gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, obterDataUriLogoCliente_(cliente)).setName(nomeFicheiro);
+      blob = gerarPdfFolhaEmbalamentoViaDoc_(paraStock ? 'PARA STOCK' : nomeModelo, cliente, numeroSerie, obterDataUriLogoCliente_(cliente), paraStock).setName(nomeFicheiro);
     }
 
     var base64 = Utilities.base64Encode(blob.getBytes());
