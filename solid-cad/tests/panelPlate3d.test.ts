@@ -75,6 +75,15 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   // o EVD1 fica do lado do vinco (junto da fonte PS1); as abas da sub-placa assentam no fundo da caixa
   assert.ok(evd.transform.position[2] > uc4.transform.position[2]);
   assert.ok(Math.abs(sup.transform.position[0] - (XB - 1.5 - 20)) < 1e-9);
+  // sem paredes do lado do vinco: potência aberta à esquerda (teto e chão até ao canto), controlador aberto à direita
+  const prm = (id: string) => (r.docs.find((d) => d.id === id) as { features: { params: Record<string, unknown> }[] }).features[0].params;
+  assert.equal(prm("p_cx_box").open, "left");
+  assert.equal(prm("p_cx_box").ext, 180);
+  assert.equal(prm("p_cx_box2").open, "right");
+  assert.ok(r.docs.some((d) => d.id === "drw_cx_box2_flat"));
+  const fo = boxFlat({ W: 460, H: 280, D: 180, t: 1.5, bevel: 25, open: "left", ext: 180 });
+  assert.ok(!fo.bends.some((b) => b.name.startsWith("Parede esquerda")) && fo.bends.some((b) => b.name === "Parede de baixo" && b.len === 640));
+  assert.ok(Math.abs(fo.xMin + 410) < 1e-9 && Math.abs(fo.flatW - (640 + fo.wall + fo.flange)) < 1e-9);
   assert.ok(r.docs.some((d) => d.id === "drw_cx_box_flat") && r.docs.some((d) => d.id === "p_cx_box_flat"));
   const f = boxFlat({ W: 730, H: 280, D: 180, t: 1.5, F: 15 });
   assert.ok(Math.abs(f.flatW - (730 + 2 * (f.wall + f.flange))) < 1e-9);

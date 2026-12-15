@@ -188,6 +188,8 @@ export const LIBRARY_MORE: LibDef[] = [
       P.num("t", t3("Espessura", "Thickness", "Espesor"), 1.5, "mm", 0.5, 4, 0.5),
       P.num("F", t3("Aba de remate da frente", "Front return flange", "Pestaña frontal"), 15, "mm", 0, 60, 1),
       P.num("bevel", t3("Moldura chanfrada a 45° (se aba = 0)", "45° bevelled frame (if flange = 0)", "Marco achaflanado"), 0, "mm", 0, 80, 1),
+      P.select("open", t3("Lado aberto (juntar caixas em L)", "Open side (join boxes in L)", "Lado abierto"), "none", [["none", t3("Nenhum", "None", "Ninguno")], ["left", t3("Esquerdo (sem parede)", "Left (no wall)", "Izquierdo")], ["right", t3("Direito (sem parede)", "Right (no wall)", "Derecho")]]),
+      P.num("ext", t3("Prolongar teto e chão no lado aberto", "Extend top and bottom on the open side", "Prolongar techo y suelo"), 0, "mm", 0, 800, 1),
       P.num("grommets", t3("Passa-fios em baixo (n.º)", "Bottom grommets (no.)", "Pasacables (n.º)"), 4, "", 0, 12, 1),
       P.num("gd", t3("Diâmetro do furo do passa-fios", "Grommet hole diameter", "Diámetro del pasacables"), 20, "mm", 8, 60, 1),
       P.select("tabs", t3("Patilhas de fixação", "Fixing tabs", "Escuadras"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),

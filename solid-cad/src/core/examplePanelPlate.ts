@@ -59,8 +59,10 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   /** vinco do L: canto onde se unem os fundos das duas caixas (eixo vertical) */
   const XB = BOX_X - BOX_P.W / 2, ZB = BOX_Z;
   if (opts.box) {
-    add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
-    add("cx_box2", "panel_box", "Caixa do quadro — compartimento do controlador, a 90° (chapa 1,5 mm)", [XB - BOX_P.W / 2, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
+    // sem as paredes do lado do vinco: as duas caixas abrem uma para a outra; o teto e o chão da caixa de
+    // potência prolongam-se até ao canto, fechando o L por cima e por baixo
+    add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "left", ext: BOX_P.D }, "#e6e7e3");
+    add("cx_box2", "panel_box", "Caixa do quadro — compartimento do controlador, a 90° (chapa 1,5 mm)", [XB - BOX_P.W / 2, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "right" }, "#e6e7e3");
   }
   add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-300, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 300 }, "#c9b26a");
   add("rail", "din_rail", "Calha DIN 35 mm", [36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
@@ -193,11 +195,16 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   }
   if (opts.box) {
     const def = libDef("panel_box")!;
-    const fp = libraryPart(def, { ...defaultParams(def), ...BOX_P, flat: "yes" }, "pt");
-    fp.id = "p_cx_box_flat";
-    fp.name = "Planificação — Caixa do quadro";
-    flats.push(fp);
-    sheetDocs.push(...boxDrawings("Caixa do quadro (2 un.)", "p_cx_box", fp.id, BOX_P, "QC-CAIXA-001"));
+    for (const [key, nm, P, no] of [
+      ["cx_box", "Caixa de potência", { ...BOX_P, open: "left", ext: BOX_P.D }, "QC-CAIXA-001"],
+      ["cx_box2", "Caixa do controlador", { ...BOX_P, open: "right" }, "QC-CAIXA-002"],
+    ] as [string, string, Record<string, number | string>, string][]) {
+      const fp = libraryPart(def, { ...defaultParams(def), ...P, flat: "yes" }, "pt");
+      fp.id = `p_${key}_flat`;
+      fp.name = `Planificação — ${nm}`;
+      flats.push(fp);
+      sheetDocs.push(...boxDrawings(nm, `p_${key}`, fp.id, P, no));
+    }
   }
   return { docs: [...parts, ...flats, asm, drawing, ...sheetDocs], asm, drawing };
 }
@@ -281,9 +288,10 @@ export function panelPlateProject(wires = true, box = false): Project {
 }
 
 /** desenhos da caixa do quadro: dobrada (vistas e cotas) e planificação em cruz com a tabela de dobragem */
-export function boxDrawings(nm: string, partId: string, flatId: string, P: Record<string, number>, no: string): DrawingDoc[] {
+export function boxDrawings(nm: string, partId: string, flatId: string, Pin: Record<string, number | string>, no: string): DrawingDoc[] {
+  const P = Pin as Record<string, number>, open = String(Pin.open ?? "none");
   const { W, H, D, t } = P;
-  const f = boxFlat(P);
+  const f = boxFlat(Pin);
   const date = new Date().toISOString().slice(0, 10);
   const key = partId.replace(/^p_/, "");
   const dim = (id: string, viewId: string, p1: [number, number], p2: [number, number], orient: "horizontal" | "vertical", offset: number) => ({ id, viewId, p1, p2, orient, offset });
@@ -312,7 +320,7 @@ export function boxDrawings(nm: string, partId: string, flatId: string, P: Recor
           id: `ns_${key}`,
           x: 20,
           y: 230,
-          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. ${P.bevel ? `Moldura da frente chanfrada a 45° para fora, ${fmt1(P.bevel)} mm` : `Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa`}.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. As duas caixas ficam em L, unidas no vinco dos fundos: à direita a placa de potência (pé apoiado na parede direita), à esquerda a sub-placa do controlador, presa pelas abas.`,
+          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. ${P.bevel ? `Moldura da frente chanfrada a 45° para fora, ${fmt1(P.bevel)} mm` : `Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa`}.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. As duas caixas ficam em L, unidas no vinco dos fundos e sem parede desse lado${open === "left" ? ` (sem parede esquerda; teto e chão prolongados ${fmt1(P.ext)} mm até ao canto)` : open === "right" ? " (sem parede direita)" : ""}: à direita a placa de potência, à esquerda a sub-placa do controlador.`,
           size: 3,
         },
       ],
@@ -326,8 +334,8 @@ export function boxDrawings(nm: string, partId: string, flatId: string, P: Recor
       sheet: "A3",
       views: [{ id: vp, sourceId: flatId, dir: "front", x: 0, y: 0, scale: 0, showHidden: false, label: "Planificação" }],
       dims: [
-        dim(`ds_${key}_fw`, vp, [-f.flatW / 2, H + f.wall + f.flange], [f.flatW / 2, H + f.wall + f.flange], "horizontal", 10),
-        dim(`ds_${key}_fh`, vp, [-f.flatW / 2, -(f.wall + f.flange)], [-f.flatW / 2, H + f.wall + f.flange], "vertical", 10),
+        dim(`ds_${key}_fw`, vp, [f.xMin, H + f.wall + f.flange], [f.xMax, H + f.wall + f.flange], "horizontal", 10),
+        dim(`ds_${key}_fh`, vp, [f.xMin, -(f.wall + f.flange)], [f.xMin, H + f.wall + f.flange], "vertical", 10),
         dim(`ds_${key}_bw`, vp, [-W / 2, 0], [W / 2, 0], "horizontal", -6),
       ],
       notes: [
@@ -336,7 +344,7 @@ export function boxDrawings(nm: string, partId: string, flatId: string, P: Recor
           x: 20,
           y: 200,
           text: [
-            `PLANIFICAÇÃO — ${nm} (em cruz)`,
+            `PLANIFICAÇÃO — ${nm}${open === "none" ? " (em cruz)" : ""}`,
             `${mat}, fator K 0,40, raio interior ${fmt1(t)} mm: dedução por dobra ${fmt1(f.BD)} mm.`,
             `Desenvolvido: ${fmt1(f.flatW)} × ${fmt1(f.flatH)} mm. Parede desenvolvida ${fmt1(f.wall)} mm, aba ${fmt1(f.flange)} mm.`,
             "TABELA DE DOBRAGEM (dobrar primeiro as abas da frente, depois as paredes):",
