@@ -865,6 +865,7 @@
   <button type="button" class="botaoApp ativo" id="botaoAppRelatorios">📷 Relatórios</button>
   <button type="button" class="botaoApp" id="botaoAppProducao">🏭 Produção</button>
   <button type="button" class="botaoApp" id="botaoAppChecklist">✅ Checklist</button>
+  <button type="button" class="botaoApp" id="botaoAppEmbalamento">📦 Embalamento</button>
   <button type="button" class="botaoApp" id="botaoAppInstrucoes" hidden>📘 Instruções</button>
   <button type="button" class="botaoApp" id="botaoAppDefinicoes" hidden>⚙️ Definições</button>
   <button type="button" class="botaoApp" id="botaoAlternarTema" hidden style="flex:0 0 auto;" aria-label="Alternar tema claro/escuro">🌙</button>
@@ -1772,64 +1773,6 @@
     </div>
   </div>
 
-  <div class="card">
-    <div class="card-titulo">Folhas de Embalamento</div>
-    <div class="ajuda" style="margin-bottom:10px;">
-      Folha A4 (logótipo do cliente + nome do modelo + nº de série) para colar na caixa de madeira antes do envio —
-      igual à etiqueta já usada em caixas anteriores.
-    </div>
-
-    <div class="campo">
-      <label class="campo-label" for="embalLogoCliente">Nome do cliente (para guardar o logótipo)</label>
-      <input type="text" id="embalLogoCliente" placeholder="ex.: Aralab" />
-    </div>
-    <div class="campo">
-      <label class="campo-label" for="embalLogoFicheiro">Ficheiro do logótipo (imagem)</label>
-      <input type="file" accept="image/*" id="embalLogoFicheiro" />
-    </div>
-    <div class="linha-botoes">
-      <button type="button" class="botao botao-verde botao-largo" id="botaoGuardarLogoCliente">Guardar logótipo</button>
-    </div>
-    <div class="ajuda" id="embalListaClientes" style="margin-top:8px;">Ainda sem nenhum logótipo guardado.</div>
-
-    <hr style="margin:16px 0;border:none;border-top:1px solid #e5e7eb;" />
-
-    <div class="campo">
-      <label class="campo-label" for="embalTipo">Tipo</label>
-      <select id="embalTipo">
-        <option value="grupos">Grupo</option>
-        <option value="ciclos">Clico</option>
-      </select>
-    </div>
-    <div class="campo" id="embalCampoNumero">
-      <label class="campo-label" for="embalNumero">Número do Grupo</label>
-      <select id="embalNumero"></select>
-    </div>
-    <div class="campo" id="embalCampoVariante">
-      <label class="campo-label" for="embalVariante">Variante</label>
-      <select id="embalVariante">
-        <option value="VE">VE</option>
-        <option value="VM">VM</option>
-      </select>
-    </div>
-    <div class="campo" id="embalCampoPrefixo" hidden>
-      <label class="campo-label" for="embalPrefixo">Prefixo do Clico</label>
-      <select id="embalPrefixo"></select>
-    </div>
-    <div class="campo">
-      <label class="campo-label" for="embalCliente">Cliente</label>
-      <input type="text" id="embalCliente" list="embalClientesLista" placeholder="ex.: Aralab" />
-      <datalist id="embalClientesLista"></datalist>
-    </div>
-    <div class="campo">
-      <label class="campo-label" for="embalNumeroSerie">Número de série (opcional)</label>
-      <input type="text" id="embalNumeroSerie" placeholder="ex.: 162953" />
-    </div>
-    <div class="linha-botoes">
-      <button type="button" class="botao botao-verde botao-largo" id="botaoGerarFolhaEmbalamento">Gerar PDF</button>
-    </div>
-  </div>
-
   <div class="def-grupo"><h2>🗂️ Dados e equipamento</h2></div>
 
   <div class="card">
@@ -2574,6 +2517,76 @@
   </div>
 </main>
 
+</div>
+
+<div id="secaoEmbalamento" hidden>
+<header>
+  <div class="marca">Cablotec</div>
+  <h1>Embalamento</h1>
+  <p>Folha A4 para colar na caixa de madeira antes do envio</p>
+</header>
+<main>
+  <div class="card">
+    <div class="card-titulo">Logótipo do cliente</div>
+    <div class="ajuda" style="margin-bottom:10px;">
+      Guarde uma vez o logótipo de cada cliente — fica disponível para gerar folhas desse cliente sempre que for preciso.
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalLogoCliente">Nome do cliente (para guardar o logótipo)</label>
+      <input type="text" id="embalLogoCliente" placeholder="ex.: Aralab" />
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalLogoFicheiro">Ficheiro do logótipo (imagem)</label>
+      <input type="file" accept="image/*" id="embalLogoFicheiro" />
+    </div>
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-verde botao-largo" id="botaoGuardarLogoCliente">Guardar logótipo</button>
+    </div>
+    <div class="ajuda" id="embalListaClientes" style="margin-top:8px;">Ainda sem nenhum logótipo guardado.</div>
+  </div>
+
+  <div class="card">
+    <div class="card-titulo">Folha de Embalamento</div>
+    <div class="ajuda" style="margin-bottom:10px;">
+      Folha A4 (logótipo do cliente + nome do modelo + nº de série) para colar na caixa de madeira antes do envio —
+      igual à etiqueta já usada em caixas anteriores.
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalTipo">Tipo</label>
+      <select id="embalTipo">
+        <option value="grupos">Grupo</option>
+        <option value="ciclos">Clico</option>
+      </select>
+    </div>
+    <div class="campo" id="embalCampoNumero">
+      <label class="campo-label" for="embalNumero">Número do Grupo</label>
+      <select id="embalNumero"></select>
+    </div>
+    <div class="campo" id="embalCampoVariante">
+      <label class="campo-label" for="embalVariante">Variante</label>
+      <select id="embalVariante">
+        <option value="VE">VE</option>
+        <option value="VM">VM</option>
+      </select>
+    </div>
+    <div class="campo" id="embalCampoPrefixo" hidden>
+      <label class="campo-label" for="embalPrefixo">Prefixo do Clico</label>
+      <select id="embalPrefixo"></select>
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalCliente">Cliente</label>
+      <input type="text" id="embalCliente" list="embalClientesLista" placeholder="ex.: Aralab" />
+      <datalist id="embalClientesLista"></datalist>
+    </div>
+    <div class="campo">
+      <label class="campo-label" for="embalNumeroSerie">Número de série (opcional)</label>
+      <input type="text" id="embalNumeroSerie" placeholder="ex.: 162953" />
+    </div>
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-verde botao-largo" id="botaoGerarFolhaEmbalamento">Gerar PDF</button>
+    </div>
+  </div>
+</main>
 </div>
 
 <div id="qrOverlay" hidden>
@@ -7469,17 +7482,21 @@
   var secaoRelatorios = document.getElementById('secaoRelatorios');
   var secaoProducao = document.getElementById('secaoProducao');
   var secaoChecklist = document.getElementById('secaoChecklist');
+  var secaoEmbalamento = document.getElementById('secaoEmbalamento');
   var botaoRelatorios = document.getElementById('botaoAppRelatorios');
   var botaoProducao = document.getElementById('botaoAppProducao');
   var botaoChecklist = document.getElementById('botaoAppChecklist');
+  var botaoEmbalamento = document.getElementById('botaoAppEmbalamento');
 
   function mostrarApp(nome) {
     secaoRelatorios.hidden = nome !== 'relatorios';
     secaoProducao.hidden = nome !== 'producao';
     secaoChecklist.hidden = nome !== 'checklist';
+    secaoEmbalamento.hidden = nome !== 'embalamento';
     botaoRelatorios.classList.toggle('ativo', nome === 'relatorios');
     botaoProducao.classList.toggle('ativo', nome === 'producao');
     botaoChecklist.classList.toggle('ativo', nome === 'checklist');
+    botaoEmbalamento.classList.toggle('ativo', nome === 'embalamento');
     var si = document.getElementById('secaoInstrucoes'), bi = document.getElementById('botaoAppInstrucoes');
     if (si) si.hidden = nome !== 'instrucoes';
     if (bi) bi.classList.toggle('ativo', nome === 'instrucoes');
@@ -7494,6 +7511,7 @@
   botaoRelatorios.addEventListener('click', function () { mostrarApp('relatorios'); });
   botaoProducao.addEventListener('click', function () { mostrarApp('producao'); });
   botaoChecklist.addEventListener('click', function () { mostrarApp('checklist'); });
+  botaoEmbalamento.addEventListener('click', function () { mostrarApp('embalamento'); });
   document.getElementById('botaoAppInstrucoes').addEventListener('click', function () { mostrarApp('instrucoes'); });
   document.getElementById('botaoAppDefinicoes').addEventListener('click', function () { mostrarApp('definicoes'); });
 
