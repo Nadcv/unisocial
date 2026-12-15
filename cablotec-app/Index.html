@@ -5660,7 +5660,6 @@
     document.getElementById('embalTipo').addEventListener('change', function () {
       var ehCiclos = this.value === 'ciclos';
       document.getElementById('embalCampoNumero').hidden = ehCiclos;
-      document.getElementById('embalCampoVariante').hidden = ehCiclos;
       document.getElementById('embalCampoPrefixo').hidden = !ehCiclos;
     });
 

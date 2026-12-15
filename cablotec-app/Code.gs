@@ -7468,7 +7468,7 @@ var CSS_FOLHA_EMBALAMENTO_ = '' +
 
 function nomeModeloFolhaEmbalamento_(tipo, modelo, variante) {
   if (tipo === 'ciclos') {
-    return 'CLICO ' + modelo;
+    return 'CLICO ' + modelo + ' ' + variante;
   }
   return 'GRUPO ' + modelo + ' ' + variante;
 }
@@ -7477,7 +7477,7 @@ function gerarHtmlFolhaEmbalamento_(tipo, modelo, variante, cliente, numeroSerie
   var nomeModelo = nomeModeloFolhaEmbalamento_(tipo, modelo, variante);
   var logoUrl = obterDataUriLogoCliente_(cliente);
   var logoHtml = logoUrl ? '<img class="logo" src="' + logoUrl + '" />' : '';
-  var snHtml = '<div class="sn">SN: ' + (numeroSerie ? escaparHtml_(numeroSerie) : '_____________') + '</div>';
+  var snHtml = '<div class="sn">SN:' + (numeroSerie ? escaparHtml_(numeroSerie) : '_____________') + '</div>';
 
   return '<!doctype html><html lang="pt"><head><meta charset="utf-8">' +
     '<title>Folha de Embalamento ' + escaparHtml_(nomeModelo) + '</title><style>' + CSS_FOLHA_EMBALAMENTO_ + '</style></head><body>' +
@@ -7517,7 +7517,7 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
   corpo.appendParagraph(nomeModelo.toUpperCase()).setBold(true).setFontSize(26).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   corpo.appendParagraph(cliente.toUpperCase()).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   corpo.appendParagraph(' ');
-  corpo.appendParagraph('SN: ' + (numeroSerie || '_____________'))
+  corpo.appendParagraph('SN:' + (numeroSerie || '_____________'))
     .setBold(true).setFontSize(13).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
 
   doc.saveAndClose();
@@ -7548,7 +7548,7 @@ function gerarPdfFolhaEmbalamentoSobDemanda_(parametros) {
     if (!modelo) {
       throw new Error('Modelo em falta.');
     }
-    if (tipo === 'grupos' && !variante) {
+    if (!variante) {
       throw new Error('Variante (VE/VM) em falta.');
     }
     if (!cliente) {
