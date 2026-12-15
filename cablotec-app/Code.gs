@@ -7506,11 +7506,29 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
   corpo.clear();
   corpo.setPageWidth(A4_ALTURA_PT_);
   corpo.setPageHeight(A4_LARGURA_PT_);
+  corpo.setMarginTop(51);
+  corpo.setMarginBottom(51);
+  corpo.setMarginLeft(51);
+  corpo.setMarginRight(51);
+
+  // Tabela de 1 celula so para desenhar a borda em retangulo a volta do
+  // conteudo (como nas fotos de referencia) - os documentos do Google Docs
+  // nao tem borda de pagina nativa.
+  var tabela = corpo.appendTable([['']]);
+  tabela.setBorderWidth(1);
+  tabela.setBorderColor('#1f2937');
+  tabela.getRow(0).setMinimumHeight(493);
+  var celula = tabela.getCell(0, 0);
+  celula.setPaddingTop(28);
+  celula.setPaddingBottom(28);
+  celula.setPaddingLeft(42);
+  celula.setPaddingRight(42);
+  var paragrafoVazioInicial = celula.getChild(0);
 
   if (logoDataUri) {
     var match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/.exec(logoDataUri);
     if (match) {
-      var imagem = corpo.appendImage(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/png', 'logo.png'));
+      var imagem = celula.appendImage(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/png', 'logo.png'));
       imagem.getParent().asParagraph().setAlignment(DocumentApp.HorizontalAlignment.LEFT);
       var larguraOriginal = imagem.getWidth();
       if (larguraOriginal > 200) {
@@ -7520,14 +7538,16 @@ function gerarPdfFolhaEmbalamentoViaDoc_(nomeModelo, cliente, numeroSerie, logoD
     }
   }
 
-  corpo.appendParagraph(' ');
-  corpo.appendParagraph(nomeModelo.toUpperCase()).setBold(true).setFontSize(26).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  celula.appendParagraph(' ');
+  celula.appendParagraph(nomeModelo.toUpperCase()).setBold(true).setFontSize(26).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   if (!paraStock) {
-    corpo.appendParagraph(cliente.toUpperCase()).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-    corpo.appendParagraph(' ');
-    corpo.appendParagraph('SN:' + (numeroSerie || '_____________'))
+    celula.appendParagraph(cliente.toUpperCase()).setBold(true).setFontSize(18).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    celula.appendParagraph(' ');
+    celula.appendParagraph('SN:' + (numeroSerie || '_____________'))
       .setBold(true).setFontSize(13).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   }
+
+  celula.removeChild(paragrafoVazioInicial);
 
   doc.saveAndClose();
   try {
