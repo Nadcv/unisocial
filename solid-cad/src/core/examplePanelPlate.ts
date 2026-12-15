@@ -57,13 +57,15 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   // a sub-placa do controlador (UC4 + EVD1). Os fundos das duas caixas unem-se no vinco do L, por isso o EVD1
   // fica à vista mesmo ao lado da fonte PS1. As caixas têm a frente em moldura chanfrada.
   const BOX_P = { W: 460, H: 280, D: 180, t: 1.5, F: 0, bevel: 25, grommets: 4, gd: 22, studs: 2 };
+  // caixa de potência (lado da PS1): entrada de cabos por placa com pré-furos, como no quadro real
+  const BOX_ENTRY = { entry: "plate", ew: 230, ed: 60, ex: -20 };
   const BOX_X = X1 + 6 - BOX_P.W / 2, BOX_Y = (PY0 + PH) / 2 - BOX_P.H / 2, BOX_Z = -12 - 2 - BOX_P.t - 0.5;
   /** vinco do L: canto onde se unem os fundos das duas caixas (eixo vertical) */
   const XB = BOX_X - BOX_P.W / 2, ZB = BOX_Z;
   if (opts.box) {
     // sem as paredes do lado do vinco: as duas caixas abrem uma para a outra; o teto e o chão da caixa de
     // potência prolongam-se até ao canto, fechando o L por cima e por baixo
-    add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "left", ext: BOX_P.D }, "#e6e7e3");
+    add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "left", ext: BOX_P.D, ...BOX_ENTRY }, "#e6e7e3");
     add("cx_box2", "panel_box", "Caixa do quadro — compartimento do controlador, a 90° (chapa 1,5 mm)", [XB - BOX_P.W / 2, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "right" }, "#e6e7e3");
   }
   add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-298 + CX, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 318 }, "#c9b26a");
@@ -200,7 +202,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   if (opts.box) {
     const def = libDef("panel_box")!;
     for (const [key, nm, P, no] of [
-      ["cx_box", "Caixa de potência", { ...BOX_P, open: "left", ext: BOX_P.D }, "QC-CAIXA-001"],
+      ["cx_box", "Caixa de potência", { ...BOX_P, open: "left", ext: BOX_P.D, ...BOX_ENTRY }, "QC-CAIXA-001"],
       ["cx_box2", "Caixa do controlador", { ...BOX_P, open: "right" }, "QC-CAIXA-002"],
     ] as [string, string, Record<string, number | string>, string][]) {
       const fp = libraryPart(def, { ...defaultParams(def), ...P, flat: "yes" }, "pt");
@@ -324,7 +326,7 @@ export function boxDrawings(nm: string, partId: string, flatId: string, Pin: Rec
           id: `ns_${key}`,
           x: 20,
           y: 230,
-          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. ${P.bevel ? `Moldura da frente chanfrada a 45° para fora, ${fmt1(P.bevel)} mm` : `Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa`}.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. As duas caixas ficam em L, unidas no vinco dos fundos e sem parede desse lado${open === "left" ? ` (sem parede esquerda; teto e chão prolongados ${fmt1(P.ext)} mm até ao canto)` : open === "right" ? " (sem parede direita)" : ""}: à direita a placa de potência, à esquerda a sub-placa do controlador.`,
+          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. ${P.bevel ? `Moldura da frente chanfrada a 45° para fora, ${fmt1(P.bevel)} mm` : `Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa`}.\n4. ${Pin.entry === "plate" ? `Abertura ${fmt1(P.ew)}×${fmt1(P.ed)} mm em baixo, tapada por placa de entrada de cabos em plástico (pré-furos Ø5 a Ø26, bucim de membrana) com 4 parafusos M4` : `${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha`}; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. As duas caixas ficam em L, unidas no vinco dos fundos e sem parede desse lado${open === "left" ? ` (sem parede esquerda; teto e chão prolongados ${fmt1(P.ext)} mm até ao canto)` : open === "right" ? " (sem parede direita)" : ""}: à direita a placa de potência, à esquerda a sub-placa do controlador.`,
           size: 3,
         },
       ],

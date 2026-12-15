@@ -264,6 +264,9 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
     const xa = -W / 2 - (openL ? ext : 0), xb = W / 2 + (openR ? ext : 0);
     const nG = Math.max(0, Math.min(12, Number(p.grommets) || 0)), gd = Math.max(8, Number(p.gd) || 20);
     const flat = p.flat === "yes", out: S[] = [];
+    // entrada de cabos: passa-fios redondos ou placa de entrada (abertura retangular tapada por placa com pré-furos)
+    const gPlate = p.entry === "plate", ew = Math.max(40, Number(p.ew) || 220), ed = Math.max(20, Number(p.ed) || 60), ex = Number(p.ex) || 0;
+    const nGr = gPlate ? 0 : 1;
     const zG = D * 0.45, gx = (i: number) => -W / 2 + 40 + (i * (W - 80)) / Math.max(1, nG - 1) * (nG > 1 ? 1 : 0);
     if (!flat) {
       let b: S = box([-W / 2, 0, 0], [W / 2, H, t]);
@@ -289,14 +292,52 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
       }
       let holes: S | null = null;
       const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
-      for (let i = 0; i < nG; i++) add(cyl(gd / 2, [gx(i), -1, zG], [gx(i), t + 1, zG]));
+      for (let i = 0; i < nG * nGr; i++) add(cyl(gd / 2, [gx(i), -1, zG], [gx(i), t + 1, zG]));
+      if (gPlate) {
+        add(box([ex - ew / 2, -1, zG - ed / 2], [ex + ew / 2, t + 1, zG + ed / 2]));
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cyl(2.2, [ex + sx * (ew / 2 + 8), -1, zG + sz * (ed / 2 + 8)], [ex + sx * (ew / 2 + 8), t + 1, zG + sz * (ed / 2 + 8)]));
+      }
       // furos de fixação da caixa no fundo (4 cantos) e furos nas abas da frente (tampa)
       for (const x of [-W / 2 + 25, W / 2 - 25]) for (const y of [25, H - 25]) add(cyl(3.5, [x, y, -1], [x, y, t + 1]));
       if (F >= 12) for (const x of [-W / 4, W / 4]) for (const y of [F / 2 + t / 2, H - F / 2 - t / 2]) add(cyl(2.5, [x, y, D - t - 1], [x, y, D + 1]));
       if (holes) b = b.cut(holes) as S;
       out.push(tint(b, COL));
       // passa-fios de borracha (anel com garganta) na parede de baixo
-      for (let i = 0; i < nG; i++) {
+      if (gPlate) {
+        // placa de entrada de cabos (plástico) aparafusada por dentro, com pré-furos de vários diâmetros
+        const pT = 4, y0 = t, y1 = t + pT, x0 = ex - ew / 2 - 15, x1 = ex + ew / 2 + 15, z0 = zG - ed / 2 - 15, z1 = zG + ed / 2 + 15;
+        let pl: S = box([x0, y0, z0], [x1, y1, z1]);
+        try { pl = pl.fillet(6, (e) => e.inDirection("Y")) as S; } catch { /* cantos vivos */ }
+        // pré-furos (marcas a partir, com fundo fino) e um furo já aberto com bucim de membrana
+        const ko: [number, number, number][] = [];
+        const big = Math.min(26, ed * 0.5), xs = [-0.38, -0.2, 0, 0.2, 0.38];
+        xs.forEach((fx, i) => ko.push([ex + fx * ew, zG + (i % 2 ? -0.18 : 0.18) * ed, i === 2 ? big : i % 2 ? 7 : 12]));
+        ko.push([ex - 0.08 * ew, zG - 0.2 * ed, 5], [ex + 0.1 * ew, zG + 0.22 * ed, 5], [ex + 0.3 * ew, zG - 0.2 * ed, 5], [ex - 0.3 * ew, zG + 0.25 * ed, 5]);
+        let cut: S | null = null;
+        for (const [x, z, d] of ko) {
+          const ring = cyl(d / 2 + 0.6, [x, y1 - 1.2, z], [x, y1 + 1, z]).cut(cyl(d / 2, [x, y1 - 2, z], [x, y1 + 2, z])) as S;
+          cut = cut ? (cut.fuse(ring) as S) : ring;
+        }
+        const [ox, oz, od] = ko[2];
+        const open = cyl(od / 2, [ox, y0 - 1, oz], [ox, y1 + 1, oz]);
+        cut = cut ? (cut.fuse(open) as S) : open;
+        // ranhura em buraco de fechadura (passagem de cabo com ficha)
+        const kx = ex - 0.1 * ew, kz = zG + 0.1 * ed;
+        cut = cut.fuse(cyl(3.2, [kx, y0 - 1, kz], [kx, y1 + 1, kz])).fuse(box([kx - 1.2, y0 - 1, kz], [kx + 1.2, y1 + 1, kz + 9])) as S;
+        pl = pl.cut(cut) as S;
+        // furos dos parafusos
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) pl = pl.cut(cyl(2.2, [ex + sx * (ew / 2 + 8), y0 - 1, zG + sz * (ed / 2 + 8)], [ex + sx * (ew / 2 + 8), y1 + 1, zG + sz * (ed / 2 + 8)])) as S;
+        out.push(tint(pl, "#d6d4cc"));
+        // bucim de membrana (borracha clara) no furo aberto
+        const mb = cyl(od / 2 + 2.5, [ox, y1, oz], [ox, y1 + 2, oz]).fuse(cyl(od / 2, [ox, y0 - 2, oz], [ox, y1, oz])).cut(cyl(od / 2 - 4, [ox, y0 - 3, oz], [ox, y1 + 1.2, oz])) as S;
+        out.push(tint(mb, "#ece6d3"));
+        // parafusos cabeça cilíndrica com fenda em cruz
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const x = ex + sx * (ew / 2 + 8), z = zG + sz * (ed / 2 + 8);
+          out.push(tint(cyl(3.8, [x, y1, z], [x, y1 + 2.4, z]).cut(box([x - 4, y1 + 1.8, z - 0.4], [x + 4, y1 + 3, z + 0.4])).cut(box([x - 0.4, y1 + 1.8, z - 4], [x + 0.4, y1 + 3, z + 4])) as S, METAL));
+        }
+      }
+      for (let i = 0; i < nG * nGr; i++) {
         const x = gx(i);
         const g = cyl(gd / 2 + 4, [x, -2, zG], [x, t + 4, zG]).cut(cyl(gd / 2 - 3, [x, -3, zG], [x, t + 5, zG])).cut(cyl(gd / 2 + 5, [x, 0, zG], [x, t, zG]).cut(cyl(gd / 2, [x, -1, zG], [x, t + 1, zG]))) as S;
         out.push(tint(g, "#1f1f20"));
@@ -332,7 +373,12 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
       if (fl > 0 && !openR) b = b.fuse(box([W / 2 + w - 0.01, fi || t, 0], [W / 2 + w + fl, H - (fi || t), t])) as S;
       let holes: S | null = null;
       const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
-      for (let i = 0; i < nG; i++) add(cyl(gd / 2, [gx(i), -(zG - f.BD / 2), -1], [gx(i), -(zG - f.BD / 2), t + 1]));
+      for (let i = 0; i < nG * nGr; i++) add(cyl(gd / 2, [gx(i), -(zG - f.BD / 2), -1], [gx(i), -(zG - f.BD / 2), t + 1]));
+      if (gPlate) {
+        const yc = -(zG - f.BD / 2);
+        add(box([ex - ew / 2, yc - ed / 2, -1], [ex + ew / 2, yc + ed / 2, t + 1]));
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cyl(2.2, [ex + sx * (ew / 2 + 8), yc + sz * (ed / 2 + 8), -1], [ex + sx * (ew / 2 + 8), yc + sz * (ed / 2 + 8), t + 1]));
+      }
       for (const x of [-W / 2 + 25, W / 2 - 25]) for (const y of [25, H - 25]) add(cyl(3.5, [x, y, -1], [x, y, t + 1]));
       // linhas de dobra (sulco fino)
       for (const y of [-f.BD / 2, H + f.BD / 2]) add(box([xa, y - 0.25, t - 0.15], [xb, y + 0.25, t + 1]));

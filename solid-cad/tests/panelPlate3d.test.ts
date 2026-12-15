@@ -81,6 +81,8 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   const prm = (id: string) => (r.docs.find((d) => d.id === id) as { features: { params: Record<string, unknown> }[] }).features[0].params;
   assert.equal(prm("p_cx_box").open, "left");
   assert.equal(prm("p_cx_box").ext, 180);
+  assert.equal(prm("p_cx_box").entry, "plate");
+  assert.notEqual(prm("p_cx_box2").entry, "plate");
   assert.equal(prm("p_cx_box2").open, "right");
   assert.ok(r.docs.some((d) => d.id === "drw_cx_box2_flat"));
   const fo = boxFlat({ W: 460, H: 280, D: 180, t: 1.5, bevel: 25, open: "left", ext: 180 });
