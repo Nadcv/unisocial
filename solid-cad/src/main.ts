@@ -23,6 +23,7 @@ import { openUnits } from "./units/UnitsPanel.ts";
 import { openBiz } from "./biz/BizPanel.ts";
 import { openCreate } from "./create/CreatePanel.ts";
 import { checkNow, startUpdater } from "./update/updater.ts";
+import { instantiateKit } from "./library/kits.ts";
 import { openLibrary } from "./library/LibraryPanel.ts";
 import { openAsAssembly, shortName } from "./library/splitModel.ts";
 import { bomRows, placedItems } from "./piping/assemblyItems.ts";
@@ -549,6 +550,17 @@ class App implements AppCtx {
           p.docs.push(part);
           p.activeId = part.id;
         }),
+      onInsertKit: (kit, wires) => {
+        const asm = newAssembly(kit.name.pt);
+        const k = instantiateKit(kit, { wires, owner: asm.id, fixFirst: true });
+        asm.components.push(...k.components);
+        if (k.tubes.length) asm.tubes = k.tubes;
+        this.store.update((p) => {
+          p.docs.push(...k.parts, asm);
+          p.activeId = asm.id;
+        });
+        toast(`${kit.name.pt}: ${k.components.length} componentes${k.tubes.length ? ` e ${k.tubes.length} fios` : ""}.`, "ok");
+      },
       onInsertMany: (parts, name) => {
         const asm = newAssembly(name);
         parts.forEach((part, i) => {

@@ -18,3 +18,21 @@ test("placa de comando 3D: versão sem fios com as mesmas peças e etiquetas com
   assert.ok(plate && plate.kind === "part" && plate.features.some((f) => f.type === "library" && f.lib === "mounting_plate"));
   assert.ok(Math.abs(textWidth("KM3", 6) - (3 * 5.2 - 1.2)) < 1e-9);
 });
+
+test("quadro já montado: insere-se várias vezes com ids novos, deslocado e com ou sem fios", async () => {
+  const { KITS, instantiateKit, searchKits } = await import("../src/library/kits.ts");
+  const kit = KITS[0];
+  assert.ok(searchKits("quadro montado").includes(kit));
+  const a = instantiateKit(kit, { wires: false, owner: "asmA" });
+  const b = instantiateKit(kit, { wires: true, owner: "asmA", offset: [1000, 0, 0] });
+  assert.equal(a.tubes.length, 0);
+  assert.ok(b.tubes.length > 20);
+  const ids = [...a.parts, ...b.parts].map((p) => p.id).concat([...a.components, ...b.components].map((c) => c.id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(a.parts.every((p) => p.embedded === "asmA"));
+  const pa = new Set(a.parts.map((p) => p.id));
+  assert.ok(a.components.every((c) => pa.has(c.partId)));
+  assert.equal(b.components[0].transform.position[0] - a.components[0].transform.position[0], 1000);
+  assert.ok(b.tubes.every((t) => t.points.every((p) => p[0] > 400)));
+  assert.ok(!a.components.some((c) => c.fixed));
+});

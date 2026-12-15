@@ -11,6 +11,7 @@ import { MODEL_ACCEPT, deleteUserLib, guessCategory, listUserLib, modelsFromFile
 import { getLang, libraryPart, setLang, userLibPart } from "./parts.ts";
 import { splitAny } from "./splitModel.ts";
 import { createPreview } from "./preview.ts";
+import { searchKits, type Kit } from "./kits.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
 
@@ -21,6 +22,12 @@ const UI = {
   catalog: t3("Catálogo", "Catalogue", "Catálogo"),
   mine: t3("A minha biblioteca", "My library", "Mi biblioteca"),
   web: t3("Procurar na internet", "Search the web", "Buscar en internet"),
+  kits: t3("Quadros já montados", "Pre-assembled panels", "Cuadros ya montados"),
+  kitWires: t3("Fios", "Wires", "Cables"),
+  kitNoWires: t3("Sem fios (só aparelhos)", "Without wires (devices only)", "Sin cables"),
+  kitWithWires: t3("Com fios de quadro", "With panel wiring", "Con cables"),
+  kitNew: t3("Criar montagem", "Create assembly", "Crear ensamblaje"),
+  kitHow: t3("Entra tudo de uma vez, já montado e no sítio. Cada aparelho fica um componente normal: pode mudar parâmetros, mover, substituir ou eliminar; os fios são cabos da montagem.", "Everything goes in at once, already assembled. Each device is a normal component: change parameters, move, replace or delete; the wires are assembly cables.", "Entra todo de una vez, ya montado. Cada aparato es un componente normal; los cables son cables del ensamblaje."),
   insertAsm: t3("Inserir na montagem", "Insert into assembly", "Insertar en el ensamblaje"),
   insertPart: t3("Criar peça", "Create part", "Crear pieza"),
   params: t3("Parâmetros", "Parameters", "Parámetros"),
@@ -81,6 +88,8 @@ export interface LibraryOptions {
   onInsert: (part: PartDoc) => void;
   /** inserir um modelo STEP separado nos seus componentes (montagem editável) */
   onInsertMany?: (parts: PartDoc[], name: string) => void;
+  /** inserir um quadro já montado (conjunto de aparelhos, com ou sem fios) */
+  onInsertKit?: (kit: Kit, wires: boolean) => void;
   /** separador inicial */
   tab?: "catalog" | "mine" | "web";
   query?: string;
@@ -95,6 +104,8 @@ export function openLibrary(opts: LibraryOptions) {
   let q = opts.query ?? "";
   let cat: CategoryId | "" = "";
   let selected: LibDef | null = null;
+  let selectedKit: Kit | null = null;
+  let kitWires = false;
   let params: Params = {};
   let webQuery = "";
   let mine: UserLibEntry[] = [];
@@ -336,7 +347,28 @@ export function openLibrary(opts: LibraryOptions) {
       CATEGORIES.map((c) => h("button", { class: cat === c.id ? "active" : "", onclick: () => ((cat = c.id), renderBody()) }, c.name[lang])),
     );
     const items = h("div", { class: "lib-items" });
-    if (!list.length) items.append(h("div", { class: "msg info" }, L("none")));
+    const kits = opts.onInsertKit && (cat === "" || cat === "electrical") ? searchKits(q) : [];
+    if (!list.length && !kits.length) items.append(h("div", { class: "msg info" }, L("none")));
+    if (kits.length) {
+      items.append(h("div", { class: "lib-cat-title" }, L("kits")));
+      for (const k of kits)
+        items.append(
+          h(
+            "button",
+            {
+              class: "lib-item" + (selectedKit?.id === k.id ? " active" : ""),
+              onclick: () => {
+                selectedKit = k;
+                selected = null;
+                renderBody();
+              },
+              ondblclick: () => insertKit(k),
+            },
+            h("span", { class: "swatch", style: "background:#e3e6e8;outline:2px solid #f4d21f" }),
+            h("span", {}, h("b", {}, k.name[lang]), h("small", {}, k.desc[lang])),
+          ),
+        );
+    }
     for (const c of CATEGORIES) {
       const inCat = list.filter((d) => d.cat === c.id);
       if (!inCat.length) continue;
@@ -349,6 +381,7 @@ export function openLibrary(opts: LibraryOptions) {
               class: "lib-item" + (selected?.id === d.id ? " active" : ""),
               onclick: () => {
                 selected = d;
+                selectedKit = null;
                 params = defaultParams(d);
                 renderBody();
               },
@@ -362,7 +395,37 @@ export function openLibrary(opts: LibraryOptions) {
     return h("div", { class: "lib-grid" }, cats, items, detailView());
   }
 
+  function insertKit(k: Kit) {
+    opts.onInsertKit?.(k, kitWires);
+    close();
+  }
+
+  function kitView(k: Kit) {
+    return h(
+      "div",
+      { class: "lib-detail" },
+      h("h3", {}, k.name[lang]),
+      h("p", { class: "muted" }, k.desc[lang]),
+      k.wiresOption
+        ? h(
+            "div",
+            { class: "field" },
+            h("label", {}, L("kitWires")),
+            h(
+              "select",
+              { onchange: (e: Event) => ((kitWires = (e.target as HTMLSelectElement).value === "1"), renderBody()) },
+              h("option", { value: "0", selected: !kitWires }, L("kitNoWires")),
+              h("option", { value: "1", selected: kitWires }, L("kitWithWires")),
+            ),
+          )
+        : null,
+      h("p", { class: "muted", style: "font-size:12px" }, L("kitHow")),
+      h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: () => insertKit(k) }, icon("component", 16), opts.assemblyId ? L("insertAsm") : L("kitNew"))),
+    );
+  }
+
   function detailView() {
+    if (selectedKit) return kitView(selectedKit);
     const d = selected;
     if (!d) return h("div", { class: "lib-detail empty" }, icon("library", 48));
     const fields = d.params.map((pd) => {

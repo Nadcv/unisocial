@@ -20,6 +20,7 @@ import { leadTubes } from "../piping/leads.ts";
 import { autoRoute, defaultLead, endPoints, minSegment, portsOfPart, snapTransform, worldPort, type Box } from "../piping/route.ts";
 import { DISCIPLINE_LABEL, bomRows, cableRows, csv, isCable, placedItems, tubeColor, tubeInfo } from "../piping/assemblyItems.ts";
 import { clearPortMarkers, pickPort, setPortMarkers, setRouteOverlay, type PortMarker } from "../ui/portMarkers.ts";
+import { instantiateKit } from "../library/kits.ts";
 import { openLibrary } from "../library/LibraryPanel.ts";
 import { getLang, libFeatureOf, libraryPart, partMassKg } from "../library/parts.ts";
 import { defaultParams, libDef } from "../library/catalog.ts";
@@ -1601,6 +1602,22 @@ export class AssemblyMode implements Mode {
         this.sel = [comp.id];
         this.renderLeft();
         toast(nLeads ? `${part.name} inserido com ${nLeads} fios soltos: são cabos da montagem — edite os pontos para os esticar, dobrar e levar onde quiser, ou ligue a ponta a outra peça.` : `${part.name} inserido. Use Mover/Rodar ou relações para o posicionar.`, "ok");
+      },
+      onInsertKit: (kit, wires) => {
+        const empty = this.asm.components.length === 0;
+        const nx = this.nextComponentPosition()[0];
+        const offset: Vec3 = empty ? [0, 0, 0] : [nx - 150 - kit.minX, 0, 0];
+        const n = this.asm.components.filter((c) => c.name.startsWith("Placa de montagem")).length;
+        const k = instantiateKit(kit, { wires, owner: this.asmId, offset, fixFirst: empty, suffix: n ? `(${n + 1})` : undefined });
+        this.ctx.store.update((pr) => {
+          pr.docs.push(...k.parts);
+          const a = pr.docs.find((d) => d.id === this.asmId) as AssemblyDoc;
+          a.components.push(...k.components);
+          if (k.tubes.length) (a.tubes ??= []).push(...k.tubes);
+        });
+        this.sel = k.components.map((c) => c.id);
+        this.renderLeft();
+        toast(`${kit.name.pt}: ${k.components.length} componentes${k.tubes.length ? ` e ${k.tubes.length} fios` : ""} inseridos (selecionados — use Mover para o levar todo de uma vez).`, "ok");
       },
       onInsertMany: (parts, name) => {
         const position = this.asm.components.length ? this.nextComponentPosition() : ([0, 0, 0] as Vec3);
