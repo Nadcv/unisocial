@@ -282,6 +282,10 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 - Nova peça de biblioteca «Etiqueta de marcação» (amarela, branca ou laranja) com texto editável; o mostrador do controlador passa a mostrar dígitos «888».
 - Texto em relevo fino (letras por traços) disponível para as peças.
 
+**1.125** — Placa de montagem como a real:
+- Nova peça de biblioteca «Placa de montagem de quadro»: chapa com abas de reforço dobradas para trás, pé dobrado em trapézio numa ponta, furos de fixação Ø6 e rasgos; comprimento, largura, espessura, abas e pé editáveis.
+- A placa de comando da unidade (com e sem fios) passa a usar esta placa, mais estreita e com os fios a sair pelas bordas, como na montagem real.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

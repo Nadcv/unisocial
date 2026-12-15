@@ -173,6 +173,31 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
     return out;
   },
 
+  mounting_plate: (p) => {
+    // placa de montagem em chapa: abas de reforço dobradas para trás nos dois lados compridos, pé dobrado
+    // em trapézio numa ponta (para assentar/fixar a placa) e furação de fixação Ø6 / rasgos
+    const L = Math.max(100, Number(p.L) || 700), W = Math.max(60, Number(p.W) || 195), t = Math.max(0.5, Number(p.t) || 2);
+    const lip = Math.max(0, Number(p.lip) || 0), foot = Math.max(0, Number(p.foot) || 0), COL = "#e3e6e8";
+    let plate: S = box([-L / 2, 0, 0], [L / 2, W, t]);
+    if (lip > 0) for (const y0 of [0, W - t]) plate = plate.fuse(box([-L / 2, y0, -lip], [L / 2 - (foot > 0 ? t : 0), y0 + t, 0])) as S;
+    if (foot > 0) {
+      const tp = Math.min(W * 0.2, foot * 0.25);
+      const foot3 = R.draw([0, 0]).lineTo([W, 0]).lineTo([W - tp, foot]).lineTo([tp, foot]).close()
+        .sketchOnPlane(new R.Plane([L / 2 - t, 0, 0], [0, 1, 0], [1, 0, 0])).extrude(t) as S;
+      plate = plate.fuse(foot3) as S;
+    }
+    if (p.holes !== "no") {
+      let holes: S | null = null;
+      const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
+      const m = Math.min(16, W * 0.12);
+      for (let x = -L / 2 + 30; x <= L / 2 - 30 - (foot > 0 ? 10 : 0); x += 95) for (const y of [m, W - m]) add(cyl(3, [x, y, -1], [x, y, t + 1]));
+      // rasgos de fixação junto ao pé
+      for (const y of [W * 0.3, W * 0.7]) add(box([L / 2 - 40, y - 3, -1], [L / 2 - 24, y + 3, t + 1]).fuse(cyl(3, [L / 2 - 40, y, -1], [L / 2 - 40, y, t + 1])).fuse(cyl(3, [L / 2 - 24, y, -1], [L / 2 - 24, y, t + 1])) as S);
+      if (foot > 30) for (const y of [W * 0.3, W * 0.7]) add(cyl(4, [L / 2 - t - 1, y, foot * 0.62], [L / 2 + 1, y, foot * 0.62]));
+      if (holes) plate = plate.cut(holes) as S;
+    }
+    return [tint(plate, COL)];
+  },
   marker_tag: (p) => {
     const W = Math.max(4, Number(p.W) || 14), H = Math.max(3, Number(p.H) || 6), t = 1.2, out: S[] = [];
     const col = p.color === "white" ? "#f4f4f2" : p.color === "orange" ? "#f08a2a" : "#f4d21f";

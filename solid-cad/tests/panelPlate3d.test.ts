@@ -14,5 +14,7 @@ test("placa de comando 3D: versão sem fios com as mesmas peças e etiquetas com
   const texts = tags.map((d) => (d.kind === "part" ? String((d.features[0] as { params: Record<string, unknown> }).params.text) : ""));
   for (const t of ["KM3", "Q3", "PS1", "UC4", "EVD1", "K20", "X7", "F5"]) assert.ok(texts.includes(t), t);
   assert.ok(libDef("marker_tag"));
+  const plate = bare.docs.find((d) => d.id === "p_pl_main");
+  assert.ok(plate && plate.kind === "part" && plate.features.some((f) => f.type === "library" && f.lib === "mounting_plate"));
   assert.ok(Math.abs(textWidth("KM3", 6) - (3 * 5.2 - 1.2)) < 1e-9);
 });

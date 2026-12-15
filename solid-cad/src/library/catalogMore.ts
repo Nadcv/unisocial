@@ -175,6 +175,25 @@ const KV: [string, T3][] = opts([6, 10, 15, 20, 24, 30, 36], (k) => `${k} kV`);
 
 export const LIBRARY_MORE: LibDef[] = [
   {
+    id: "mounting_plate",
+    cat: "electrical",
+    name: t3("Placa de montagem de quadro (abas e pé dobrado)", "Panel mounting plate (flanges and bent foot)", "Placa de montaje (pestañas y pie)"),
+    desc: t3("Placa de montagem em chapa com abas de reforço dobradas para trás, pé dobrado em trapézio numa ponta e furação de fixação. Comprimento, largura, espessura, abas e pé editáveis.", "Sheet metal mounting plate with stiffening flanges bent back, a trapezoidal bent foot at one end and fixing holes. Length, width, thickness, flanges and foot are editable.", "Placa de montaje de chapa con pestañas, pie doblado y taladros."),
+    keywords: "placa montagem chapa quadro comando aba pe dobrado furacao mounting plate panel backplate",
+    web: t3("placa de montagem de quadro elétrico em chapa", "electrical panel mounting plate", "placa de montaje"),
+    params: [
+      P.num("L", t3("Comprimento", "Length", "Largo"), 712, "mm", 100, 2000, 1),
+      P.num("W", t3("Largura", "Width", "Ancho"), 195, "mm", 60, 1000, 1),
+      P.num("t", t3("Espessura", "Thickness", "Espesor"), 2, "mm", 0.5, 5, 0.5),
+      P.num("lip", t3("Aba de reforço", "Stiffening flange", "Pestaña"), 12, "mm", 0, 60, 1),
+      P.num("foot", t3("Pé dobrado", "Bent foot", "Pie doblado"), 130, "mm", 0, 400, 1),
+      P.select("holes", t3("Furação", "Holes", "Taladros"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+    ],
+    ports: () => [],
+    color: "#e3e6e8",
+    mass: (p) => (Number(p.L) * (Number(p.W) + 2 * Number(p.lip)) + Number(p.foot) * Number(p.W)) * Number(p.t) * 7.85e-6,
+  },
+  {
     id: "marker_tag",
     cat: "electrical",
     name: t3("Etiqueta de marcação (aparelho / régua)", "Marker tag (device / strip)", "Etiqueta de marcado"),

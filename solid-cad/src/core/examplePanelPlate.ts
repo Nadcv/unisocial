@@ -39,11 +39,11 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     return { x: (i: number) => first + i * pitch, w, s: ({ "1.5": 0.92, "2.5": 1, "4": 1.05, "6": 1.15 } as Record<string, number>)[String(params.size)] ?? 1 };
   };
 
-  // placa de montagem em L (aba dobrada à direita) e placa de suporte do controlador
-  const X0 = -450, X1 = 262, PH = 240;
-  add("pl_main", "sheet_panel", "Placa de montagem (chapa 2 mm)", [(X0 + X1) / 2, 0, 0], [0, 0, 0], { W: X1 - X0, H: PH, t: PLATE_T }, "#dfe3e6");
-  add("pl_flange", "sheet_panel", "Aba dobrada da placa", [X1 - PLATE_T, 0, 90], [0, 90, 0], { W: 180, H: PH, t: PLATE_T }, "#dfe3e6");
-  add("pl_sup", "sheet_panel", "Placa de suporte do controlador", [-300, 40, -2.5], [0, 0, 0], { W: 330, H: 200, t: 2.5 }, "#ecebe7");
+  // medidas da placa (x de X0 a X1, y de PY0 a PH) e placa de suporte do controlador
+  const X0 = -450, X1 = 262, PH = 240, PY0 = 45;
+  // placa de montagem em chapa: abas de reforço para trás, pé dobrado em trapézio na ponta direita
+  add("pl_main", "mounting_plate", "Placa de montagem (chapa 2 mm, abas e pé dobrado)", [(X0 + X1) / 2, PY0, 0], [0, 0, 0], { L: X1 - X0, W: PH - PY0, t: PLATE_T, lip: 12, foot: 130 }, "#e3e6e8");
+  add("pl_sup", "sheet_panel", "Placa de suporte do controlador", [-284, PY0 + 4, -2.5], [0, 0, 0], { W: 330, H: PH - PY0 - 8, t: 2.5 }, "#ecebe7");
   add("rail", "din_rail", "Calha DIN 35 mm", [-108, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 680 }, "#c9b26a");
 
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
@@ -122,7 +122,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     wire(i === 1 ? "wire_blue" : "wire_brown", `K20 → X6.${i + 1}`, a, b, [[xa, PH + 4 + i * 6, RAIL_Z + 58], [b[0], PH + 4 + i * 6, b[2] + 20], [b[0], b[1] + 18, b[2] + 12]]);
   }
   // terra: X6.4 (verde/amarelo) à placa
-  wire("wire_gy", "X6.4 → terra da placa", entry(X6, 3, -1), [X6.x(3) + 14, 18, PLATE_T + 1.5], [[X6.x(3), 100, 36], [X6.x(3) + 14, 40, 12]]);
+  wire("wire_gy", "X6.4 → terra da placa", entry(X6, 3, -1), [X6.x(3) + 14, PY0 + 12, PLATE_T + 1.5], [[X6.x(3), 100, 36], [X6.x(3) + 14, PY0 + 30, 12]]);
 
   const drawing: DrawingDoc = {
     id: "drw_panel_plate",
