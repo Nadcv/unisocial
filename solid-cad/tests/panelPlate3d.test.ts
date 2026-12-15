@@ -68,7 +68,9 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   const XB = x - 230, ZB = z;
   assert.deepEqual(up.transform.rotation, [0, -90, 0]);
   assert.ok(Math.abs(up.transform.position[0] - XB) < 1e-9 && Math.abs(up.transform.position[2] - (ZB - 230)) < 1e-9);
-  for (const c of [uc4, evd, sup]) {
+  const pe = r.asm.components.find((c) => c.id === "pe_evd1")!;
+  assert.ok(pe && Math.abs(pe.transform.position[0] - sup.transform.position[0]) < 60, "borne de terra na calha da sub-placa");
+  for (const c of [uc4, evd, sup, pe]) {
     assert.deepEqual(c.transform.rotation, [0, -90, 0]);
     assert.ok(c.transform.position[0] < XB && c.transform.position[2] < ZB && c.transform.position[2] > ZB - 460, c.id);
   }

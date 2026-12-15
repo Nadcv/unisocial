@@ -313,6 +313,10 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 - As duas caixas deixam de ter parede do lado onde se unem: a de potência abre à esquerda e a do controlador à direita; o teto e o chão da caixa de potência prolongam-se até ao canto, fechando o L por cima e por baixo.
 - Caixa do quadro com novos parâmetros «Lado aberto» (esquerdo/direito) e «Prolongar teto e chão»; planificação, cotas e tabela de dobragem acompanham (sem as dobras da parede tirada).
 
+**1.132** — Borne de terra a prender o EVD1:
+- Borne de terra (verde/amarelo) na calha DIN, encostado ao EVD1: liga a terra e serve de batente para o prender na calha.
+- Na placa única (sem caixas), o grupo do controlador passa 40 mm para a esquerda para a sub-placa não tocar na PS1.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

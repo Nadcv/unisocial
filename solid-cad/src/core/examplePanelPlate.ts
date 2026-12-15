@@ -43,8 +43,10 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   };
 
   // medidas da placa (x de X0 a X1, y de PY0 a PH) e placa de suporte do controlador
-  const X0 = opts.box ? -175 : -450, X1 = 262, PH = 240, PY0 = 45;
-  const SUB_X = -298, SUB_Y0 = 57, SUB_P = { L: 320, W: 180, t: SUB_T, lip: SUB_LIP, lipInset: 20, foot: 0, r: 8, studs: 0 };
+  const X0 = opts.box ? -175 : -490, X1 = 262, PH = 240, PY0 = 45;
+  /** desvio do grupo do controlador (só na placa única, para a sub-placa e o borne de terra não tocarem na PS1) */
+  const CX = opts.box ? 0 : -40;
+  const SUB_X = -298 + CX, SUB_Y0 = 57, SUB_P = { L: 320, W: 180, t: SUB_T, lip: SUB_LIP, lipInset: 20, foot: 0, r: 8, studs: 0 };
   // placa de montagem em chapa: abas de reforço dobradas para trás, pé dobrado (alargado) na ponta direita,
   // pernos M5 soldados atrás; sub-placa do controlador assente nas suas abas, com calha própria
   const MAIN_P = { L: X1 - X0, W: PH - PY0, t: PLATE_T, lip: 12, foot: 130, flare: 25, r: 8, studs: 4 };
@@ -64,12 +66,14 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "left", ext: BOX_P.D }, "#e6e7e3");
     add("cx_box2", "panel_box", "Caixa do quadro — compartimento do controlador, a 90° (chapa 1,5 mm)", [XB - BOX_P.W / 2, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P, open: "right" }, "#e6e7e3");
   }
-  add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-300, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 300 }, "#c9b26a");
+  add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-298 + CX, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 318 }, "#c9b26a");
   add("rail", "din_rail", "Calha DIN 35 mm", [36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
 
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
-  din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335, 110, { W: "210" }, SUB);
-  din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193, 110, { W: "70" }, SUB);
+  din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335 + CX, 110, { W: "210" }, SUB);
+  din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193 + CX, 110, { W: "70" }, SUB);
+  // borne de terra (verde/amarelo) na calha, encostado ao EVD1: liga a terra e prende o EVD1 na calha (batente)
+  add("pe_evd1", "terminal_block", "PE Borne de terra do EVD1 (batente na calha)", [-157 + 6 + CX, RAIL_Y - 25, RAIL_Z + SUB], [0, 0, 0], { count: 2, size: "2.5", pattern: "earth", ends: "cover", conn: "screw" });
   din("ps1", "power_supply", "PS1 Fonte 24 V DC 30 W", -138, 90, { W: 36, A: 1.25 });
   const X1s = strip("x1", "X1 Bornes de alimentação (L, N, terra)", -117, { count: 6, size: "2.5", pattern: "alt", ends: "cover", conn: "screw" });
   din("km3", "contactor", "KM3 Contactor do compressor", -57.5, 85, { W: 45, aux: "none" });
@@ -81,8 +85,8 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
 
   // etiquetas de marcação amarelas, coladas à frente de cada aparelho (como na placa real)
   const tag = (cid: string, text: string, pos: Vec3, W = 12, H = 6, rot = 0) => add(cid, "marker_tag", `Etiqueta ${text}`, pos, [0, 0, 0], { text, W, H, color: "yellow", rot: String(rot) });
-  tag("t_uc4", "UC4", [-270, RAIL_Y - 55 + 33, RAIL_Z + SUB + 56.5], 13);
-  tag("t_evd1", "EVD1", [-193 + 20, RAIL_Y - 55 + 82, RAIL_Z + SUB + 58.5], 15);
+  tag("t_uc4", "UC4", [-270 + CX, RAIL_Y - 55 + 33, RAIL_Z + SUB + 56.5], 13);
+  tag("t_evd1", "EVD1", [-193 + 20 + CX, RAIL_Y - 55 + 82, RAIL_Z + SUB + 58.5], 15);
   tag("t_ps1", "PS1", [-138, RAIL_Y - 45 + 31, RAIL_Z + 86.4], 13, 7);
   tag("t_km3", "KM3", [-57.5 - 9, RAIL_Y - 42.5 + 44.5, RAIL_Z + 70.8], 14);
   tag("t_q3", "Q3", [-7.5 + 1.75, RAIL_Y - 45 + 25, RAIL_Z + 76.5], 11);
@@ -94,7 +98,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   if (opts.box) {
     // o controlador vai para a caixa da esquerda: primeiro no mesmo plano (com o EVD1 do lado do vinco),
     // depois roda tudo 90° em torno do vinco, ficando de frente para a esquerda
-    const ctrl = ["uc4", "evd1", "pl_sup", "rail_sup", "t_uc4", "t_evd1"];
+    const ctrl = ["uc4", "evd1", "pl_sup", "rail_sup", "t_uc4", "t_evd1", "pe_evd1"];
     const d: Vec3 = [XB - BOX_P.W / 2 + 40 - SUB_X, BOX_Y + BOX_P.H / 2 - (SUB_Y0 + SUB_P.W / 2), BOX_Z + BOX_P.t - PLATE_T];
     for (const c of asm.components) {
       const q = c.transform.position;
@@ -122,13 +126,13 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   const colours = ["wire_brown", "wire_blue", "wire_brown", "wire_yellow", "wire_blue", "wire_brown", "wire_yellow", "wire_brown", "wire_blue", "wire_brown", "wire_blue", "wire_brown", "wire_brown", "wire_blue"];
   // controlador → régua X7 (por baixo, num feixe junto à placa)
   colours.forEach((ln, i) => {
-    const xa = -425 + i * 13.5, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, i, -1);
+    const xa = -425 + CX + i * 13.5, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, i, -1);
     const yb = 22 + (i % 5) * 3.2, zb = 6 + (i % 3) * 3.2;
     wire(ln, `UC4 → X7.${i + 1}`, a, b, [[xa, BOT - 12, RAIL_Z + SUB + 15], [xa + 8, yb + 14, zb + 4], [xa + 20, yb, zb], [b[0] - 24, yb, zb], [b[0], yb + 18, zb + 10], [b[0], b[1] - 18, b[2] + 14]]);
   });
   // driver → régua X7 (sondas e alimentação 24 V)
   ["wire_brown", "wire_blue"].forEach((ln, i) => {
-    const xa = -220 + i * 10, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, 14 + i, -1), yb = 38 + i * 3.2;
+    const xa = -220 + CX + i * 10, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, 14 + i, -1), yb = 38 + i * 3.2;
     wire(ln, `EVD1 → X7.${15 + i}`, a, b, [[xa, BOT - 10, RAIL_Z + SUB + 15], [xa + 15, yb, 9], [b[0] - 20, yb, 9], [b[0], yb + 18, 18], [b[0], b[1] - 18, b[2] + 14]]);
   });
   // fonte: entrada L/N (em baixo) a X1 e saída +/− (em cima) aos bornes fusíveis F5

@@ -38,7 +38,7 @@ export const KITS: Kit[] = [
     ),
     keywords: "quadro montado placa comando unidade condensadora frigorifica conjunto kit pronto contactor disjuntor motor fonte controlador bornes assembled panel control plate",
     wiresOption: true,
-    minX: -470,
+    minX: -510,
     build: ({ wires }) => {
       const r = panelPlateExample("Placa de comando da unidade", { wires });
       const used = new Set(r.asm.components.map((c) => c.partId));
