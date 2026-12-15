@@ -8,6 +8,7 @@ import type { Params, LibPort } from "../library/catalog.ts";
 import { box, cyl, tint } from "./library.ts";
 import { dinClip } from "./library2.ts";
 import { strokeText } from "./strokeFont.ts";
+import { plateBD } from "../library/plateSheet.ts";
 
 type S = R.Shape3D;
 type Builder = (p: Params, ports: LibPort[]) => S[];
@@ -174,29 +175,82 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
   },
 
   mounting_plate: (p) => {
-    // placa de montagem em chapa: abas de reforço dobradas para trás nos dois lados compridos, pé dobrado
-    // em trapézio numa ponta (para assentar/fixar a placa) e furação de fixação Ø6 / rasgos
+    // placa de montagem em chapa: abas de reforço dobradas para trás nos dois lados compridos (podem ser mais
+    // curtas que a placa), pé dobrado numa ponta (alarga para fora, para assentar/fixar), cantos boleados,
+    // furação Ø6 / rasgos e pernos roscados M5 soldados atrás. Com flat = "yes" desenha a planificação.
     const L = Math.max(100, Number(p.L) || 700), W = Math.max(60, Number(p.W) || 195), t = Math.max(0.5, Number(p.t) || 2);
     const lip = Math.max(0, Number(p.lip) || 0), foot = Math.max(0, Number(p.foot) || 0), COL = "#e3e6e8";
-    let plate: S = box([-L / 2, 0, 0], [L / 2, W, t]);
-    if (lip > 0) for (const y0 of [0, W - t]) plate = plate.fuse(box([-L / 2, y0, -lip], [L / 2 - (foot > 0 ? t : 0), y0 + t, 0])) as S;
-    if (foot > 0) {
-      const tp = Math.min(W * 0.2, foot * 0.25);
-      const foot3 = R.draw([0, 0]).lineTo([W, 0]).lineTo([W - tp, foot]).lineTo([tp, foot]).close()
-        .sketchOnPlane(new R.Plane([L / 2 - t, 0, 0], [0, 1, 0], [1, 0, 0])).extrude(t) as S;
-      plate = plate.fuse(foot3) as S;
+    const inset = Math.min(L / 3, Math.max(0, Number(p.lipInset) || 0)), flare = Math.max(0, Number(p.flare) || 0);
+    const rc = Math.min(W / 4, Math.max(0, Number(p.r ?? 6) || 0)), nStuds = Math.max(0, Math.min(6, Number(p.studs) || 0));
+    const flat = p.flat === "yes";
+    // dedução de dobra a 90° (raio interior = t, fator K 0,4): BD = 2 (r + t) − π/2 (r + K t)
+    const BD = plateBD(t);
+    const xEnd = foot > 0 ? L / 2 : L / 2;
+    // base (cantos livres boleados; junto ao pé ficam vivos)
+    const base2 = (R.drawRoundedRectangle(L, W, rc).translate(0, W / 2) as R.Drawing);
+    let plate: S = base2.sketchOnPlane("XY").extrude(t) as S;
+    if (foot > 0) plate = plate.fuse(box([xEnd - Math.max(rc, 1) - 1, 0, 0], [xEnd, W, t])) as S;
+    const lipX0 = -L / 2 + inset, lipX1 = (foot > 0 ? xEnd - t : L / 2) - inset;
+    const footShape = (len: number) => {
+      const tipY0 = -flare, tipY1 = W + flare;
+      return R.draw([0, 0]).lineTo([W, 0]).lineTo([tipY1, len]).lineTo([tipY0, len]).close();
+    };
+    if (!flat) {
+      if (lip > 0) for (const y0 of [0, W - t]) plate = plate.fuse(box([lipX0, y0, -lip], [lipX1, y0 + t, 0])) as S;
+      if (foot > 0) plate = plate.fuse(footShape(foot).sketchOnPlane(new R.Plane([xEnd - t, 0, 0], [0, 1, 0], [1, 0, 0])).extrude(t) as S) as S;
+    } else {
+      // planificação: abas e pé estendidos no plano, com o comprimento desenvolvido
+      if (lip > 0) {
+        const e = Math.max(1, lip - BD);
+        plate = plate.fuse(box([lipX0, -e, 0], [lipX1, 0.01, t])).fuse(box([lipX0, W - 0.01, 0], [lipX1, W + e, t])) as S;
+      }
+      if (foot > 0) {
+        const e = Math.max(1, foot - BD);
+        const f = R.draw([0, 0]).lineTo([e, -flare]).lineTo([e, W + flare]).lineTo([0, W]).close();
+        plate = plate.fuse(f.sketchOnPlane(new R.Plane([xEnd - 0.01, 0, 0], [1, 0, 0], [0, 0, 1])).extrude(t) as S) as S;
+      }
     }
     if (p.holes !== "no") {
       let holes: S | null = null;
       const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
+      const hole = (x: number, y: number, d: number) => add(cyl(d / 2, [x, y, -1], [x, y, t + 1]));
       const m = Math.min(16, W * 0.12);
-      for (let x = -L / 2 + 30; x <= L / 2 - 30 - (foot > 0 ? 10 : 0); x += 95) for (const y of [m, W - m]) add(cyl(3, [x, y, -1], [x, y, t + 1]));
-      // rasgos de fixação junto ao pé
-      for (const y of [W * 0.3, W * 0.7]) add(box([L / 2 - 40, y - 3, -1], [L / 2 - 24, y + 3, t + 1]).fuse(cyl(3, [L / 2 - 40, y, -1], [L / 2 - 40, y, t + 1])).fuse(cyl(3, [L / 2 - 24, y, -1], [L / 2 - 24, y, t + 1])) as S);
-      if (foot > 30) for (const y of [W * 0.3, W * 0.7]) add(cyl(4, [L / 2 - t - 1, y, foot * 0.62], [L / 2 + 1, y, foot * 0.62]));
+      for (let x = -L / 2 + 30; x <= L / 2 - 30 - (foot > 0 ? 10 : 0); x += 95) for (const y of [m, W - m]) hole(x, y, 6);
+      if (foot > 0) {
+        // rasgos de fixação junto ao pé
+        for (const y of [W * 0.3, W * 0.7]) add(box([xEnd - 40, y - 3, -1], [xEnd - 24, y + 3, t + 1]).fuse(cyl(3, [xEnd - 40, y, -1], [xEnd - 40, y, t + 1])).fuse(cyl(3, [xEnd - 24, y, -1], [xEnd - 24, y, t + 1])) as S);
+        // furos de fixação do pé (perto da ponta)
+        const fz = foot * 0.7;
+        for (const y of [W * 0.15, W * 0.5, W * 0.85])
+          if (flat) hole(xEnd + fz - BD, y, 7);
+          else add(cyl(3.5, [xEnd - t - 1, y, fz], [xEnd + 1, y, fz]));
+      }
+      if (lip >= 15) {
+        // furos nas abas (fixação lateral)
+        for (const x of [lipX0 + 25, (lipX0 + lipX1) / 2, lipX1 - 25])
+          for (const y0 of [0, W])
+            if (flat) hole(x, y0 === 0 ? -(lip - BD) / 2 : W + (lip - BD) / 2, 5);
+            else add(cyl(2.5, [x, y0 === 0 ? -1 : W - t - 1, -lip * 0.55], [x, y0 === 0 ? t + 1 : W + 1, -lip * 0.55]));
+      }
       if (holes) plate = plate.cut(holes) as S;
     }
-    return [tint(plate, COL)];
+    const out: S[] = [];
+    if (flat) {
+      // linhas de dobra marcadas (sulco fino) na planificação
+      let lines: S | null = null;
+      const addL = (sh: S) => { lines = lines ? (lines.fuse(sh) as S) : sh; };
+      if (lip > 0) for (const y of [-BD / 2 + 0.5, W + BD / 2 - 0.5]) addL(box([lipX0, y - 0.25, t - 0.15], [lipX1, y + 0.25, t + 0.01]));
+      if (foot > 0) addL(box([xEnd + BD / 2 - 0.25, 0, t - 0.15], [xEnd + BD / 2 + 0.25, W, t + 0.01]));
+      if (lines) plate = plate.cut(lines) as S;
+    } else {
+      // pernos roscados M5 soldados (atrás), espaçados ao longo da placa
+      for (let i = 0; i < nStuds; i++) {
+        const x = -L / 2 + ((i + 1) * L) / (nStuds + 1), y = i % 2 ? W * 0.3 : W * 0.7;
+        out.push(tint(cyl(2.5, [x, y, -14], [x, y, 0]), METAL), tint(cyl(4, [x, y, -1.2], [x, y, 0]), METAL));
+      }
+    }
+    out.unshift(tint(plate, COL));
+    return out;
   },
   marker_tag: (p) => {
     const W = Math.max(4, Number(p.W) || 14), H = Math.max(3, Number(p.H) || 6), t = 1.2, out: S[] = [];
@@ -208,6 +262,8 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
       const h = Math.min(H * 0.62, (W * 0.86) / Math.max(1, ([...text].length * 5.2 - 1.2) / 6));
       out.push(...strokeText(text, [0, 0, t], h, BLACK));
     }
-    return out;
+    // rodar a etiqueta no seu plano (texto na horizontal, na vertical ou ao contrário)
+    const rot = Number(p.rot) || 0;
+    return rot ? out.map((sh) => sh.rotate(rot, [0, 0, 0], [0, 0, 1]) as S) : out;
   },
 };

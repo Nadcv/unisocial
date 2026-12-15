@@ -8,9 +8,12 @@ import type { AssemblyDoc, Component, DrawingDoc, PartDoc, Project, Tube, Vec3 }
 import { libDef, defaultParams } from "../library/catalog.ts";
 import { libraryPart } from "../library/parts.ts";
 import { cableSize } from "../piping/catalog.ts";
+import { plateFlat } from "../library/plateSheet.ts";
 
 /** centro da calha DIN (y), face da placa (z) e face da calha */
 const RAIL_Y = 150, PLATE_T = 2, RAIL_Z = PLATE_T + 7.5;
+/** a sub-placa do controlador assenta nas suas abas (20 mm) sobre a placa: a frente fica 22 mm mais à frente */
+const SUB_LIP = 20, SUB_T = 2, SUB = SUB_LIP + SUB_T;
 
 export function panelPlateExample(name = "Placa de comando da unidade", opts: { wires?: boolean } = {}): { docs: (PartDoc | AssemblyDoc | DrawingDoc)[]; asm: AssemblyDoc; drawing: DrawingDoc } {
   const ASM = "asm_panel_plate";
@@ -23,12 +26,12 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     part.name = nm;
     if (color) part.material = { ...part.material, color };
     parts.push(part);
-    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: true };
+    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: cid === "pl_main" };
     if (color) c.color = color;
     asm.components.push(c);
   };
   /** aparelho de calha DIN com altura H, centrado em x */
-  const din = (cid: string, lib: string, nm: string, cx: number, H: number, params: Record<string, string | number> = {}) => add(cid, lib, nm, [cx, RAIL_Y - H / 2, RAIL_Z], [0, 0, 0], params);
+  const din = (cid: string, lib: string, nm: string, cx: number, H: number, params: Record<string, string | number> = {}, dz = 0) => add(cid, lib, nm, [cx, RAIL_Y - H / 2, RAIL_Z + dz], [0, 0, 0], params);
   const strip = (cid: string, nm: string, x0: number, params: Record<string, string | number>) => {
     const pitch = ({ "1.5": 4.2, "2.5": 5.2, "4": 6.2, "6": 8.2 } as Record<string, number>)[String(params.size)] ?? 5.2;
     const n = Number(params.count), extra = params.ends === "stops" ? 1.6 + 19 : params.ends === "cover" ? 1.6 : 0;
@@ -41,14 +44,18 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
 
   // medidas da placa (x de X0 a X1, y de PY0 a PH) e placa de suporte do controlador
   const X0 = -450, X1 = 262, PH = 240, PY0 = 45;
-  // placa de montagem em chapa: abas de reforço para trás, pé dobrado em trapézio na ponta direita
-  add("pl_main", "mounting_plate", "Placa de montagem (chapa 2 mm, abas e pé dobrado)", [(X0 + X1) / 2, PY0, 0], [0, 0, 0], { L: X1 - X0, W: PH - PY0, t: PLATE_T, lip: 12, foot: 130 }, "#e3e6e8");
-  add("pl_sup", "sheet_panel", "Placa de suporte do controlador", [-284, PY0 + 4, -2.5], [0, 0, 0], { W: 330, H: PH - PY0 - 8, t: 2.5 }, "#ecebe7");
-  add("rail", "din_rail", "Calha DIN 35 mm", [-108, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 680 }, "#c9b26a");
+  const SUB_X = -298, SUB_Y0 = 57, SUB_P = { L: 320, W: 180, t: SUB_T, lip: SUB_LIP, lipInset: 20, foot: 0, r: 8, studs: 0 };
+  // placa de montagem em chapa: abas de reforço dobradas para trás, pé dobrado (alargado) na ponta direita,
+  // pernos M5 soldados atrás; sub-placa do controlador assente nas suas abas, com calha própria
+  const MAIN_P = { L: X1 - X0, W: PH - PY0, t: PLATE_T, lip: 12, foot: 130, flare: 25, r: 8, studs: 4 };
+  add("pl_main", "mounting_plate", "Placa de montagem (chapa 2 mm, abas e pé dobrado)", [(X0 + X1) / 2, PY0, 0], [0, 0, 0], MAIN_P, "#e3e6e8");
+  add("pl_sup", "mounting_plate", "Sub-placa do controlador (chapa 2 mm, abas de 20 mm)", [SUB_X, SUB_Y0, PLATE_T + SUB_LIP], [0, 0, 0], SUB_P, "#ecebe7");
+  add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-300, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 300 }, "#c9b26a");
+  add("rail", "din_rail", "Calha DIN 35 mm", [-36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
 
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
-  din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335, 110, { W: "210" });
-  din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193, 110, { W: "70" });
+  din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335, 110, { W: "210" }, SUB);
+  din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193, 110, { W: "70" }, SUB);
   din("ps1", "power_supply", "PS1 Fonte 24 V DC 30 W", -138, 90, { W: 36, A: 1.25 });
   const X1s = strip("x1", "X1 Bornes de alimentação (L, N, terra)", -117, { count: 6, size: "2.5", pattern: "alt", ends: "cover", conn: "screw" });
   din("km3", "contactor", "KM3 Contactor do compressor", -57.5, 85, { W: 45, aux: "none" });
@@ -59,13 +66,14 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   const F5 = strip("f5", "F5 Bornes fusíveis 24 V", 214, { count: 2, size: "6", conn: "fuse", ends: "cover" });
 
   // etiquetas de marcação amarelas, coladas à frente de cada aparelho (como na placa real)
-  const tag = (cid: string, text: string, pos: Vec3, W = 12, H = 6) => add(cid, "marker_tag", `Etiqueta ${text}`, pos, [0, 0, 0], { text, W, H, color: "yellow" });
-  tag("t_uc4", "UC4", [-270, RAIL_Y - 55 + 33, RAIL_Z + 56.5], 13);
-  tag("t_evd1", "EVD1", [-193 + 20, RAIL_Y - 55 + 82, RAIL_Z + 58.5], 15);
+  const tag = (cid: string, text: string, pos: Vec3, W = 12, H = 6, rot = 0) => add(cid, "marker_tag", `Etiqueta ${text}`, pos, [0, 0, 0], { text, W, H, color: "yellow", rot: String(rot) });
+  tag("t_uc4", "UC4", [-270, RAIL_Y - 55 + 33, RAIL_Z + SUB + 56.5], 13);
+  tag("t_evd1", "EVD1", [-193 + 20, RAIL_Y - 55 + 82, RAIL_Z + SUB + 58.5], 15);
   tag("t_ps1", "PS1", [-138, RAIL_Y - 45 + 31, RAIL_Z + 86.4], 13, 7);
   tag("t_km3", "KM3", [-57.5 - 9, RAIL_Y - 42.5 + 44.5, RAIL_Z + 70.8], 14);
   tag("t_q3", "Q3", [-7.5 + 1.75, RAIL_Y - 45 + 25, RAIL_Z + 76.5], 11);
-  tag("t_k20", "K20", [-7.5 + 27.2, RAIL_Y - 45 + 25, RAIL_Z + 64.5], 8.4, 5);
+  tag("t_k20", "K20", [-7.5 + 27.2, RAIL_Y - 45 + 25, RAIL_Z + 64.5], 11, 6.4, 90);
+  tag("t_k11", "K11", [-7.5 + 36.4, RAIL_Y - 45 + 25, RAIL_Z + 64.5], 11, 6.4, 90);
   for (const [cid, text, S, n] of [["t_x1", "X1", X1s, 6], ["t_x5", "X5", X5, 4], ["t_x6", "X6", X6, 4], ["t_x7", "X7", X7, 20], ["t_f5", "F5", F5, 2]] as [string, string, { x: (i: number) => number; s: number }, number][])
     tag(cid, text, [(S.x(0) + S.x(n - 1)) / 2, RAIL_Y, RAIL_Z + 40 * S.s + 0.1], Math.min(14, Math.max(9, S.x(n - 1) - S.x(0) + 4)), 6);
 
@@ -83,14 +91,14 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   const colours = ["wire_brown", "wire_blue", "wire_brown", "wire_yellow", "wire_blue", "wire_brown", "wire_yellow", "wire_brown", "wire_blue", "wire_brown", "wire_blue", "wire_brown", "wire_brown", "wire_blue"];
   // controlador → régua X7 (por baixo, num feixe junto à placa)
   colours.forEach((ln, i) => {
-    const xa = -425 + i * 13.5, a: Vec3 = [xa, BOT, RAIL_Z + 15], b = entry(X7, i, -1);
+    const xa = -425 + i * 13.5, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, i, -1);
     const yb = 22 + (i % 5) * 3.2, zb = 6 + (i % 3) * 3.2;
-    wire(ln, `UC4 → X7.${i + 1}`, a, b, [[xa, BOT - 12, RAIL_Z + 15], [xa + 8, yb + 14, zb + 4], [xa + 20, yb, zb], [b[0] - 24, yb, zb], [b[0], yb + 18, zb + 10], [b[0], b[1] - 18, b[2] + 14]]);
+    wire(ln, `UC4 → X7.${i + 1}`, a, b, [[xa, BOT - 12, RAIL_Z + SUB + 15], [xa + 8, yb + 14, zb + 4], [xa + 20, yb, zb], [b[0] - 24, yb, zb], [b[0], yb + 18, zb + 10], [b[0], b[1] - 18, b[2] + 14]]);
   });
   // driver → régua X7 (sondas e alimentação 24 V)
   ["wire_brown", "wire_blue"].forEach((ln, i) => {
-    const xa = -220 + i * 10, a: Vec3 = [xa, BOT, RAIL_Z + 15], b = entry(X7, 14 + i, -1), yb = 38 + i * 3.2;
-    wire(ln, `EVD1 → X7.${15 + i}`, a, b, [[xa, BOT - 10, RAIL_Z + 15], [xa + 15, yb, 9], [b[0] - 20, yb, 9], [b[0], yb + 18, 18], [b[0], b[1] - 18, b[2] + 14]]);
+    const xa = -220 + i * 10, a: Vec3 = [xa, BOT, RAIL_Z + SUB + 15], b = entry(X7, 14 + i, -1), yb = 38 + i * 3.2;
+    wire(ln, `EVD1 → X7.${15 + i}`, a, b, [[xa, BOT - 10, RAIL_Z + SUB + 15], [xa + 15, yb, 9], [b[0] - 20, yb, 9], [b[0], yb + 18, 18], [b[0], b[1] - 18, b[2] + 14]]);
   });
   // fonte: entrada L/N (em baixo) a X1 e saída +/− (em cima) aos bornes fusíveis F5
   ["wire_brown", "wire_blue"].forEach((ln, i) => {
@@ -142,7 +150,91 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     ],
     title: { author: "", company: "", material: "Chapa de aço galvanizado / aparelhagem", drawingNo: "QC-PLACA-001", date: new Date().toISOString().slice(0, 10) },
   };
-  return { docs: [...parts, asm, drawing], asm, drawing };
+  // desenhos das chapas para o fabrico: chapa dobrada (vistas, cotas) e planificação (desenvolvimento,
+  // linhas e tabela de dobragem). As planificações são peças à parte, que acompanham os parâmetros da chapa.
+  const flats: PartDoc[] = [];
+  const sheetDocs: DrawingDoc[] = [];
+  for (const [key, nm, P, no] of [["pl_main", "Placa de montagem", MAIN_P, "QC-CHAPA-001"], ["pl_sup", "Sub-placa do controlador", SUB_P, "QC-CHAPA-002"]] as [string, string, Record<string, number>, string][]) {
+    const def = libDef("mounting_plate")!;
+    const fp = libraryPart(def, { ...defaultParams(def), ...P, flat: "yes" }, "pt");
+    fp.id = `p_${key}_flat`;
+    fp.name = `Planificação — ${nm}`;
+    flats.push(fp);
+    sheetDocs.push(...sheetDrawings(nm, `p_${key}`, fp.id, P, no));
+  }
+  return { docs: [...parts, ...flats, asm, drawing, ...sheetDocs], asm, drawing };
+}
+
+const fmt1 = (v: number) => (Math.round(v * 10) / 10).toString().replace(".", ",");
+
+/** desenho da chapa dobrada e da sua planificação, com cotas principais, notas e tabela de dobragem */
+export function sheetDrawings(nm: string, partId: string, flatId: string, P: Record<string, number>, no: string): DrawingDoc[] {
+  const L = P.L, W = P.W, t = P.t, lip = P.lip ?? 0, foot = P.foot ?? 0, flare = P.flare ?? 0, inset = P.lipInset ?? 0;
+  const f = plateFlat(P);
+  const date = new Date().toISOString().slice(0, 10);
+  const key = partId.replace(/^p_/, "");
+  const dim = (id: string, viewId: string, p1: [number, number], p2: [number, number], orient: "horizontal" | "vertical", offset: number) => ({ id, viewId, p1, p2, orient, offset });
+  const vf = `vs_${key}_f`, vt = `vs_${key}_t`, vr = `vs_${key}_r`, vi = `vs_${key}_i`, vp = `vs_${key}_p`;
+  const bent: DrawingDoc = {
+    id: `drw_${key}`,
+    kind: "drawing",
+    name: `Chapa — ${nm} (dobrada)`,
+    sheet: "A3",
+    views: [
+      { id: vf, sourceId: partId, dir: "front", x: 0, y: 0, scale: 0, showHidden: true, label: "Frente" },
+      { id: vt, sourceId: partId, dir: "top", x: 0, y: 0, scale: 0, showHidden: true, parentId: vf, label: "Topo" },
+      { id: vr, sourceId: partId, dir: "right", x: 0, y: 0, scale: 0, showHidden: true, parentId: vf, label: "Direita" },
+      { id: vi, sourceId: partId, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
+    ],
+    dims: [
+      dim(`ds_${key}_L`, vf, [-L / 2, W], [L / 2, W], "horizontal", 10),
+      dim(`ds_${key}_W`, vf, [-L / 2, 0], [-L / 2, W], "vertical", 10),
+      ...(lip > 0 ? [dim(`ds_${key}_lip`, vt, [-L / 2 + inset, 0], [-L / 2 + inset, lip], "vertical", 10)] : []),
+      ...(foot > 0 ? [dim(`ds_${key}_foot`, vt, [L / 2, 0], [L / 2, -foot], "vertical", 10), dim(`ds_${key}_fw`, vr, [-foot, -flare], [-foot, W + flare], "vertical", 10)] : []),
+    ],
+    notes: [
+      {
+        id: `ns_${key}`,
+        x: 20,
+        y: 230,
+        text: `NOTAS:\n1. Chapa de aço galvanizado ${fmt1(t)} mm, pintada (RAL 7035).\n2. Dobras a 90°, raio interior ${fmt1(t)} mm; abas para trás${foot > 0 ? ", pé para a frente" : ""}.\n3. Furos Ø6 de fixação; ${foot > 0 ? "rasgos 6×22 junto ao pé; " : ""}${P.studs ? `${P.studs} pernos M5×12 soldados atrás; ` : ""}rebarbar.\n4. Cantos livres boleados R${fmt1(P.r ?? 6)}. Medidas exteriores.`,
+        size: 3,
+      },
+    ],
+    tables: [],
+    title: { author: "", company: "", material: `Aço galvanizado ${fmt1(t)} mm`, drawingNo: no, date },
+  };
+  const flat: DrawingDoc = {
+    id: `drw_${key}_flat`,
+    kind: "drawing",
+    name: `Chapa — ${nm} (planificação)`,
+    sheet: "A3",
+    views: [{ id: vp, sourceId: flatId, dir: "front", x: 0, y: 0, scale: 0, showHidden: false, label: "Planificação" }],
+    dims: [
+      dim(`ds_${key}_fl`, vp, [-L / 2, W + f.lipFlat], [L / 2 + f.footFlat, W + f.lipFlat], "horizontal", 10),
+      dim(`ds_${key}_fwid`, vp, [-L / 2 + inset, -f.lipFlat], [-L / 2 + inset, W + f.lipFlat], "vertical", 10 + inset * 0),
+      ...(foot > 0 ? [dim(`ds_${key}_ff`, vp, [L / 2, -flare], [L / 2 + f.footFlat, -flare], "horizontal", -10), dim(`ds_${key}_ffw`, vp, [L / 2 + f.footFlat, -flare], [L / 2 + f.footFlat, W + flare], "vertical", -10)] : []),
+    ],
+    notes: [
+      {
+        id: `nf_${key}`,
+        x: 20,
+        y: 200,
+        text: [
+          `PLANIFICAÇÃO — ${nm}`,
+          `Chapa ${fmt1(t)} mm, fator K 0,40, raio interior ${fmt1(t)} mm: dedução por dobra ${fmt1(f.BD)} mm.`,
+          `Desenvolvido: ${fmt1(f.flatL)} × ${fmt1(f.flatWmax)} mm (corte laser / punçonadora).`,
+          "TABELA DE DOBRAGEM:",
+          ...f.bends.map((b, i) => `${i + 1}. ${b.name}: ${b.angle > 0 ? "+" : ""}${b.angle}° · comprimento ${fmt1(b.len)} mm · linha a ${b.fromEdge}`),
+          "Linhas de dobra marcadas na planificação. Dobrar as abas primeiro, depois o pé.",
+        ].join("\n"),
+        size: 3,
+      },
+    ],
+    tables: [],
+    title: { author: "", company: "", material: `Aço galvanizado ${fmt1(t)} mm`, drawingNo: `${no}-P`, date },
+  };
+  return [bent, flat];
 }
 
 export function panelPlateProject(wires = true): Project {

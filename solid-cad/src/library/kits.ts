@@ -41,7 +41,8 @@ export const KITS: Kit[] = [
     minX: -470,
     build: ({ wires }) => {
       const r = panelPlateExample("Placa de comando da unidade", { wires });
-      return { parts: r.docs.filter((d): d is PartDoc => d.kind === "part"), components: r.asm.components, tubes: r.asm.tubes ?? [] };
+      const used = new Set(r.asm.components.map((c) => c.partId));
+      return { parts: r.docs.filter((d): d is PartDoc => d.kind === "part" && used.has(d.id)), components: r.asm.components, tubes: r.asm.tubes ?? [] };
     },
   },
 ];

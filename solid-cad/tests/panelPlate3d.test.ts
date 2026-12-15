@@ -36,3 +36,21 @@ test("quadro já montado: insere-se várias vezes com ids novos, deslocado e com
   assert.ok(b.tubes.every((t) => t.points.every((p) => p[0] > 400)));
   assert.ok(!a.components.some((c) => c.fixed));
 });
+
+test("placa de comando: sub-placa do controlador, etiquetas livres e com rotação, desenhos das chapas", async () => {
+  const { plateFlat } = await import("../src/library/plateSheet.ts");
+  const r = panelPlateExample("C", { wires: false });
+  const comp = (id: string) => r.asm.components.find((c) => c.id === id)!;
+  assert.ok(comp("pl_main").fixed);
+  assert.ok(!comp("t_km3").fixed && !comp("uc4").fixed);
+  assert.ok(comp("uc4").transform.position[2] > comp("km3").transform.position[2] + 20);
+  const k11 = r.docs.find((d) => d.id === "p_t_k11");
+  assert.ok(k11 && k11.kind === "part" && (k11.features[0] as { params: Record<string, unknown> }).params.rot === "90");
+  const draws = r.docs.filter((d) => d.kind === "drawing" && d.id.startsWith("drw_pl_"));
+  assert.equal(draws.length, 4);
+  for (const d of draws) if (d.kind === "drawing") for (const v of d.views) assert.ok(r.docs.some((x) => x.id === v.sourceId), v.sourceId);
+  const f = plateFlat({ L: 712, W: 195, t: 2, lip: 12, foot: 130, flare: 25 });
+  assert.ok(Math.abs(f.BD - 3.6) < 0.05);
+  assert.ok(Math.abs(f.flatL - (712 + 130 - f.BD)) < 1e-9);
+  assert.equal(f.bends.length, 3);
+});
