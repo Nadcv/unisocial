@@ -175,6 +175,29 @@ const KV: [string, T3][] = opts([6, 10, 15, 20, 24, 30, 36], (k) => `${k} kV`);
 
 export const LIBRARY_MORE: LibDef[] = [
   {
+    id: "panel_box",
+    cat: "electrical",
+    name: t3("Caixa do quadro em chapa dobrada", "Bent sheet metal panel box", "Caja de cuadro de chapa doblada"),
+    desc: t3("Caixa (compartimento) onde encaixa a placa de montagem: fundo, 4 paredes dobradas, abas de remate da frente, passa-fios de borracha em baixo, patilhas de fixação em L com parafuso e pernos M5. Vista dobrada ou planificação (em cruz).", "Box (compartment) the mounting plate fits into: back, 4 bent walls, front return flanges, rubber grommets at the bottom, L fixing tabs with screw and M5 studs. Bent view or flat pattern (cross).", "Caja donde encaja la placa de montaje: fondo, 4 paredes dobladas, pestañas, pasacables, escuadras y espárragos. Vista doblada o desarrollo."),
+    keywords: "caixa quadro chapa dobrada compartimento eletrico unidade passa fios bucim patilha armario box enclosure planificacao",
+    web: t3("caixa de quadro elétrico em chapa", "sheet metal electrical box", "caja eléctrica de chapa"),
+    params: [
+      P.num("W", t3("Largura", "Width", "Ancho"), 400, "mm", 80, 2000, 1),
+      P.num("H", t3("Altura", "Height", "Alto"), 300, "mm", 80, 2000, 1),
+      P.num("D", t3("Profundidade", "Depth", "Fondo"), 150, "mm", 30, 800, 1),
+      P.num("t", t3("Espessura", "Thickness", "Espesor"), 1.5, "mm", 0.5, 4, 0.5),
+      P.num("F", t3("Aba de remate da frente", "Front return flange", "Pestaña frontal"), 15, "mm", 0, 60, 1),
+      P.num("grommets", t3("Passa-fios em baixo (n.º)", "Bottom grommets (no.)", "Pasacables (n.º)"), 4, "", 0, 12, 1),
+      P.num("gd", t3("Diâmetro do furo do passa-fios", "Grommet hole diameter", "Diámetro del pasacables"), 20, "mm", 8, 60, 1),
+      P.select("tabs", t3("Patilhas de fixação", "Fixing tabs", "Escuadras"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
+      P.num("studs", t3("Pernos M5 no fundo", "M5 studs on the back", "Espárragos M5"), 2, "", 0, 6, 1),
+      P.select("flat", t3("Vista", "View", "Vista"), "no", [["no", t3("Dobrada", "Bent", "Doblada")], ["yes", t3("Planificação (desenvolvida)", "Flat pattern", "Desarrollo")]]),
+    ],
+    ports: () => [],
+    color: "#e6e7e3",
+    mass: (p) => (Number(p.W) * Number(p.H) + 2 * (Number(p.W) + Number(p.H)) * (Number(p.D) + Number(p.F))) * Number(p.t) * 7.85e-6,
+  },
+  {
     id: "mounting_plate",
     cat: "electrical",
     name: t3("Placa de montagem de quadro (abas e pé dobrado)", "Panel mounting plate (flanges and bent foot)", "Placa de montaje (pestañas y pie)"),

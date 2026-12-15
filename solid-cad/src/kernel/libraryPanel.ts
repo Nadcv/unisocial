@@ -8,7 +8,7 @@ import type { Params, LibPort } from "../library/catalog.ts";
 import { box, cyl, tint } from "./library.ts";
 import { dinClip } from "./library2.ts";
 import { strokeText } from "./strokeFont.ts";
-import { plateBD } from "../library/plateSheet.ts";
+import { plateBD, boxFlat } from "../library/plateSheet.ts";
 
 type S = R.Shape3D;
 type Builder = (p: Params, ports: LibPort[]) => S[];
@@ -250,6 +250,75 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
       }
     }
     out.unshift(tint(plate, COL));
+    return out;
+  },
+  panel_box: (p) => {
+    // caixa do quadro em chapa dobrada: fundo, 4 paredes, abas de remate da frente para dentro, passa-fios de
+    // borracha na parede de baixo, patilhas de fixação (L) com parafuso e pernos M5 no fundo.
+    // Com flat = "yes" desenha a planificação em cruz (paredes e abas abertas no plano do fundo).
+    const W = Math.max(80, Number(p.W) || 400), H = Math.max(80, Number(p.H) || 300), D = Math.max(30, Number(p.D) || 150);
+    const t = Math.max(0.5, Number(p.t) || 1.5), F = Math.max(0, Number(p.F) || 0), COL = "#e6e7e3";
+    const nG = Math.max(0, Math.min(12, Number(p.grommets) || 0)), gd = Math.max(8, Number(p.gd) || 20);
+    const flat = p.flat === "yes", out: S[] = [];
+    const zG = D * 0.45, gx = (i: number) => -W / 2 + 40 + (i * (W - 80)) / Math.max(1, nG - 1) * (nG > 1 ? 1 : 0);
+    if (!flat) {
+      let b: S = box([-W / 2, 0, 0], [W / 2, H, t]);
+      b = b.fuse(box([-W / 2, 0, 0], [W / 2, t, D])).fuse(box([-W / 2, H - t, 0], [W / 2, H, D])) as S;
+      b = b.fuse(box([-W / 2, t, 0], [-W / 2 + t, H - t, D])).fuse(box([W / 2 - t, t, 0], [W / 2, H - t, D])) as S;
+      if (F > 0) {
+        b = b.fuse(box([-W / 2 + F, t, D - t], [W / 2 - F, F, D])).fuse(box([-W / 2 + F, H - F, D - t], [W / 2 - F, H - t, D])) as S;
+        b = b.fuse(box([-W / 2 + t, F, D - t], [-W / 2 + F, H - F, D])).fuse(box([W / 2 - F, F, D - t], [W / 2 - t, H - F, D])) as S;
+      }
+      let holes: S | null = null;
+      const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
+      for (let i = 0; i < nG; i++) add(cyl(gd / 2, [gx(i), -1, zG], [gx(i), t + 1, zG]));
+      // furos de fixação da caixa no fundo (4 cantos) e furos nas abas da frente (tampa)
+      for (const x of [-W / 2 + 25, W / 2 - 25]) for (const y of [25, H - 25]) add(cyl(3.5, [x, y, -1], [x, y, t + 1]));
+      if (F >= 12) for (const x of [-W / 4, W / 4]) for (const y of [F / 2 + t / 2, H - F / 2 - t / 2]) add(cyl(2.5, [x, y, D - t - 1], [x, y, D + 1]));
+      if (holes) b = b.cut(holes) as S;
+      out.push(tint(b, COL));
+      // passa-fios de borracha (anel com garganta) na parede de baixo
+      for (let i = 0; i < nG; i++) {
+        const x = gx(i);
+        const g = cyl(gd / 2 + 4, [x, -2, zG], [x, t + 4, zG]).cut(cyl(gd / 2 - 3, [x, -3, zG], [x, t + 5, zG])).cut(cyl(gd / 2 + 5, [x, 0, zG], [x, t, zG]).cut(cyl(gd / 2, [x, -1, zG], [x, t + 1, zG]))) as S;
+        out.push(tint(g, "#1f1f20"));
+      }
+      // patilhas de fixação em L (com parafuso) em cima e em baixo, para prender a placa / tampa
+      if (p.tabs !== "no")
+        for (const [y0, dir] of [[t, 1], [H - t, -1]] as [number, number][])
+          for (const x of [W / 4]) {
+            const yy = y0 + dir * 0;
+            const leg1 = box([x - 10, Math.min(yy, yy + dir * t), D - 40], [x + 10, Math.max(yy, yy + dir * t), D - 22]);
+            const leg2 = box([x - 10, Math.min(yy, yy + dir * 24), D - 22 - t], [x + 10, Math.max(yy, yy + dir * 24), D - 22]).cut(cyl(2.6, [x, yy + dir * 14, D - 25], [x, yy + dir * 14, D - 20])) as S;
+            out.push(tint(leg1.fuse(leg2) as S, COL));
+            out.push(tint(cyl(4.2, [x, yy + dir * 14, D - 22], [x, yy + dir * 14, D - 19.5]).cut(box([x - 5, yy + dir * 14 - 0.4, D - 20.5], [x + 5, yy + dir * 14 + 0.4, D - 19])).cut(box([x - 0.4, yy + dir * 14 - 5, D - 20.5], [x + 0.4, yy + dir * 14 + 5, D - 19])) as S, METAL));
+          }
+      // pernos M5 soldados no fundo (terra e fixação da placa)
+      const nS = Math.max(0, Math.min(6, Number(p.studs) || 0));
+      for (let i = 0; i < nS; i++) {
+        const x = -W / 2 + ((i + 1) * W) / (nS + 1), y = i % 2 ? H * 0.3 : H * 0.7;
+        out.push(tint(cyl(2.5, [x, y, t], [x, y, t + 14]), METAL), tint(cyl(4, [x, y, t], [x, y, t + 1.2]), METAL));
+      }
+    } else {
+      const f = boxFlat({ W, H, D, t, F });
+      const w = f.wall, fl = f.flange;
+      let b: S = box([-W / 2, 0, 0], [W / 2, H, t]);
+      // baixo / cima (largura total) com as abas da frente
+      b = b.fuse(box([-W / 2, -w, 0], [W / 2, 0.01, t])).fuse(box([-W / 2, H - 0.01, 0], [W / 2, H + w, t])) as S;
+      if (fl > 0) b = b.fuse(box([-W / 2 + F, -w - fl, 0], [W / 2 - F, -w + 0.01, t])).fuse(box([-W / 2 + F, H + w - 0.01, 0], [W / 2 - F, H + w + fl, t])) as S;
+      // lados (entre as paredes de cima e de baixo) com as abas da frente
+      b = b.fuse(box([-W / 2 - w, t, 0], [-W / 2 + 0.01, H - t, t])).fuse(box([W / 2 - 0.01, t, 0], [W / 2 + w, H - t, t])) as S;
+      if (fl > 0) b = b.fuse(box([-W / 2 - w - fl, F, 0], [-W / 2 - w + 0.01, H - F, t])).fuse(box([W / 2 + w - 0.01, F, 0], [W / 2 + w + fl, H - F, t])) as S;
+      let holes: S | null = null;
+      const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
+      for (let i = 0; i < nG; i++) add(cyl(gd / 2, [gx(i), -(zG - f.BD / 2), -1], [gx(i), -(zG - f.BD / 2), t + 1]));
+      for (const x of [-W / 2 + 25, W / 2 - 25]) for (const y of [25, H - 25]) add(cyl(3.5, [x, y, -1], [x, y, t + 1]));
+      // linhas de dobra (sulco fino)
+      for (const y of [-f.BD / 2, H + f.BD / 2]) add(box([-W / 2, y - 0.25, t - 0.15], [W / 2, y + 0.25, t + 1]));
+      for (const x of [-W / 2 - f.BD / 2, W / 2 + f.BD / 2]) add(box([x - 0.25, t, t - 0.15], [x + 0.25, H - t, t + 1]));
+      if (holes) b = b.cut(holes) as S;
+      out.push(tint(b, COL));
+    }
     return out;
   },
   marker_tag: (p) => {

@@ -54,3 +54,18 @@ test("placa de comando: sub-placa do controlador, etiquetas livres e com rotaç�
   assert.ok(Math.abs(f.flatL - (712 + 130 - f.BD)) < 1e-9);
   assert.equal(f.bends.length, 3);
 });
+
+test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da caixa e da planificação", async () => {
+  const { boxFlat } = await import("../src/library/plateSheet.ts");
+  const r = panelPlateExample("D", { wires: false, box: true });
+  const bx = r.asm.components.find((c) => c.id === "cx_box")!;
+  assert.ok(bx && bx.fixed);
+  const [x, y, z] = bx.transform.position;
+  // caixa 730 × 280 × 180: a placa (x −450…262, y 45…240) fica dentro, com o fundo atrás das abas da placa
+  assert.ok(x - 365 < -450 && x + 365 > 262 && y < 45 && y + 280 > 240 && z < -12);
+  assert.ok(r.docs.some((d) => d.id === "drw_cx_box_flat") && r.docs.some((d) => d.id === "p_cx_box_flat"));
+  const f = boxFlat({ W: 730, H: 280, D: 180, t: 1.5, F: 15 });
+  assert.ok(Math.abs(f.flatW - (730 + 2 * (f.wall + f.flange))) < 1e-9);
+  assert.equal(f.bends.length, 8);
+  assert.ok(!panelPlateExample("E").asm.components.some((c) => c.id === "cx_box"));
+});

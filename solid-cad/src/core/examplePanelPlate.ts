@@ -8,14 +8,14 @@ import type { AssemblyDoc, Component, DrawingDoc, PartDoc, Project, Tube, Vec3 }
 import { libDef, defaultParams } from "../library/catalog.ts";
 import { libraryPart } from "../library/parts.ts";
 import { cableSize } from "../piping/catalog.ts";
-import { plateFlat } from "../library/plateSheet.ts";
+import { boxFlat, plateFlat } from "../library/plateSheet.ts";
 
 /** centro da calha DIN (y), face da placa (z) e face da calha */
 const RAIL_Y = 150, PLATE_T = 2, RAIL_Z = PLATE_T + 7.5;
 /** a sub-placa do controlador assenta nas suas abas (20 mm) sobre a placa: a frente fica 22 mm mais à frente */
 const SUB_LIP = 20, SUB_T = 2, SUB = SUB_LIP + SUB_T;
 
-export function panelPlateExample(name = "Placa de comando da unidade", opts: { wires?: boolean } = {}): { docs: (PartDoc | AssemblyDoc | DrawingDoc)[]; asm: AssemblyDoc; drawing: DrawingDoc } {
+export function panelPlateExample(name = "Placa de comando da unidade", opts: { wires?: boolean; box?: boolean } = {}): { docs: (PartDoc | AssemblyDoc | DrawingDoc)[]; asm: AssemblyDoc; drawing: DrawingDoc } {
   const ASM = "asm_panel_plate";
   const parts: PartDoc[] = [];
   const asm: AssemblyDoc = { id: ASM, kind: "assembly", name, components: [], mates: [], tubes: [] };
@@ -26,7 +26,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     part.name = nm;
     if (color) part.material = { ...part.material, color };
     parts.push(part);
-    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: cid === "pl_main" };
+    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: cid === "pl_main" || cid === "cx_box" };
     if (color) c.color = color;
     asm.components.push(c);
   };
@@ -50,6 +50,9 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   const MAIN_P = { L: X1 - X0, W: PH - PY0, t: PLATE_T, lip: 12, foot: 130, flare: 25, r: 8, studs: 4 };
   add("pl_main", "mounting_plate", "Placa de montagem (chapa 2 mm, abas e pé dobrado)", [(X0 + X1) / 2, PY0, 0], [0, 0, 0], MAIN_P, "#e3e6e8");
   add("pl_sup", "mounting_plate", "Sub-placa do controlador (chapa 2 mm, abas de 20 mm)", [SUB_X, SUB_Y0, PLATE_T + SUB_LIP], [0, 0, 0], SUB_P, "#ecebe7");
+  // caixa do quadro (compartimento da unidade) onde a placa encaixa: o pé da placa assenta na parede da direita
+  const BOX_P = { W: 730, H: 280, D: 180, t: 1.5, F: 15, grommets: 5, gd: 20, studs: 2 };
+  if (opts.box) add("cx_box", "panel_box", "Caixa do quadro (chapa 1,5 mm dobrada)", [X1 + 6 - BOX_P.W / 2, (PY0 + PH) / 2 - BOX_P.H / 2, -12 - 2 - BOX_P.t - 0.5], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
   add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-300, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 300 }, "#c9b26a");
   add("rail", "din_rail", "Calha DIN 35 mm", [-36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
 
@@ -162,6 +165,14 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     flats.push(fp);
     sheetDocs.push(...sheetDrawings(nm, `p_${key}`, fp.id, P, no));
   }
+  if (opts.box) {
+    const def = libDef("panel_box")!;
+    const fp = libraryPart(def, { ...defaultParams(def), ...BOX_P, flat: "yes" }, "pt");
+    fp.id = "p_cx_box_flat";
+    fp.name = "Planificação — Caixa do quadro";
+    flats.push(fp);
+    sheetDocs.push(...boxDrawings("Caixa do quadro", "p_cx_box", fp.id, BOX_P, "QC-CAIXA-001"));
+  }
   return { docs: [...parts, ...flats, asm, drawing, ...sheetDocs], asm, drawing };
 }
 
@@ -237,8 +248,79 @@ export function sheetDrawings(nm: string, partId: string, flatId: string, P: Rec
   return [bent, flat];
 }
 
-export function panelPlateProject(wires = true): Project {
-  const nm = wires ? "Placa de comando da unidade" : "Placa de comando da unidade (3D)";
-  const r = panelPlateExample(nm, { wires });
+export function panelPlateProject(wires = true, box = false): Project {
+  const nm = wires ? "Placa de comando da unidade" : box ? "Placa de comando na caixa do quadro (3D)" : "Placa de comando da unidade (3D)";
+  const r = panelPlateExample(nm, { wires, box });
   return { version: 1, name: nm, docs: r.docs, activeId: r.asm.id };
+}
+
+/** desenhos da caixa do quadro: dobrada (vistas e cotas) e planificação em cruz com a tabela de dobragem */
+export function boxDrawings(nm: string, partId: string, flatId: string, P: Record<string, number>, no: string): DrawingDoc[] {
+  const { W, H, D, t } = P;
+  const f = boxFlat(P);
+  const date = new Date().toISOString().slice(0, 10);
+  const key = partId.replace(/^p_/, "");
+  const dim = (id: string, viewId: string, p1: [number, number], p2: [number, number], orient: "horizontal" | "vertical", offset: number) => ({ id, viewId, p1, p2, orient, offset });
+  const vf = `vs_${key}_f`, vt = `vs_${key}_t`, vr = `vs_${key}_r`, vi = `vs_${key}_i`, vp = `vs_${key}_p`;
+  const mat = `Aço galvanizado ${fmt1(t)} mm`;
+  return [
+    {
+      id: `drw_${key}`,
+      kind: "drawing",
+      name: `Chapa — ${nm} (dobrada)`,
+      sheet: "A3",
+      views: [
+        { id: vf, sourceId: partId, dir: "front", x: 0, y: 0, scale: 0, showHidden: true, label: "Frente" },
+        { id: vt, sourceId: partId, dir: "top", x: 0, y: 0, scale: 0, showHidden: true, parentId: vf, label: "Topo" },
+        { id: vr, sourceId: partId, dir: "right", x: 0, y: 0, scale: 0, showHidden: true, parentId: vf, label: "Direita" },
+        { id: vi, sourceId: partId, dir: "iso", x: 0, y: 0, scale: 0, showHidden: false, label: "Isométrica" },
+      ],
+      dims: [
+        dim(`ds_${key}_W`, vf, [-W / 2, H], [W / 2, H], "horizontal", 10),
+        dim(`ds_${key}_H`, vf, [-W / 2, 0], [-W / 2, H], "vertical", 10),
+        dim(`ds_${key}_D`, vt, [W / 2, 0], [W / 2, -D], "vertical", 10),
+        ...(P.F ? [dim(`ds_${key}_F`, vf, [W / 2 - P.F, 0], [W / 2, 0], "horizontal", -10)] : []),
+      ],
+      notes: [
+        {
+          id: `ns_${key}`,
+          x: 20,
+          y: 230,
+          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. A placa de montagem encaixa dentro: pé apoiado na parede direita, abas encostadas ao fundo.`,
+          size: 3,
+        },
+      ],
+      tables: [],
+      title: { author: "", company: "", material: mat, drawingNo: no, date },
+    },
+    {
+      id: `drw_${key}_flat`,
+      kind: "drawing",
+      name: `Chapa — ${nm} (planificação)`,
+      sheet: "A3",
+      views: [{ id: vp, sourceId: flatId, dir: "front", x: 0, y: 0, scale: 0, showHidden: false, label: "Planificação" }],
+      dims: [
+        dim(`ds_${key}_fw`, vp, [-f.flatW / 2, H + f.wall + f.flange], [f.flatW / 2, H + f.wall + f.flange], "horizontal", 10),
+        dim(`ds_${key}_fh`, vp, [-f.flatW / 2, -(f.wall + f.flange)], [-f.flatW / 2, H + f.wall + f.flange], "vertical", 10),
+        dim(`ds_${key}_bw`, vp, [-W / 2, 0], [W / 2, 0], "horizontal", -6),
+      ],
+      notes: [
+        {
+          id: `nf_${key}`,
+          x: 20,
+          y: 200,
+          text: [
+            `PLANIFICAÇÃO — ${nm} (em cruz)`,
+            `${mat}, fator K 0,40, raio interior ${fmt1(t)} mm: dedução por dobra ${fmt1(f.BD)} mm.`,
+            `Desenvolvido: ${fmt1(f.flatW)} × ${fmt1(f.flatH)} mm. Parede desenvolvida ${fmt1(f.wall)} mm, aba ${fmt1(f.flange)} mm.`,
+            "TABELA DE DOBRAGEM (dobrar primeiro as abas da frente, depois as paredes):",
+            ...f.bends.map((b, i) => `${i + 1}. ${b.name}: +${b.angle}° · ${fmt1(b.len)} mm · linha a ${b.fromEdge}`),
+          ].join("\n"),
+          size: 3,
+        },
+      ],
+      tables: [],
+      title: { author: "", company: "", material: mat, drawingNo: `${no}-P`, date },
+    },
+  ];
 }
