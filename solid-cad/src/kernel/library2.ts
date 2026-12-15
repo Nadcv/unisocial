@@ -9,6 +9,7 @@ import type { LibPort, Params } from "../library/catalog.ts";
 import { accDims, shutDims, rvDims, avDims, glandDims, tbDims, gromDims } from "../library/catalog.ts";
 import { jboxGeom, bendEnds, bendR, bsp, bvBody, bvHalf, eevGeom, prGeom, solGeom, heavyClampDims, lightClampDims, flareNutDims, snapBushDims, pitDims, ferruleDims, rivnutDims, linePoleDims, crossoverPath, pickedOd, fitSock, loopPath, matWall, multilayerRadii, offsetPath, odOf, radDepth, ufhPath, clampDims, roundCoilDims, txvKitDims, scrollDims, fanRealDims, sgDims, emiDims, leverDims, mgromDims, coilDims, eevcDims, eeviDims, mchxDims, recvDims, drierDims, solRoundDims, svDims, wallElbowDims } from "../library/catalog2.ts";
 import { createSolids } from "./create.ts";
+import { strokeText } from "./strokeFont.ts";
 import { box, cyl, pipe, plane, revolveX, revolveY, stubs, tint, tubeSolid, vesselY } from "./library.ts";
 
 type S = R.Shape3D;
@@ -342,9 +343,9 @@ function schraderGeom(p: Params, ports: LibPort[]): S[] {
 }
 
 // ---- aparelhos de calha DIN (y 0..H com o encaixe na calha a meia altura, z = 0 na face da calha)
-const dinClip = (W: number, H: number): S => tint(box([-W / 2 + 0.6, H / 2 - 7.6, -7.5], [W / 2 - 0.6, H / 2 + 7.6, 0]), "#3a3c40");
+export const dinClip = (W: number, H: number): S => tint(box([-W / 2 + 0.6, H / 2 - 7.6, -7.5], [W / 2 - 0.6, H / 2 + 7.6, 0]), "#3a3c40");
 /** cabeça de parafuso de borne (fenda cruzada) virada para +z */
-const screwHead = (x: number, y: number, z: number, r = 2.6): S =>
+export const screwHead = (x: number, y: number, z: number, r = 2.6): S =>
   tint(cyl(r, [x, y, z - 1.5], [x, y, z]).cut(box([x - r - 1, y - 0.35, z - 0.7], [x + r + 1, y + 0.35, z + 1])).cut(box([x - 0.35, y - r - 1, z - 0.7], [x + 0.35, y + r + 1, z + 1])) as S, "#c9ccce");
 /** bloco de terminais de encaixe (verde) com aberturas para os fios em ±y e parafusos à frente */
 const plugBlock = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, up: boolean, col = "#2f9e57"): S[] => {
@@ -976,65 +977,6 @@ export const BUILDERS2: Record<string, Builder> = {
     }
     return out;
   },
-  contactor: (p) => {
-    const W = Math.max(18, Number(p.W) || 45), H = 85, out: S[] = [], GR = "#8a8e93", DK = "#55595e";
-    // corpo em degraus: base larga, meio com os bornes e frente com a janela de identificação
-    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 38]).cut(box([-W / 2 - 1, -1, 30], [W / 2 + 1, 13, 39])).cut(box([-W / 2 - 1, H - 13, 30], [W / 2 + 1, H + 1, 39])) as S, GR));
-    out.push(tint(box([-W / 2 + 1, 14, 38], [W / 2 - 1, H - 14, 62]), GR), tint(box([-W / 2 + 4, 24, 62], [W / 2 - 4, H - 24, 76]), DK));
-    out.push(tint(box([-W / 2 + 6, H / 2 - 9, 76], [W / 2 - 6, H / 2 + 9, 76.6]), "#eef0f1"), tint(box([-W / 2 + 6, H / 2 + 9.5, 76], [W / 2 - 6, H / 2 + 12, 76.6]), "#d63b33"));
-    out.push(tint(box([-3, H / 2 - 4, 76], [3, H / 2 + 4, 78.5]), "#2c2e31")); // indicador de manobra
-    // bornes de parafuso em cima (1-3-5 + A1) e em baixo (2-4-6 + A2)
-    const nm = 3, pw = (W - 6) / (nm + 1);
-    for (const top of [true, false]) for (let k = 0; k <= nm; k++) {
-      const x = -W / 2 + 3 + (k + 0.5) * pw, y = top ? H - 7 : 7;
-      out.push(tint(box([x - pw * 0.32, top ? H - 1.2 : -0.2, 14], [x + pw * 0.32, top ? H + 0.2 : 1.2, 24]), "#1d1e20"));
-      out.push(screwHead(x, y, 30, Math.min(2.8, pw * 0.3)));
-    }
-    if (p.aux === "front") {
-      out.push(tint(box([-W / 2 + 2, 20, 76], [W / 2 - 2, H - 20, 96]), "#9a9ea3"));
-      for (const y of [26, H - 26]) for (const x of [-W / 4, W / 4]) out.push(screwHead(x, y, 96, 2.2));
-    }
-    out.push(dinClip(W, H));
-    return out;
-  },
-  motor_breaker: (p) => {
-    const W = 45, H = 90, out: S[] = [], GR = "#6c7075", na = p.aux === "2" ? 2 : p.aux === "1" ? 1 : 0;
-    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 45]).cut(box([-W / 2 - 1, -1, 36], [W / 2 + 1, 14, 46])).cut(box([-W / 2 - 1, H - 14, 36], [W / 2 + 1, H + 1, 46])) as S, GR));
-    out.push(tint(box([-W / 2 + 1, 15, 45], [W / 2 - 1, H - 15, 72]), GR));
-    out.push(tint(box([-W / 2 + 1, H - 24, 72], [W / 2 - 1, H - 15, 72.6]), "#d63b33")); // faixa vermelha de cima
-    // manípulo rotativo preto com barra, mostrador de regulação e botão de teste
-    out.push(tint(cyl(15, [0, 48, 72], [0, 48, 74]), "#3a3d41"), tint(cyl(12, [0, 48, 74], [0, 48, 80]), "#1d1e20"));
-    out.push(tint(box([-3.5, 36, 80], [3.5, 60, 87]), "#1d1e20"), tint(box([-0.6, 52, 86.9], [0.6, 59, 87.3]), "#f0f0f0"));
-    out.push(tint(cyl(6.5, [-8, 24, 72], [-8, 24, 73.5]), "#b7bbbf"), tint(box([-8.4, 20, 73.5], [-7.6, 28, 74.2]), "#2a2c2f"), tint(box([7, 21, 72], [14, 27, 75]), "#1d1e20"));
-    for (const top of [true, false]) for (const x of [-13, 0, 13]) {
-      out.push(tint(box([x - 4, top ? H - 1.2 : -0.2, 16], [x + 4, top ? H + 0.2 : 1.2, 28]), "#1d1e20"));
-      out.push(screwHead(x, top ? H - 7 : 7, 36));
-    }
-    // blocos de contactos auxiliares encostados à direita
-    for (let a = 0; a < na; a++) {
-      const x0 = W / 2 + a * 9;
-      out.push(tint(box([x0, 4, 0], [x0 + 9, H - 4, 58]), "#7a7e83"));
-      for (const y of [12, H - 12]) out.push(screwHead(x0 + 4.5, y, 58, 2.2));
-      out.push(tint(box([x0 + 1, H / 2 - 8, 58], [x0 + 8, H / 2 + 8, 58.5]), "#eef0f1"));
-    }
-    out.push(dinClip(W, H));
-    return out;
-  },
-  power_supply: (p) => {
-    const W = Math.max(18, Number(p.W) || 36), H = 90, out: S[] = [], WH = "#e8eaeb";
-    out.push(tint(box([-W / 2, 0, 0], [W / 2, H, 52]).cut(box([-W / 2 - 1, -1, 44], [W / 2 + 1, 18, 53])).cut(box([-W / 2 - 1, H - 18, 44], [W / 2 + 1, H + 1, 53])) as S, WH));
-    out.push(tint(box([-W / 2 + 0.5, 19, 52], [W / 2 - 0.5, H - 19, 92]), WH));
-    for (let y = 22; y < H - 22; y += 3) out.push(tint(box([-W / 2 + 0.3, y, 20], [-W / 2 + 0.6, y + 1.4, 48]), "#c4c8cb")); // grelha lateral
-    out.push(tint(box([-W / 2 + 3, H / 2 - 12, 92], [W / 2 - 3, H / 2 + 14, 92.4]), "#f7f7f5")); // etiqueta
-    out.push(tint(cyl(1.4, [-W / 4, H - 24, 92], [-W / 4, H - 24, 93]), "#38c172"), tint(cyl(2.2, [W / 4, H - 24, 92], [W / 4, H - 24, 93]), "#9aa0a5"));
-    // bornes: saída em cima (+ −), entrada em baixo (L N)
-    for (const top of [true, false]) for (const x of [-W / 4, W / 4]) {
-      out.push(tint(box([x - 3.5, top ? H - 1.2 : -0.2, 30], [x + 3.5, top ? H + 0.2 : 1.2, 40]), "#1d1e20"));
-      out.push(screwHead(x, top ? H - 9 : 9, 44, 2.4));
-    }
-    out.push(dinClip(W, H));
-    return out;
-  },
   ref_controller_din: (p) => {
     const W = Number(p.W) || 210, H = 110, out: S[] = [], BLK = "#1c1d1f", DK = "#121314";
     const ns = Math.max(3, Math.round(W / 18));
@@ -1044,7 +986,7 @@ export const BUILDERS2: Record<string, Builder> = {
     out.push(tint(box([-W / 2 + 3, H / 2 - 13, 56], [W / 2 - 3, H / 2 + 13, 56.4]), DK));
     const dw = Math.min(70, W * 0.32);
     out.push(tint(box([W / 2 - 52 - dw, H / 2 - 9, 56.3], [W / 2 - 52, H / 2 + 9, 56.8]), "#5a1010")); // mostrador (vermelho escuro)
-    for (let k = 0; k < 3; k++) out.push(tint(box([W / 2 - 52 - dw + 6 + k * (dw - 12) / 3, H / 2 - 6, 56.8], [W / 2 - 52 - dw + 4 + (k + 1) * (dw - 12) / 3, H / 2 + 6, 57]), "#d02a1d"));
+    out.push(...strokeText("888", [W / 2 - 52 - dw / 2, H / 2, 56.8], 12, "#ff3b2a"));
     for (let k = 0; k < 3; k++) { const y = H / 2 + 9 - k * 9; out.push(tint(cyl(3.6, [W / 2 - 30, y, 56], [W / 2 - 30, y, 59]), "#2c2e31")); }
     out.push(tint(box([-W / 2 + 8, H - 26, 56], [-W / 2 + 8 + Math.min(80, W * 0.38), H - 20, 56.4]), "#f2f2f2")); // etiqueta
     // terminais de encaixe em cima (sondas, comunicação) e em baixo (alimentação, saídas)

@@ -175,6 +175,23 @@ const KV: [string, T3][] = opts([6, 10, 15, 20, 24, 30, 36], (k) => `${k} kV`);
 
 export const LIBRARY_MORE: LibDef[] = [
   {
+    id: "marker_tag",
+    cat: "electrical",
+    name: t3("Etiqueta de marcação (aparelho / régua)", "Marker tag (device / strip)", "Etiqueta de marcado"),
+    desc: t3("Etiqueta autocolante ou de encaixe com a identificação do aparelho (KM1, Q3, PS1, X7…), com o texto em relevo. Amarela, branca ou laranja; tamanho à medida.", "Adhesive or clip-on tag with the device identification (KM1, Q3, PS1, X7…), raised text. Yellow, white or orange; custom size.", "Etiqueta con la identificación del aparato, texto en relieve."),
+    keywords: "etiqueta marcacao identificacao aparelho quadro regua bornes tag marker label km q ps x amarela branca",
+    web: t3("etiqueta de marcação para aparelhos de quadro", "device marker tag", "etiqueta de marcado"),
+    params: [
+      { key: "text", label: t3("Texto", "Text", "Texto"), kind: "text", def: "KM1" },
+      P.num("W", t3("Largura", "Width", "Ancho"), 14, "mm", 4, 80, 1),
+      P.num("H", t3("Altura", "Height", "Alto"), 6, "mm", 3, 30, 0.5),
+      P.select("color", t3("Cor", "Colour", "Color"), "yellow", [["yellow", t3("Amarela", "Yellow", "Amarilla")], ["white", t3("Branca", "White", "Blanca")], ["orange", t3("Laranja", "Orange", "Naranja")]]),
+    ],
+    ports: () => [],
+    color: "#f4d21f",
+    mass: () => 0.001,
+  },
+  {
     id: "tr_oil",
     cat: "electrical",
     name: t3("Transformador de distribuição a óleo", "Oil-immersed distribution transformer", "Transformador de distribución en aceite"),

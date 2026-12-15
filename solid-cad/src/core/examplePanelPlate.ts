@@ -12,7 +12,7 @@ import { cableSize } from "../piping/catalog.ts";
 /** centro da calha DIN (y), face da placa (z) e face da calha */
 const RAIL_Y = 150, PLATE_T = 2, RAIL_Z = PLATE_T + 7.5;
 
-export function panelPlateExample(name = "Placa de comando da unidade"): { docs: (PartDoc | AssemblyDoc | DrawingDoc)[]; asm: AssemblyDoc; drawing: DrawingDoc } {
+export function panelPlateExample(name = "Placa de comando da unidade", opts: { wires?: boolean } = {}): { docs: (PartDoc | AssemblyDoc | DrawingDoc)[]; asm: AssemblyDoc; drawing: DrawingDoc } {
   const ASM = "asm_panel_plate";
   const parts: PartDoc[] = [];
   const asm: AssemblyDoc = { id: ASM, kind: "assembly", name, components: [], mates: [], tubes: [] };
@@ -51,16 +51,28 @@ export function panelPlateExample(name = "Placa de comando da unidade"): { docs:
   din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193, 110, { W: "70" });
   din("ps1", "power_supply", "PS1 Fonte 24 V DC 30 W", -138, 90, { W: 36, A: 1.25 });
   const X1s = strip("x1", "X1 Bornes de alimentação (L, N, terra)", -117, { count: 6, size: "2.5", pattern: "alt", ends: "cover", conn: "screw" });
-  din("km3", "contactor", "KM3 Contactor do compressor", -57.5, 85, { W: 45, aux: "front" });
+  din("km3", "contactor", "KM3 Contactor do compressor", -57.5, 85, { W: 45, aux: "none" });
   din("q3", "motor_breaker", "Q3 Disjuntor-motor do compressor (K20 aux.)", -7.5, 90, { range: "6,3–10 A", aux: "2" });
   const X5 = strip("x5", "X5 Bornes do compressor", 37, { count: 4, size: "2.5", pattern: "grey", ends: "none" });
   const X6 = strip("x6", "X6 Bornes da resistência de cárter", 60, { count: 4, size: "2.5", pattern: "pe", ends: "none" });
   const X7 = strip("x7", "X7 Bornes de comando e sondas", 85, { count: 20, size: "1.5", pattern: "alt", ends: "stops" });
   const F5 = strip("f5", "F5 Bornes fusíveis 24 V", 214, { count: 2, size: "6", conn: "fuse", ends: "cover" });
 
+  // etiquetas de marcação amarelas, coladas à frente de cada aparelho (como na placa real)
+  const tag = (cid: string, text: string, pos: Vec3, W = 12, H = 6) => add(cid, "marker_tag", `Etiqueta ${text}`, pos, [0, 0, 0], { text, W, H, color: "yellow" });
+  tag("t_uc4", "UC4", [-270, RAIL_Y - 55 + 33, RAIL_Z + 56.5], 13);
+  tag("t_evd1", "EVD1", [-193 + 20, RAIL_Y - 55 + 82, RAIL_Z + 58.5], 15);
+  tag("t_ps1", "PS1", [-138, RAIL_Y - 45 + 31, RAIL_Z + 86.4], 13, 7);
+  tag("t_km3", "KM3", [-57.5 - 9, RAIL_Y - 42.5 + 44.5, RAIL_Z + 70.8], 14);
+  tag("t_q3", "Q3", [-7.5 + 1.75, RAIL_Y - 45 + 25, RAIL_Z + 76.5], 11);
+  tag("t_k20", "K20", [-7.5 + 27.2, RAIL_Y - 45 + 25, RAIL_Z + 64.5], 8.4, 5);
+  for (const [cid, text, S, n] of [["t_x1", "X1", X1s, 6], ["t_x5", "X5", X5, 4], ["t_x6", "X6", X6, 4], ["t_x7", "X7", X7, 20], ["t_f5", "F5", F5, 2]] as [string, string, { x: (i: number) => number; s: number }, number][])
+    tag(cid, text, [(S.x(0) + S.x(n - 1)) / 2, RAIL_Y, RAIL_Z + 40 * S.s + 0.1], Math.min(14, Math.max(9, S.x(n - 1) - S.x(0) + 4)), 6);
+
   // ---------------------------------------------------------------- fios de quadro
   let nt = 0;
   const wire = (line: string, nm: string, a: Vec3, b: Vec3, pts: Vec3[], size = "1x1.5") => {
+    if (opts.wires === false) return;
     const c = cableSize(size)!;
     const t: Tube = { id: `w${++nt}`, kind: "cable", name: nm, size, od: c.od, wall: c.od / 2, bendRadius: 6, minStraight: 3, start: { point: a }, end: { point: b }, points: pts, lead: 1, insulation: 0, line };
     asm.tubes!.push(t);
@@ -133,7 +145,8 @@ export function panelPlateExample(name = "Placa de comando da unidade"): { docs:
   return { docs: [...parts, asm, drawing], asm, drawing };
 }
 
-export function panelPlateProject(): Project {
-  const r = panelPlateExample();
-  return { version: 1, name: "Placa de comando da unidade", docs: r.docs, activeId: r.asm.id };
+export function panelPlateProject(wires = true): Project {
+  const nm = wires ? "Placa de comando da unidade" : "Placa de comando da unidade (3D)";
+  const r = panelPlateExample(nm, { wires });
+  return { version: 1, name: nm, docs: r.docs, activeId: r.asm.id };
 }

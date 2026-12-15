@@ -87,6 +87,17 @@ export const TEMPLATES: ProjectTemplate[] = [
     },
   },
   {
+    id: "panel_plate_3d",
+    name: "Placa de comando da unidade (3D realista, sem fios)",
+    desc: "A mesma placa em L, sem os fios: controlador com mostrador, driver da válvula eletrónica, fonte 24 V com alhetas, contactor com bornes e janelas dos contactos, disjuntor-motor com manípulo e auxiliares laterais, réguas de bornes e etiquetas amarelas com o texto (KM3, Q3, PS1…). Cada peça é editável.",
+    build: () => {
+      const pr = panelPlateProject(false), el = electricalExample();
+      el.name = `${pr.name} — esquema elétrico`;
+      pr.docs.push(el);
+      return pr;
+    },
+  },
+  {
     id: "panel_plate",
     name: "Placa de comando da unidade (cablada)",
     desc: "Placa de montagem em L com calha DIN: controlador com mostrador, driver da válvula eletrónica, fonte 24 V, contactor, disjuntor-motor, réguas de bornes e fusíveis, e os fios de quadro — tudo editável.",

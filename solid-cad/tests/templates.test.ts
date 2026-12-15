@@ -8,7 +8,7 @@ import { crossRefs } from "../src/schematic/xref.ts";
 import type { AssemblyDoc } from "../src/core/types.ts";
 
 test("modelos de projeto: montagem com tubos válidos, esquemas e cálculo frigorífico", () => {
-  assert.equal(TEMPLATES.length, 6);
+  assert.equal(TEMPLATES.length, 7);
   for (const t of TEMPLATES) {
     const p = t.build();
     const ids = p.docs.map((d) => d.id);
@@ -26,6 +26,10 @@ test("modelos de projeto: montagem com tubos válidos, esquemas e cálculo frigo
     if (t.id === "panel_plate") {
       assert.equal(p.docs.filter((d) => d.kind === "schematic").length, 1);
       assert.ok(asm.components.length >= 14 && (asm.tubes ?? []).length >= 25);
+      continue;
+    }
+    if (t.id === "panel_plate_3d") {
+      assert.ok(asm.components.length >= 14 && (asm.tubes ?? []).length === 0);
       continue;
     }
     assert.equal(p.docs.filter((d) => d.kind === "schematic").length, 2);
