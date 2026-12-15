@@ -45,11 +45,12 @@ export interface BoxFlat {
 }
 
 export function boxFlat(p: Record<string, string | number>): BoxFlat {
-  const W = Number(p.W) || 400, H = Number(p.H) || 300, D = Number(p.D) || 150, t = Number(p.t) || 1.5, F = Number(p.F) || 0;
-  const BD = plateBD(t), wall = Math.max(1, D - BD - (F > 0 ? BD / 2 : 0)), flange = F > 0 ? Math.max(1, F - BD / 2) : 0;
+  const W = Number(p.W) || 400, H = Number(p.H) || 300, D = Number(p.D) || 150, t = Number(p.t) || 1.5, F = Number(p.F) || 0, bev = F > 0 ? 0 : Number(p.bevel) || 0;
+  const BD = plateBD(t), wall = Math.max(1, D - BD - (F > 0 ? BD / 2 : 0)), flange = F > 0 ? Math.max(1, F - BD / 2) : bev > 0 ? Math.max(1, bev - BD / 4) : 0;
   const bends: BoxFlat["bends"] = [];
   for (const [n, len] of [["Parede de baixo", W], ["Parede de cima", W], ["Parede esquerda", H - 2 * t], ["Parede direita", H - 2 * t]] as [string, number][]) {
     if (F > 0) bends.push({ name: `${n} — aba da frente`, angle: 90, len: len - 2 * F, fromEdge: `${(flange + BD / 2).toFixed(1)} mm do bordo` });
+    else if (bev > 0) bends.push({ name: `${n} — moldura chanfrada`, angle: -45, len, fromEdge: `${(flange + BD / 4).toFixed(1)} mm do bordo` });
     bends.push({ name: n, angle: 90, len, fromEdge: `${(flange + wall + BD / 2).toFixed(1)} mm do bordo` });
   }
   return { t, BD, wall, flange, flatW: W + 2 * (wall + flange), flatH: H + 2 * (wall + flange), bends };

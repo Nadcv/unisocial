@@ -301,6 +301,11 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 - O modelo «Placa de comando da unidade (3D realista, sem fios)» mostra a placa encaixada na caixa (pé apoiado na parede, abas encostadas ao fundo).
 - Desenhos da caixa: dobrada (frente, topo, direita, isométrica, cotas) e planificação com dedução de dobra e tabela de dobragem (abas primeiro, depois as paredes).
 
+**1.129** — Dois compartimentos, como na unidade:
+- O modelo 3D sem fios mostra os dois compartimentos da unidade, um por cima do outro: em cima a sub-placa do controlador (UC4 + EVD1) presa ao fundo pelas abas, em baixo a placa de potência (PS1, KM3, Q3 com K20/K11, bornes, F5), agora mais curta.
+- Caixa do quadro com moldura da frente chanfrada a 45° para fora (novo parâmetro), passa-fios em baixo e patilhas com parafuso; a planificação e a tabela de dobragem incluem a moldura.
+- Corrigida a posição da calha DIN principal (cobre agora da fonte até aos bornes fusíveis).
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

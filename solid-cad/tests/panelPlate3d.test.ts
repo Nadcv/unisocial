@@ -58,14 +58,21 @@ test("placa de comando: sub-placa do controlador, etiquetas livres e com rotaç�
 test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da caixa e da planificação", async () => {
   const { boxFlat } = await import("../src/library/plateSheet.ts");
   const r = panelPlateExample("D", { wires: false, box: true });
-  const bx = r.asm.components.find((c) => c.id === "cx_box")!;
-  assert.ok(bx && bx.fixed);
+  const bx = r.asm.components.find((c) => c.id === "cx_box")!, up = r.asm.components.find((c) => c.id === "cx_box2")!;
+  assert.ok(bx && bx.fixed && up && up.fixed);
   const [x, y, z] = bx.transform.position;
-  // caixa 730 × 280 × 180: a placa (x −450…262, y 45…240) fica dentro, com o fundo atrás das abas da placa
-  assert.ok(x - 365 < -450 && x + 365 > 262 && y < 45 && y + 280 > 240 && z < -12);
+  // compartimento de baixo 460 × 280 × 180 com a placa de potência (x −175…262, y 45…240) dentro
+  assert.ok(x - 230 < -175 && x + 230 > 262 && y < 45 && y + 280 > 240 && z < -12);
+  // o controlador e a sub-placa estão no compartimento de cima
+  const uc4 = r.asm.components.find((c) => c.id === "uc4")!, sup = r.asm.components.find((c) => c.id === "pl_sup")!;
+  const [ux, uy] = up.transform.position;
+  assert.ok(uc4.transform.position[1] > uy && uc4.transform.position[1] < uy + 280 && Math.abs(uc4.transform.position[0] - ux) < 230);
+  assert.ok(Math.abs(sup.transform.position[2] - 20 - (z + 1.5)) < 1e-9); // abas de 20 mm assentes no fundo
   assert.ok(r.docs.some((d) => d.id === "drw_cx_box_flat") && r.docs.some((d) => d.id === "p_cx_box_flat"));
   const f = boxFlat({ W: 730, H: 280, D: 180, t: 1.5, F: 15 });
   assert.ok(Math.abs(f.flatW - (730 + 2 * (f.wall + f.flange))) < 1e-9);
   assert.equal(f.bends.length, 8);
+  const fb = boxFlat({ W: 460, H: 280, D: 180, t: 1.5, F: 0, bevel: 25 });
+  assert.ok(fb.flange > 20 && fb.bends.some((b) => b.angle === -45));
   assert.ok(!panelPlateExample("E").asm.components.some((c) => c.id === "cx_box"));
 });

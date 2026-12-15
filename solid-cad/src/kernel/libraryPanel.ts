@@ -258,6 +258,7 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
     // Com flat = "yes" desenha a planificação em cruz (paredes e abas abertas no plano do fundo).
     const W = Math.max(80, Number(p.W) || 400), H = Math.max(80, Number(p.H) || 300), D = Math.max(30, Number(p.D) || 150);
     const t = Math.max(0.5, Number(p.t) || 1.5), F = Math.max(0, Number(p.F) || 0), COL = "#e6e7e3";
+    const bev = F > 0 ? 0 : Math.max(0, Number(p.bevel) || 0), bc = bev * Math.SQRT1_2;
     const nG = Math.max(0, Math.min(12, Number(p.grommets) || 0)), gd = Math.max(8, Number(p.gd) || 20);
     const flat = p.flat === "yes", out: S[] = [];
     const zG = D * 0.45, gx = (i: number) => -W / 2 + 40 + (i * (W - 80)) / Math.max(1, nG - 1) * (nG > 1 ? 1 : 0);
@@ -268,6 +269,16 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
       if (F > 0) {
         b = b.fuse(box([-W / 2 + F, t, D - t], [W / 2 - F, F, D])).fuse(box([-W / 2 + F, H - F, D - t], [W / 2 - F, H - t, D])) as S;
         b = b.fuse(box([-W / 2 + t, F, D - t], [-W / 2 + F, H - F, D])).fuse(box([W / 2 - F, F, D - t], [W / 2 - t, H - F, D])) as S;
+      }
+      if (bev > 0) {
+        // moldura da frente dobrada a 45° para fora (como as aberturas dos compartimentos da unidade)
+        const tq = t * Math.SQRT2;
+        const yz = (y0: number, s: number) => R.draw([y0, D]).lineTo([y0 + s * tq, D]).lineTo([y0 + s * tq - s * bc, D + bc]).lineTo([y0 - s * bc, D + bc]).close().sketchOnPlane(new R.Plane([-W / 2 - bc, 0, 0], [0, 1, 0], [1, 0, 0])).extrude(W + 2 * bc) as S;
+        const xz = (x0: number, s: number) => R.draw([D, x0]).lineTo([D, x0 + s * tq]).lineTo([D + bc, x0 + s * tq - s * bc]).lineTo([D + bc, x0 - s * bc]).close().sketchOnPlane(new R.Plane([0, 0, 0], [0, 0, 1], [0, 1, 0])).extrude(H) as S;
+        let fr = yz(0, 1).fuse(yz(H, -1)).fuse(xz(-W / 2, 1)).fuse(xz(W / 2, -1)) as S;
+        // esquadrias: corta o que sai do contorno chanfrado
+        fr = fr.cut(box([-W / 2 - bc - 1, -bc - 1, D + bc], [W / 2 + bc + 1, H + bc + 1, D + bc + 5])) as S;
+        b = b.fuse(fr) as S;
       }
       let holes: S | null = null;
       const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
@@ -300,15 +311,16 @@ export const BUILDERS_PANEL: Record<string, Builder> = {
         out.push(tint(cyl(2.5, [x, y, t], [x, y, t + 14]), METAL), tint(cyl(4, [x, y, t], [x, y, t + 1.2]), METAL));
       }
     } else {
-      const f = boxFlat({ W, H, D, t, F });
+      const f = boxFlat({ W, H, D, t, F, bevel: bev });
       const w = f.wall, fl = f.flange;
       let b: S = box([-W / 2, 0, 0], [W / 2, H, t]);
       // baixo / cima (largura total) com as abas da frente
       b = b.fuse(box([-W / 2, -w, 0], [W / 2, 0.01, t])).fuse(box([-W / 2, H - 0.01, 0], [W / 2, H + w, t])) as S;
-      if (fl > 0) b = b.fuse(box([-W / 2 + F, -w - fl, 0], [W / 2 - F, -w + 0.01, t])).fuse(box([-W / 2 + F, H + w - 0.01, 0], [W / 2 - F, H + w + fl, t])) as S;
+      const fi = F > 0 ? F : 0;
+      if (fl > 0) b = b.fuse(box([-W / 2 + fi, -w - fl, 0], [W / 2 - fi, -w + 0.01, t])).fuse(box([-W / 2 + fi, H + w - 0.01, 0], [W / 2 - fi, H + w + fl, t])) as S;
       // lados (entre as paredes de cima e de baixo) com as abas da frente
       b = b.fuse(box([-W / 2 - w, t, 0], [-W / 2 + 0.01, H - t, t])).fuse(box([W / 2 - 0.01, t, 0], [W / 2 + w, H - t, t])) as S;
-      if (fl > 0) b = b.fuse(box([-W / 2 - w - fl, F, 0], [-W / 2 - w + 0.01, H - F, t])).fuse(box([W / 2 + w - 0.01, F, 0], [W / 2 + w + fl, H - F, t])) as S;
+      if (fl > 0) b = b.fuse(box([-W / 2 - w - fl, fi || t, 0], [-W / 2 - w + 0.01, H - (fi || t), t])).fuse(box([W / 2 + w - 0.01, fi || t, 0], [W / 2 + w + fl, H - (fi || t), t])) as S;
       let holes: S | null = null;
       const add = (h: S) => { holes = holes ? (holes.fuse(h) as S) : h; };
       for (let i = 0; i < nG; i++) add(cyl(gd / 2, [gx(i), -(zG - f.BD / 2), -1], [gx(i), -(zG - f.BD / 2), t + 1]));

@@ -26,7 +26,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     part.name = nm;
     if (color) part.material = { ...part.material, color };
     parts.push(part);
-    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: cid === "pl_main" || cid === "cx_box" };
+    const c: Component = { id: cid, partId: part.id, name: nm, transform: { position: pos, rotation: rot }, fixed: cid === "pl_main" || cid.startsWith("cx_box") };
     if (color) c.color = color;
     asm.components.push(c);
   };
@@ -43,7 +43,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   };
 
   // medidas da placa (x de X0 a X1, y de PY0 a PH) e placa de suporte do controlador
-  const X0 = -450, X1 = 262, PH = 240, PY0 = 45;
+  const X0 = opts.box ? -175 : -450, X1 = 262, PH = 240, PY0 = 45;
   const SUB_X = -298, SUB_Y0 = 57, SUB_P = { L: 320, W: 180, t: SUB_T, lip: SUB_LIP, lipInset: 20, foot: 0, r: 8, studs: 0 };
   // placa de montagem em chapa: abas de reforço dobradas para trás, pé dobrado (alargado) na ponta direita,
   // pernos M5 soldados atrás; sub-placa do controlador assente nas suas abas, com calha própria
@@ -51,10 +51,16 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   add("pl_main", "mounting_plate", "Placa de montagem (chapa 2 mm, abas e pé dobrado)", [(X0 + X1) / 2, PY0, 0], [0, 0, 0], MAIN_P, "#e3e6e8");
   add("pl_sup", "mounting_plate", "Sub-placa do controlador (chapa 2 mm, abas de 20 mm)", [SUB_X, SUB_Y0, PLATE_T + SUB_LIP], [0, 0, 0], SUB_P, "#ecebe7");
   // caixa do quadro (compartimento da unidade) onde a placa encaixa: o pé da placa assenta na parede da direita
-  const BOX_P = { W: 730, H: 280, D: 180, t: 1.5, F: 15, grommets: 5, gd: 20, studs: 2 };
-  if (opts.box) add("cx_box", "panel_box", "Caixa do quadro (chapa 1,5 mm dobrada)", [X1 + 6 - BOX_P.W / 2, (PY0 + PH) / 2 - BOX_P.H / 2, -12 - 2 - BOX_P.t - 0.5], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
+  // dois compartimentos na unidade, um por cima do outro, com a frente em moldura chanfrada: em baixo a placa
+  // de potência (PS1 … F5), em cima a sub-placa do controlador (UC4 + EVD1), presa ao fundo pelas suas abas
+  const BOX_P = { W: 460, H: 280, D: 180, t: 1.5, F: 0, bevel: 25, grommets: 4, gd: 22, studs: 2 };
+  const BOX_X = X1 + 6 - BOX_P.W / 2, BOX_Y = (PY0 + PH) / 2 - BOX_P.H / 2, BOX_Z = -12 - 2 - BOX_P.t - 0.5, BOX_GAP = 40;
+  if (opts.box) {
+    add("cx_box", "panel_box", "Caixa do quadro — compartimento de potência (chapa 1,5 mm)", [BOX_X, BOX_Y, BOX_Z], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
+    add("cx_box2", "panel_box", "Caixa do quadro — compartimento do controlador (chapa 1,5 mm)", [BOX_X, BOX_Y + BOX_P.H + BOX_GAP, BOX_Z], [0, 0, 0], { ...BOX_P }, "#e6e7e3");
+  }
   add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-300, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 300 }, "#c9b26a");
-  add("rail", "din_rail", "Calha DIN 35 mm", [-36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
+  add("rail", "din_rail", "Calha DIN 35 mm", [36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
 
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
   din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335, 110, { W: "210" }, SUB);
@@ -79,6 +85,13 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   tag("t_k11", "K11", [-7.5 + 36.4, RAIL_Y - 45 + 25, RAIL_Z + 64.5], 11, 6.4, 90);
   for (const [cid, text, S, n] of [["t_x1", "X1", X1s, 6], ["t_x5", "X5", X5, 4], ["t_x6", "X6", X6, 4], ["t_x7", "X7", X7, 20], ["t_f5", "F5", F5, 2]] as [string, string, { x: (i: number) => number; s: number }, number][])
     tag(cid, text, [(S.x(0) + S.x(n - 1)) / 2, RAIL_Y, RAIL_Z + 40 * S.s + 0.1], Math.min(14, Math.max(9, S.x(n - 1) - S.x(0) + 4)), 6);
+
+  if (opts.box) {
+    // o controlador vai para o compartimento de cima: sub-placa centrada, abas assentes no fundo da caixa
+    const d: Vec3 = [BOX_X - SUB_X, BOX_Y + BOX_P.H + BOX_GAP + BOX_P.H / 2 - (SUB_Y0 + SUB_P.W / 2), BOX_Z + BOX_P.t - PLATE_T];
+    for (const c of asm.components)
+      if (["uc4", "evd1", "pl_sup", "rail_sup", "t_uc4", "t_evd1"].includes(c.id)) c.transform.position = [c.transform.position[0] + d[0], c.transform.position[1] + d[1], c.transform.position[2] + d[2]];
+  }
 
   // ---------------------------------------------------------------- fios de quadro
   let nt = 0;
@@ -171,7 +184,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
     fp.id = "p_cx_box_flat";
     fp.name = "Planificação — Caixa do quadro";
     flats.push(fp);
-    sheetDocs.push(...boxDrawings("Caixa do quadro", "p_cx_box", fp.id, BOX_P, "QC-CAIXA-001"));
+    sheetDocs.push(...boxDrawings("Caixa do quadro (2 un.)", "p_cx_box", fp.id, BOX_P, "QC-CAIXA-001"));
   }
   return { docs: [...parts, ...flats, asm, drawing, ...sheetDocs], asm, drawing };
 }
@@ -286,7 +299,7 @@ export function boxDrawings(nm: string, partId: string, flatId: string, P: Recor
           id: `ns_${key}`,
           x: 20,
           y: 230,
-          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. A placa de montagem encaixa dentro: pé apoiado na parede direita, abas encostadas ao fundo.`,
+          text: `NOTAS:\n1. ${mat}, pintado (RAL 7035). Medidas exteriores.\n2. Fundo + 4 paredes dobradas a 90° (raio interior ${fmt1(t)} mm), cantos soldados por pontos ou rebitados.\n3. ${P.bevel ? `Moldura da frente chanfrada a 45° para fora, ${fmt1(P.bevel)} mm` : `Abas de remate da frente de ${fmt1(P.F)} mm para dentro, com furos para a tampa`}.\n4. ${P.grommets} furos Ø${fmt1(P.gd)} em baixo com passa-fios de borracha; 4 furos Ø7 de fixação no fundo; ${P.studs} pernos M5 soldados.\n5. Em baixo encaixa a placa de potência (pé apoiado na parede direita, abas no fundo); em cima a sub-placa do controlador, presa pelas abas.`,
           size: 3,
         },
       ],

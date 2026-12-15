@@ -187,6 +187,7 @@ export const LIBRARY_MORE: LibDef[] = [
       P.num("D", t3("Profundidade", "Depth", "Fondo"), 150, "mm", 30, 800, 1),
       P.num("t", t3("Espessura", "Thickness", "Espesor"), 1.5, "mm", 0.5, 4, 0.5),
       P.num("F", t3("Aba de remate da frente", "Front return flange", "Pestaña frontal"), 15, "mm", 0, 60, 1),
+      P.num("bevel", t3("Moldura chanfrada a 45° (se aba = 0)", "45° bevelled frame (if flange = 0)", "Marco achaflanado"), 0, "mm", 0, 80, 1),
       P.num("grommets", t3("Passa-fios em baixo (n.º)", "Bottom grommets (no.)", "Pasacables (n.º)"), 4, "", 0, 12, 1),
       P.num("gd", t3("Diâmetro do furo do passa-fios", "Grommet hole diameter", "Diámetro del pasacables"), 20, "mm", 8, 60, 1),
       P.select("tabs", t3("Patilhas de fixação", "Fixing tabs", "Escuadras"), "yes", [["yes", t3("Sim", "Yes", "Sí")], ["no", t3("Não", "No", "No")]]),
