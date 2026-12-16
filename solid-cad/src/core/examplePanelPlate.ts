@@ -71,6 +71,15 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   add("rail_sup", "din_rail", "Calha DIN 35 mm (sub-placa)", [-298 + CX, RAIL_Y - 13.5, RAIL_Z + SUB], [0, 0, 0], { L: 318 }, "#c9b26a");
   add("rail", "din_rail", "Calha DIN 35 mm", [36, RAIL_Y - 13.5, RAIL_Z], [0, 0, 0], { L: 392 }, "#c9b26a");
 
+  // calhas ranhuradas (PVC cinzento, com tampa) na placa: em baixo e em cima da calha DIN, e por baixo do
+  // controlador na sub-placa; só na versão sem fios (os fios desenhados passam por fora)
+  const DUCT_Z = PLATE_T, DXA = -165, DXB = X1 - 10;
+  if (opts.wires === false) {
+    add("duct_bot", "wire_duct", "Calha ranhurada 40×60 (em baixo)", [(DXA + DXB) / 2, 75, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: 40, H: 60, cover: "yes" }, "#a9adb1");
+    add("duct_top", "wire_duct", "Calha ranhurada 30×40 (em cima)", [(DXA + DXB) / 2, 217, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: 30, H: 40, cover: "yes" }, "#a9adb1");
+    add("duct_sup", "wire_duct", "Calha ranhurada 25×40 (sub-placa, por baixo do controlador)", [SUB_X, 73, PLATE_T + SUB_LIP + SUB_T], [0, 0, 0], { L: SUB_P.L - 40, W: 25, H: 40, cover: "yes" }, "#a9adb1");
+  }
+
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
   din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335 + CX, 110, { W: "210" }, SUB);
   din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193 + CX, 110, { W: "70" }, SUB);
@@ -100,7 +109,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   if (opts.box) {
     // o controlador vai para a caixa da esquerda: primeiro no mesmo plano (com o EVD1 do lado do vinco),
     // depois roda tudo 90° em torno do vinco, ficando de frente para a esquerda
-    const ctrl = ["uc4", "evd1", "pl_sup", "rail_sup", "t_uc4", "t_evd1", "pe_evd1"];
+    const ctrl = ["uc4", "evd1", "pl_sup", "rail_sup", "t_uc4", "t_evd1", "pe_evd1", "duct_sup"];
     const d: Vec3 = [XB - BOX_P.W / 2 + 40 - SUB_X, BOX_Y + BOX_P.H / 2 - (SUB_Y0 + SUB_P.W / 2), BOX_Z + BOX_P.t - PLATE_T];
     for (const c of asm.components) {
       const q = c.transform.position;

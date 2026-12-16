@@ -41,6 +41,42 @@ function clampTerm(body: S, x: number, yFace: number, up: boolean, zFront: numbe
 }
 
 export const BUILDERS_PANEL: Record<string, Builder> = {
+  wire_duct: (p) => {
+    // calha ranhurada de cablagem (PVC cinzento) ao longo de X: fundo com furos de fixação, lados em dedos
+    // (ranhuras para a saída dos fios) e tampa de encaixe por cima
+    const Ln = Math.max(30, Number(p.L) || 500), W = Math.max(15, Number(p.W) || 40), H = Math.max(15, Number(p.H) || 60);
+    const e = Math.min(2, W * 0.06), COLD = "#a9adb1";
+    let body: S = box([-Ln / 2, -W / 2, 0], [Ln / 2, W / 2, H]).cut(box([-Ln / 2 - 1, -W / 2 + e, e], [Ln / 2 + 1, W / 2 - e, H + 1])) as S;
+    // ranhuras: um só perfil em pente, extrudido através da largura (corta os dois lados de uma vez)
+    const pitch = W >= 40 ? 12 : 10, sw = pitch * 0.42, zb = Math.min(H * 0.25, 10) + e, n = Math.floor((Ln - 8) / pitch);
+    if (n > 0) {
+      const x0 = -((n - 1) * pitch) / 2 - sw / 2, top = H + 1;
+      let d = R.draw([x0, top]);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * pitch;
+        if (i > 0) d = d.lineTo([x, top]);
+        d = d.lineTo([x, zb]).lineTo([x + sw, zb]).lineTo([x + sw, top]);
+      }
+      const comb = d.lineTo([x0 + (n - 1) * pitch + sw, top + 4]).lineTo([x0, top + 4]).close().sketchOnPlane(new R.Plane([0, W / 2 + 1, 0], [1, 0, 0], [0, -1, 0])).extrude(W + 2) as S;
+      try { body = body.cut(comb) as S; } catch { /* sem ranhuras */ }
+    }
+    // furos de fixação no fundo (oblongos), a cada 100 mm
+    const nh = Math.max(2, Math.floor(Ln / 100) + 1);
+    let holes: S | null = null;
+    for (let i = 0; i < nh; i++) {
+      const x = -Ln / 2 + 15 + (i * (Ln - 30)) / (nh - 1);
+      const h = box([x - 4, -2.6, -1], [x + 4, 2.6, e + 1]).fuse(cyl(2.6, [x - 4, 0, -1], [x - 4, 0, e + 1])).fuse(cyl(2.6, [x + 4, 0, -1], [x + 4, 0, e + 1])) as S;
+      holes = holes ? (holes.fuse(h) as S) : h;
+    }
+    if (holes) body = body.cut(holes) as S;
+    const out: S[] = [tint(body, COLD)];
+    if (p.cover !== "no") {
+      // tampa com abas que encaixam por fora dos dedos
+      const cv = box([-Ln / 2, -W / 2 - 0.8, H], [Ln / 2, W / 2 + 0.8, H + 1.6]).fuse(box([-Ln / 2, -W / 2 - 0.8, H - 5], [Ln / 2, -W / 2, H])).fuse(box([-Ln / 2, W / 2, H - 5], [Ln / 2, W / 2 + 0.8, H])) as S;
+      out.push(tint(cv, "#b7bbbf"));
+    }
+    return out;
+  },
   contactor: (p) => {
     const W = Math.max(27, Number(p.W) || 45), H = 85, out: S[] = [];
     const GR = "#8d9196", DK = "#6e7277", LT = "#a4a8ad";

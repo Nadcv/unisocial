@@ -9,7 +9,8 @@ test("placa de comando 3D: versão sem fios com as mesmas peças e etiquetas com
   const bare = panelPlateExample("B", { wires: false });
   assert.ok((wired.asm.tubes ?? []).length > 20);
   assert.equal((bare.asm.tubes ?? []).length, 0);
-  assert.equal(bare.asm.components.length, wired.asm.components.length);
+  // a versão sem fios tem as mesmas peças e mais as 3 calhas ranhuradas (os fios desenhados passam por fora delas)
+  assert.equal(bare.asm.components.length, wired.asm.components.length + 3);
   const tags = bare.docs.filter((d) => d.kind === "part" && d.features.some((f) => f.type === "library" && f.lib === "marker_tag"));
   const texts = tags.map((d) => (d.kind === "part" ? String((d.features[0] as { params: Record<string, unknown> }).params.text) : ""));
   for (const t of ["KM3", "Q3", "PS1", "UC4", "EVD1", "K20", "X7", "F5"]) assert.ok(texts.includes(t), t);
@@ -82,6 +83,8 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   assert.equal(prm("p_cx_box").open, "left");
   assert.equal(prm("p_cx_box").ext, 180);
   assert.equal(prm("p_cx_box").entry, "plate");
+  for (const id of ["duct_bot", "duct_top", "duct_sup"]) assert.ok(r.asm.components.some((c) => c.id === id), id);
+  assert.deepEqual(r.asm.components.find((c) => c.id === "duct_sup")!.transform.rotation, [0, -90, 0]);
   assert.notEqual(prm("p_cx_box2").entry, "plate");
   assert.equal(prm("p_cx_box2").open, "right");
   assert.ok(r.docs.some((d) => d.id === "drw_cx_box2_flat"));
