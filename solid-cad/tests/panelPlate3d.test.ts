@@ -83,6 +83,7 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   assert.equal(prm("p_cx_box").open, "left");
   assert.equal(prm("p_cx_box").ext, 180);
   assert.equal(prm("p_cx_box").entry, "plate");
+  assert.equal(prm("p_pe_evd1").count, 1);
   for (const id of ["duct_bot", "duct_top", "duct_sup"]) assert.ok(r.asm.components.some((c) => c.id === id), id);
   assert.deepEqual(r.asm.components.find((c) => c.id === "duct_sup")!.transform.rotation, [0, -90, 0]);
   assert.notEqual(prm("p_cx_box2").entry, "plate");

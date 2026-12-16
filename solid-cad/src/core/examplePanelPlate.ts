@@ -84,7 +84,7 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   din("uc4", "ref_controller_din", "UC4 Controlador da unidade", -335 + CX, 110, { W: "210" }, SUB);
   din("evd1", "eev_driver_din", "EVD1 Driver da válvula de expansão eletrónica", -193 + CX, 110, { W: "70" }, SUB);
   // borne de terra (verde/amarelo) na calha, encostado ao EVD1: liga a terra e prende o EVD1 na calha (batente)
-  add("pe_evd1", "terminal_block", "PE Borne de terra do EVD1 (batente na calha)", [-157 + 6 + CX, RAIL_Y - 25, RAIL_Z + SUB], [0, 0, 0], { count: 2, size: "2.5", pattern: "earth", ends: "cover", conn: "screw" });
+  add("pe_evd1", "terminal_block", "PE Borne de terra do EVD1 (batente na calha)", [-155 + CX, RAIL_Y - 25, RAIL_Z + SUB], [0, 0, 0], { count: 1, size: "2.5", pattern: "earth", ends: "none", conn: "screw" });
   din("ps1", "power_supply", "PS1 Fonte 24 V DC 30 W", -138, 90, { W: 36, A: 1.25 });
   const X1s = strip("x1", "X1 Bornes de alimentação (L, N, terra)", -117, { count: 6, size: "2.5", pattern: "alt", ends: "cover", conn: "screw" });
   din("km3", "contactor", "KM3 Contactor do compressor", -57.5, 85, { W: 45, aux: "none" });
