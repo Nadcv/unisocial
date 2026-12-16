@@ -1993,6 +1993,10 @@ textarea {
   .lib-btn span {
     display: none;
   }
+  .tpl-btn span {
+    display: inline;
+    font-size: 12px;
+  }
   .qlang {
     margin: 0 2px;
     font-size: 11px;

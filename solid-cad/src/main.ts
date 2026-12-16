@@ -134,6 +134,7 @@ class App implements AppCtx {
         "☰",
       ),
       h("div", { class: "brand" }, icon("part", 20), "SolidCAD", h("small", {}, s.project.name)),
+      h("button", { class: "qbtn lib-btn tpl-btn", title: "Modelos prontos: quadro elétrico da unidade em 3D (caixas em L), placa de comando, câmaras, grupo condensador, central…", onclick: () => this.templateDialog() }, icon("assembly", 18), h("span", {}, "Modelos")),
       q("newDoc", "Novo documento (Ctrl+N)", () => this.newDocDialog()),
       q("open", "Abrir projeto (Ctrl+O)", () => this.openProject()),
       q("save", "Guardar projeto (Ctrl+S)", () => this.saveProject()),

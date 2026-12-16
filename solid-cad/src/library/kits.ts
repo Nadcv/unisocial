@@ -30,7 +30,7 @@ export interface Kit {
 export const KITS: Kit[] = [
   {
     id: "kit_unit_control_plate",
-    name: t3("Placa de comando da unidade (montada)", "Unit control plate (assembled)", "Placa de mando de la unidad (montada)"),
+    name: t3("Quadro da unidade — placa de comando (montada)", "Unit panel — control plate (assembled)", "Cuadro de la unidad — placa de mando (montada)"),
     desc: t3(
       "Placa de montagem em chapa com calha DIN, controlador, driver da válvula eletrónica, fonte 24 V, contactor, disjuntor-motor com contactos auxiliares, réguas de bornes, bornes fusíveis e etiquetas. Com ou sem fios.",
       "Sheet mounting plate with DIN rail, controller, electronic valve driver, 24 V supply, contactor, motor breaker with auxiliary contacts, terminal strips, fuse terminals and tags. With or without wires.",
