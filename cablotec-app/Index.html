@@ -2660,6 +2660,10 @@
       <label class="campo-label" for="qgObservacoes">Observações (opcional)</label>
       <textarea id="qgObservacoes" rows="3" placeholder="detalhes sobre o que foi encontrado..."></textarea>
     </div>
+    <div class="campo">
+      <label class="campo-label" for="qgEmail">Enviar por e-mail para <span class="ajuda" style="display:inline">(opcional - só se houver NÃO CONFORME; em branco usa o e-mail configurado)</span></label>
+      <input type="text" id="qgEmail" inputmode="email" autocapitalize="off" placeholder="ex.: producao@cablotec.pt" />
+    </div>
 
     <div class="linha-botoes">
       <button type="button" class="botao botao-verde botao-largo" id="botaoGuardarQualidadeGrupo">Guardar</button>
@@ -9484,26 +9488,35 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     renderizarPreviewEtiquetaQualidade();
   }
 
+  try { $('qgEmail').value = localStorage.getItem('cablotecEmailQualidade') || ''; } catch (e) {}
+
   $('botaoGuardarQualidadeGrupo').addEventListener('click', function () {
     var modelo = $('qgModelo').value.trim();
     var serie = $('qgNumeroSerie').value.trim();
     var amolgadelas = valorRadioQg('qgAmolgadelas');
     var parafusos = valorRadioQg('qgParafusos');
+    var email = $('qgEmail').value.trim().toLowerCase();
     if (!serie) { mostrarEstadoQualidade('Indique o número de série do grupo.', 'erro'); return; }
     if (!amolgadelas || !parafusos) { mostrarEstadoQualidade('Preencha os dois resultados (OK/NA/NOK).', 'erro'); return; }
     if (!qgFotos.length) { mostrarEstadoQualidade('Tire ou escolha pelo menos uma foto.', 'erro'); return; }
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+(,\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$/.test(email)) {
+      mostrarEstadoQualidade('O e-mail indicado não parece válido.', 'erro'); return;
+    }
+    try { if (email) localStorage.setItem('cablotecEmailQualidade', email); } catch (e) {}
 
     var bt = $('botaoGuardarQualidadeGrupo');
     bt.disabled = true;
     mostrarEstadoQualidade('A guardar...', 'info');
     var payload = { acao: 'registarQualidadeGrupo', modelo: modelo, serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
-      observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos, fotoEtiqueta: qgEtiquetaFoto };
+      observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos, fotoEtiqueta: qgEtiquetaFoto, email: email };
     if (window.pinAppAtual && window.pinAppAtual()) payload.pin = window.pinAppAtual();
     fetch(URL, { method: 'POST', body: JSON.stringify(payload) })
       .then(respostaParaJsonGlobal)
       .then(function (d) {
         if (d.status !== 'ok') throw new Error(d.msg || 'Erro desconhecido.');
-        mostrarEstadoQualidade('✔ ' + d.numero + ' guardado.', 'sucesso');
+        mostrarEstadoQualidade(d.emailEnviado === false ? '⚠️ ' + d.numero + ' guardado, mas o e-mail NÃO seguiu (' + (d.emailErro || 'erro') + ').'
+          : d.emailPara ? '✔ ' + d.numero + ' guardado e enviado para ' + d.emailPara + '.' : '✔ ' + d.numero + ' guardado.',
+          d.emailEnviado === false ? 'erro' : 'sucesso');
         limparFormularioQualidade();
         carregarListaQualidadeGrupo();
       })

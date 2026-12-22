@@ -7202,14 +7202,16 @@ function registarQualidadeGrupo_(d) {
 
   if (amolgadelas === 'NOK' || parafusos === 'NOK') {
     enviarAlertaWhatsapp_(EMPRESA + ': verificação de qualidade do grupo ' + serie + ' registou NÃO CONFORME.');
-    var env = enviarEmailQualidadeGrupo_(reg, arquivosFotos.map(function (a) { return a.getBlob(); }));
+    var env = enviarEmailQualidadeGrupo_(reg, d.email, arquivosFotos.map(function (a) { return a.getBlob(); }));
     reg.emailEnviado = env.ok; reg.emailPara = (env.destino || []).join(', '); reg.emailErro = env.erro || '';
     guardarRegistoQualidadeGrupo_(reg);
+    return { status: 'ok', numero: numero, emailEnviado: env.ok, emailPara: reg.emailPara, emailErro: reg.emailErro };
   }
   return { status: 'ok', numero: numero };
 }
-function enviarEmailQualidadeGrupo_(reg, fotosBlobs) {
-  var destino = (obterConfigEnvioAutomatico().emails || '').split(/[,;\s]+/).filter(function (x) { return /@/.test(x); });
+function enviarEmailQualidadeGrupo_(reg, emails, fotosBlobs) {
+  var destino = String(emails || '').split(/[,;\s]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); });
+  if (!destino.length) destino = (obterConfigEnvioAutomatico().emails || '').split(/[,;\s]+/).filter(function (x) { return /@/.test(x); });
   if (!destino.length) destino = [Session.getEffectiveUser().getEmail()];
   try {
     var m = emailModeloCablotec_({
