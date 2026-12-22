@@ -9,6 +9,8 @@ import type { Calc, Level, Result } from "./types.ts";
 import { num, str } from "./types.ts";
 import { FLUIDS, fluid, sat, type Fluid } from "../refrig/fluids.ts";
 import { PV_SITES } from "./residential2.ts";
+import { note, st } from "./steps.ts";
+import { phCycle, phSvg } from "./refrigTools.ts";
 
 const ATM = 1.013;
 
@@ -152,7 +154,27 @@ const diagCalc: Calc = {
     const fl = fluid(str(v, "ref"));
     const [eLo, eHi] = EVAP_DT[str(v, "app") as RefApp] ?? EVAP_DT.pos;
     const main = d.causes[0];
+    const lp = num(v, "lp"), hp = num(v, "hp");
+    const steps = [
+      st("Pressões absolutas", "Os manómetros medem a pressão relativa: p_abs = p_man + 1,013 bar (pressão atmosférica)", "pe = BP + 1,013 ; pc = AP + 1,013", { BP: [lp, "bar"], AP: [hp, "bar"] }, `${f(lp + ATM, 2)} / ${f(hp + ATM, 2)} bar`),
+      note("Temperaturas de saturação", `Tabela pressão-temperatura do ${fl.name}${fl.glide ? ` (mistura com deslizamento de ${f(fl.glide, 1)} K: evaporação no ponto de orvalho, condensação no orvalho e na bolha)` : ""}`, `Te = ${f(d.Te, 1)} °C ; Tc = ${f(d.Tc, 1)} °C`),
+      st("Sobreaquecimento", "SH = temperatura medida na aspiração − temperatura de evaporação (orvalho). Mostra se o evaporador está bem alimentado (normal 4–10 K).", "SH = T_asp − Te", { T_asp: [num(v, "tSuc"), "°C"], Te: [d.Te, "°C"] }, d.SH, "K"),
+      st("Subarrefecimento", "SC = temperatura de condensação (bolha) − temperatura medida na linha de líquido. Mostra quanto líquido há no condensador (normal 3–8 K).", "SC = Tc_bolha − T_liq", { Tc_bolha: [d.Tcb, "°C"], T_liq: [num(v, "tLiq"), "°C"] }, d.SC, "K"),
+      st("Condensação − ar", "Diferença de temperatura do condensador (normal 8–15 K): alta = condensador sujo, ventilador ou incondensáveis", "ΔTc = Tc − T_ar", { Tc: [d.Tc - fl.glide / 2, "°C"], T_ar: [num(v, "tAmb"), "°C"] }, d.dTc, "K"),
+      st("Ar − evaporação", `Diferença de temperatura do evaporador (normal ${eLo}–${eHi} K): alta = pouca troca (gelo, sujidade, ventilador)`, "ΔTe = T_câmara − Te", { "T_câmara": [num(v, "tRoom"), "°C"], Te: [d.Te - fl.glide / 2, "°C"] }, d.dTe, "K"),
+      st("Relação de compressão", "r = pc / pe (absolutas); muito baixa com pressões próximas = compressor sem rendimento", "r = pc / pe", { pc: hp + ATM, pe: lp + ATM }, d.ratio),
+      note("Regra de decisão", "Combinação dos sinais: SH alto + SC baixo = falta de fluido; SH alto + SC alto = restrição antes da expansão; SH baixo + SC alto = sobrecarga; ΔTc alto = condensação deficiente; ΔTe alto = evaporador com pouca troca.", main.cause),
+    ];
+    let figure: string | undefined;
+    try {
+      const c = phCycle(str(v, "ref"), d.Te, d.Tc, Math.max(0, d.SH), Math.max(0, d.SC), 0.65, 1);
+      figure = phSvg(c);
+    } catch {
+      figure = undefined;
+    }
     return {
+      steps,
+      figure,
       main: ["Causa provável", main.cause],
       rows: [
         ["Evaporação (orvalho)", u(d.Te, "°C", 1)],

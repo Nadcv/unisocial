@@ -2229,3 +2229,6 @@ textarea {
 .cs-math { white-space: pre-wrap; font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 15px; }
 .cs-sub { color: #333; }
 .cs-res { font-weight: 700; }
+.calc-live { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; background: #f3f6fa; border: 1px solid #dde3ea; }
+.calc-live .gw-slider span { min-width: 120px; color: #444; font-size: 12px; }
+.calc-live .gw-slider input { width: 150px; }

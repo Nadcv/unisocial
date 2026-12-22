@@ -75,6 +75,8 @@ export interface Calc {
   library?: string;
   /** ferramenta interativa desenhada pelo painel (calculadora gráfica, osciloscópio) */
   widget?: "graph" | "scope";
+  /** cursores por cima do resultado para mudar valores e ver a figura mudar na hora: [campo, mín, máx, passo] */
+  sliders?: [string, number, number, number][];
 }
 
 export const AREAS: [Area, string][] = [

@@ -39,10 +39,11 @@ import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 import { graphCalc } from "./graphing.ts";
+import { REFRIG_TOOL_CALCS } from "./refrigTools.ts";
 import { oscilloscope } from "./scope.ts";
 import { graphWidget, scopeWidget, type Widget } from "./widgets.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -136,6 +137,32 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       else wid.w.update(v);
       out.append(wid.w.el);
     }
+    if (calc.sliders?.length) {
+      // cursores ao vivo: ao arrastar só se redesenha a figura; ao largar grava e recalcula tudo
+      const box = h("div", { class: "calc-live" });
+      for (const [k, mn, mx, stp] of calc.sliders) {
+        const fd = calc.fields.find((x) => x.key === k);
+        if (!fd || (fd.show && !fd.show(v))) continue;
+        const outv = h("b", {}, String(v[k]).replace(".", ","));
+        const rng = h("input", { type: "range", min: String(mn), max: String(mx), step: String(stp), value: String(v[k]) }) as HTMLInputElement;
+        rng.addEventListener("input", () => {
+          outv.textContent = rng.value.replace(".", ",");
+          const vv = { ...vals(calc), [k]: Number(rng.value) };
+          try {
+            const rr = calc.run(vv);
+            const fig = out.querySelector(".calc-fig");
+            if (fig && rr.figure) fig.innerHTML = rr.figure;
+            const mv = out.querySelector(".calc-main-v");
+            if (mv && rr.main) mv.textContent = rr.main[1];
+          } catch {
+            /* valor intermédio inválido */
+          }
+        });
+        rng.addEventListener("change", () => setVal(k, Number(rng.value)));
+        box.append(h("label", { class: "gw-slider" }, h("span", {}, `${fd.label}${fd.unit ? ` (${fd.unit})` : ""}`), rng, outv));
+      }
+      out.append(box);
+    }
     let r;
     try {
       r = calc.run(v);
@@ -144,7 +171,14 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       return;
     }
     if (calc.std) out.append(h("div", { class: "calc-stdnote" }, "Norma: " + stdName(std)));
-    if (r.main) out.append(h("div", { class: "rf-big" }, h("span", {}, r.main[0]), h("b", {}, r.main[1])));
+    // com cursores ao vivo, a figura vem logo a seguir (para se ver a mudar)
+    const figFirst = !!calc.sliders?.length && !!r.figure;
+    if (figFirst) {
+      const fig = h("div", { class: "calc-fig" });
+      fig.innerHTML = r.figure!;
+      out.append(fig);
+    }
+    if (r.main) out.append(h("div", { class: "rf-big" }, h("span", {}, r.main[0]), h("b", { class: "calc-main-v" }, r.main[1])));
     out.append(h("table", { class: "datatable calc-table" }, h("tbody", {}, ...r.rows.map(([k, x]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, x)))))));
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
     if (r.steps?.length) {
@@ -179,7 +213,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
         h("div", { class: "calc-tscroll" }, h("table", { class: "datatable calc-ref" }, h("thead", {}, h("tr", {}, ...t.head.map((x) => h("th", {}, x)))), h("tbody", {}, ...t.rows.map((row, i) => h("tr", i === t.mark ? { class: "mark" } : {}, ...row.map((x) => h("td", {}, x))))))),
       );
     }
-    if (r.figure && !calc.widget) {
+    if (r.figure && !calc.widget && !figFirst) {
       const fig = h("div", { class: "calc-fig" });
       fig.innerHTML = r.figure;
       out.append(fig);
