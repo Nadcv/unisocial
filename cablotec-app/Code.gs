@@ -238,6 +238,7 @@ function doGet(e) {
   if (acao === 'listarInstrumentos') { try { organizarDriveAuto_(); } catch (eOrg) {} return respostaJson({ status: 'ok', itens: listarInstrumentos_() }); }
   if (acao === 'pastaMaquina') return respostaJson(obterPastaMaquina_(e.parameter.serie));
   if (acao === 'listarRNC') return respostaJson(listarRNC_());
+  if (acao === 'listarQualidadeGrupos') return respostaJson(listarQualidadeGrupos_());
   if (acao === 'listarRetiradas') return respostaJson(listarRetiradas_());
   if (acao === 'listarFases') return respostaJson(listarFases_());
   if (acao === 'painelTestes') return respostaJson(painelTestes_());
@@ -544,6 +545,8 @@ function doPostInterno_(e) {
         resposta = reenviarRNC_(dados);
       } else if (dados.acao === 'registarRNC') {
         resposta = registarRNC_(dados);
+      } else if (dados.acao === 'registarQualidadeGrupo') {
+        resposta = registarQualidadeGrupo_(dados);
       } else if (dados.acao === 'guardarFase') {
         resposta = guardarFase_(dados);
       } else if (dados.acao === 'lerValorFotoIA') {
@@ -7151,6 +7154,57 @@ function reenviarRNC_(d) {
 }
 function listarRNC_() {
   var fs = pastaApp_('NaoConformidades').getFilesByType('application/json'), l = [];
+  while (fs.hasNext()) { try { l.push(JSON.parse(fs.next().getBlob().getDataAsString())); } catch (e) {} }
+  l.sort(function (a, b) { return b.numero.localeCompare(a.numero); });
+  return { status: 'ok', itens: l.slice(0, 60) };
+}
+
+/**
+ * Verificacao rapida de qualidade de um grupo (amolgadelas/defeitos na
+ * chapa + parafusos em falta), com fotos - aba propria, independente da
+ * checklist de Grupos (que tambem tem estes 2 pontos, na pagina 4).
+ * Mesmo padrao de armazenamento do RNC: ficheiro JSON numa pasta da app,
+ * sem precisar de nenhuma Sheet nova.
+ */
+function registarQualidadeGrupo_(d) {
+  var serie = normalizarSerial_(d.serie);
+  var amolgadelas = String(d.amolgadelas || '').trim();
+  var parafusos = String(d.parafusos || '').trim();
+  if (!serie) return { status: 'erro', msg: 'Indique o número de série do grupo.' };
+  if (['OK', 'NA', 'NOK'].indexOf(amolgadelas) === -1 || ['OK', 'NA', 'NOK'].indexOf(parafusos) === -1) {
+    return { status: 'erro', msg: 'Preencha os dois resultados (OK/NA/NOK).' };
+  }
+  var fotos = Array.isArray(d.fotos) ? d.fotos : [];
+  if (!fotos.length) return { status: 'erro', msg: 'Tire ou escolha pelo menos uma foto.' };
+
+  var quem = tecnicoPorPinApp_(d.pin);
+  var numero = comLock_(function () {
+    var props = PropertiesService.getScriptProperties(), n = Number(props.getProperty('CONTADOR_QUALIDADE_GRUPO') || 0) + 1;
+    props.setProperty('CONTADOR_QUALIDADE_GRUPO', String(n));
+    return 'QG-' + ('000' + n).slice(-4);
+  });
+  var agora = Utilities.formatDate(new Date(), 'Europe/Lisbon', 'dd/MM/yyyy HH:mm');
+  var pastaFotos = pastaMaquinaSub_(serie, 'Qualidade (amolgadelas e parafusos)', true, 'grupo');
+  var fotosIds = fotos.map(function (f, i) {
+    var b = base64ParaBlob(f, numero + '_foto' + (i + 1));
+    return b ? pastaFotos.createFile(b).getId() : null;
+  }).filter(function (id) { return !!id; });
+
+  var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie,
+    amolgadelas: amolgadelas, parafusos: parafusos, observacoes: String(d.observacoes || '').slice(0, 1000), fotosIds: fotosIds };
+  guardarRegistoQualidadeGrupo_(reg);
+
+  if (amolgadelas === 'NOK' || parafusos === 'NOK') {
+    enviarAlertaWhatsapp_(EMPRESA + ': verificação de qualidade do grupo ' + serie + ' registou NÃO CONFORME.');
+  }
+  return { status: 'ok', numero: numero };
+}
+function guardarRegistoQualidadeGrupo_(reg) {
+  var pasta = pastaApp_('QualidadeGrupos'), it = pasta.getFilesByName(reg.numero + '.json');
+  if (it.hasNext()) it.next().setContent(JSON.stringify(reg)); else pasta.createFile(Utilities.newBlob(JSON.stringify(reg), 'application/json', reg.numero + '.json'));
+}
+function listarQualidadeGrupos_() {
+  var fs = pastaApp_('QualidadeGrupos').getFilesByType('application/json'), l = [];
   while (fs.hasNext()) { try { l.push(JSON.parse(fs.next().getBlob().getDataAsString())); } catch (e) {} }
   l.sort(function (a, b) { return b.numero.localeCompare(a.numero); });
   return { status: 'ok', itens: l.slice(0, 60) };

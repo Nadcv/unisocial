@@ -866,6 +866,7 @@
   <button type="button" class="botaoApp" id="botaoAppProducao">🏭 Produção</button>
   <button type="button" class="botaoApp" id="botaoAppChecklist">✅ Checklist</button>
   <button type="button" class="botaoApp" id="botaoAppEmbalamento">📦 Embalamento</button>
+  <button type="button" class="botaoApp" id="botaoAppQualidade">🔍 Qualidade</button>
   <button type="button" class="botaoApp" id="botaoAppInstrucoes" hidden>📘 Instruções</button>
   <button type="button" class="botaoApp" id="botaoAppDefinicoes" hidden>⚙️ Definições</button>
   <button type="button" class="botaoApp" id="botaoAlternarTema" hidden style="flex:0 0 auto;" aria-label="Alternar tema claro/escuro">🌙</button>
@@ -2597,6 +2598,66 @@
     <div class="linha-botoes">
       <button type="button" class="botao botao-verde botao-largo" id="botaoGerarFolhaEmbalamento">Gerar PDF</button>
     </div>
+  </div>
+</main>
+</div>
+
+<div id="secaoQualidade" hidden>
+<header>
+  <div class="marca">Cablotec</div>
+  <h1>Qualidade</h1>
+  <p>Verificação de amolgadelas e parafusos em falta nos grupos, com foto</p>
+</header>
+<main>
+  <div class="card">
+    <div class="card-titulo">Verificação de Qualidade do Grupo</div>
+    <div class="campo">
+      <label class="campo-label" for="qgNumeroSerie">Número de série do grupo</label>
+      <input type="text" id="qgNumeroSerie" placeholder="ex.: 5149" />
+    </div>
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-largo" id="botaoLerQRQualidade">📷 Ler código QR</button>
+    </div>
+
+    <div class="oknanok-item">
+      <div class="oknanok-rotulo">Qualidade - ausência de amolgadelas ou defeitos na chapa/estrutura</div>
+      <div class="oknanok-opcoes">
+        <label><input type="radio" name="qgAmolgadelas" value="OK" required /> OK</label>
+        <label><input type="radio" name="qgAmolgadelas" value="NA" /> NA</label>
+        <label><input type="radio" name="qgAmolgadelas" value="NOK" /> NOK</label>
+      </div>
+    </div>
+    <div class="oknanok-item">
+      <div class="oknanok-rotulo">Verificação de parafusos - ausência de parafusos em falta</div>
+      <div class="oknanok-opcoes">
+        <label><input type="radio" name="qgParafusos" value="OK" required /> OK</label>
+        <label><input type="radio" name="qgParafusos" value="NA" /> NA</label>
+        <label><input type="radio" name="qgParafusos" value="NOK" /> NOK</label>
+      </div>
+    </div>
+
+    <div style="height:10px"></div>
+    <label class="campo-label">Fotos <span class="ajuda" style="display:inline">(amolgadelas / parafusos em falta)</span></label>
+    <div class="botoes-foto">
+      <label class="botao-foto">📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="qgFotosCamera" /></label>
+      <label class="botao-foto">🖼️ Galeria<input type="file" accept="image/*" multiple id="qgFotosGaleria" /></label>
+    </div>
+    <div class="previews" id="qgFotosPreviews"></div>
+
+    <div class="campo">
+      <label class="campo-label" for="qgObservacoes">Observações (opcional)</label>
+      <textarea id="qgObservacoes" rows="3" placeholder="detalhes sobre o que foi encontrado..."></textarea>
+    </div>
+
+    <div class="linha-botoes">
+      <button type="button" class="botao botao-verde botao-largo" id="botaoGuardarQualidadeGrupo">Guardar</button>
+    </div>
+    <div class="estado" id="qgEstado"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-titulo">Últimas verificações</div>
+    <div id="qgLista" class="ajuda">A carregar...</div>
   </div>
 </main>
 </div>
@@ -7531,16 +7592,21 @@
   var secaoProducao = document.getElementById('secaoProducao');
   var secaoChecklist = document.getElementById('secaoChecklist');
   var secaoEmbalamento = document.getElementById('secaoEmbalamento');
+  var secaoQualidade = document.getElementById('secaoQualidade');
   var botaoRelatorios = document.getElementById('botaoAppRelatorios');
   var botaoProducao = document.getElementById('botaoAppProducao');
   var botaoChecklist = document.getElementById('botaoAppChecklist');
   var botaoEmbalamento = document.getElementById('botaoAppEmbalamento');
+  var botaoQualidade = document.getElementById('botaoAppQualidade');
 
   function mostrarApp(nome) {
     secaoRelatorios.hidden = nome !== 'relatorios';
     secaoProducao.hidden = nome !== 'producao';
     secaoChecklist.hidden = nome !== 'checklist';
     secaoEmbalamento.hidden = nome !== 'embalamento';
+    secaoQualidade.hidden = nome !== 'qualidade';
+    botaoQualidade.classList.toggle('ativo', nome === 'qualidade');
+    if (nome === 'qualidade' && window.carregarListaQualidadeGrupoGlobal) window.carregarListaQualidadeGrupoGlobal();
     botaoRelatorios.classList.toggle('ativo', nome === 'relatorios');
     botaoProducao.classList.toggle('ativo', nome === 'producao');
     botaoChecklist.classList.toggle('ativo', nome === 'checklist');
@@ -7560,6 +7626,7 @@
   botaoProducao.addEventListener('click', function () { mostrarApp('producao'); });
   botaoChecklist.addEventListener('click', function () { mostrarApp('checklist'); });
   botaoEmbalamento.addEventListener('click', function () { mostrarApp('embalamento'); });
+  botaoQualidade.addEventListener('click', function () { mostrarApp('qualidade'); });
   document.getElementById('botaoAppInstrucoes').addEventListener('click', function () { mostrarApp('instrucoes'); });
   document.getElementById('botaoAppDefinicoes').addEventListener('click', function () { mostrarApp('definicoes'); });
 
@@ -9292,6 +9359,125 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     });
     inp.click();
   });
+})();
+</script>
+
+<script>
+/* Aba "Qualidade": verificação rápida de amolgadelas/parafusos em falta
+   nos grupos, com fotos - independente da checklist de Grupos (que tem
+   os mesmos 2 pontos na página 4, mas dentro do fluxo completo de 8
+   páginas). */
+(function () {
+  var URL = window.__appsScriptUrl; if (!URL) return;
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var qgFotos = [];
+
+  function mostrarEstadoQualidade(texto, tipo) {
+    var el = $('qgEstado');
+    el.textContent = texto;
+    el.className = 'estado mostrar ' + tipo;
+  }
+  function esconderEstadoQualidade() {
+    $('qgEstado').className = 'estado';
+  }
+
+  function renderizarPreviewsQualidade() {
+    var container = $('qgFotosPreviews');
+    container.innerHTML = '';
+    qgFotos.forEach(function (base64, indice) {
+      var thumb = document.createElement('div');
+      thumb.className = 'thumb thumb-zoom';
+      thumb.innerHTML = '<img src="' + base64 + '" alt="" /><button type="button" aria-label="Remover">✕</button>';
+      thumb.querySelector('img').addEventListener('click', function () { abrirZoomFotoGlobal(base64); });
+      thumb.querySelector('button').addEventListener('click', function () {
+        qgFotos.splice(indice, 1);
+        renderizarPreviewsQualidade();
+      });
+      container.appendChild(thumb);
+    });
+  }
+
+  function aoEscolherFotosQualidade(ev) {
+    var ficheiros = Array.prototype.slice.call(ev.target.files || []);
+    if (!ficheiros.length) return;
+    mostrarEstadoQualidade('A processar fotografias...', 'info');
+    var textoMarcaAgua = construirTextoMarcaAguaGlobal($('qgNumeroSerie').value.trim(), 'qualidadeGrupo');
+    Promise.all(ficheiros.map(function (f) { return comprimirImagemGlobal(f, undefined, undefined, textoMarcaAgua); })).then(function (base64s) {
+      base64s.forEach(function (b64) { qgFotos.push(b64); });
+      if (base64s.length && window.lerEtiquetaParaCamposGlobal) {
+        // este formulário não tem campos de modelo - só tenta preencher o nº de série, se estiver vazio
+        window.lerEtiquetaParaCamposGlobal(base64s[0], 'grupo condensador', { serie: 'qgNumeroSerie' }, mostrarEstadoQualidade);
+      }
+      renderizarPreviewsQualidade();
+      esconderEstadoQualidade();
+      ev.target.value = '';
+    }).catch(function (erro) {
+      mostrarEstadoQualidade('Erro ao processar imagem: ' + erro.message, 'erro');
+    });
+  }
+  $('qgFotosCamera').addEventListener('change', aoEscolherFotosQualidade);
+  $('qgFotosGaleria').addEventListener('change', aoEscolherFotosQualidade);
+
+  $('botaoLerQRQualidade').addEventListener('click', function () {
+    abrirLeitorQR(function (texto) { $('qgNumeroSerie').value = texto; });
+  });
+
+  function valorRadioQg(nome) {
+    var el = document.querySelector('input[name="' + nome + '"]:checked');
+    return el ? el.value : '';
+  }
+
+  function limparFormularioQualidade() {
+    $('qgNumeroSerie').value = '';
+    document.querySelectorAll('input[name="qgAmolgadelas"], input[name="qgParafusos"]').forEach(function (r) { r.checked = false; });
+    $('qgObservacoes').value = '';
+    qgFotos = [];
+    renderizarPreviewsQualidade();
+  }
+
+  $('botaoGuardarQualidadeGrupo').addEventListener('click', function () {
+    var serie = $('qgNumeroSerie').value.trim();
+    var amolgadelas = valorRadioQg('qgAmolgadelas');
+    var parafusos = valorRadioQg('qgParafusos');
+    if (!serie) { mostrarEstadoQualidade('Indique o número de série do grupo.', 'erro'); return; }
+    if (!amolgadelas || !parafusos) { mostrarEstadoQualidade('Preencha os dois resultados (OK/NA/NOK).', 'erro'); return; }
+    if (!qgFotos.length) { mostrarEstadoQualidade('Tire ou escolha pelo menos uma foto.', 'erro'); return; }
+
+    var bt = $('botaoGuardarQualidadeGrupo');
+    bt.disabled = true;
+    mostrarEstadoQualidade('A guardar...', 'info');
+    var payload = { acao: 'registarQualidadeGrupo', serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
+      observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos };
+    if (window.pinAppAtual && window.pinAppAtual()) payload.pin = window.pinAppAtual();
+    fetch(URL, { method: 'POST', body: JSON.stringify(payload) })
+      .then(respostaParaJsonGlobal)
+      .then(function (d) {
+        if (d.status !== 'ok') throw new Error(d.msg || 'Erro desconhecido.');
+        mostrarEstadoQualidade('✔ ' + d.numero + ' guardado.', 'sucesso');
+        limparFormularioQualidade();
+        carregarListaQualidadeGrupo();
+      })
+      .catch(function (erro) { mostrarEstadoQualidade('❌ ' + erro.message, 'erro'); })
+      .finally(function () { bt.disabled = false; });
+  });
+
+  function carregarListaQualidadeGrupo() {
+    var lista = $('qgLista');
+    fetch(URL + '?action=listarQualidadeGrupos').then(respostaParaJsonGlobal).then(function (d) {
+      if (d.status !== 'ok' || !d.itens.length) { lista.textContent = 'Ainda sem verificações registadas.'; return; }
+      lista.innerHTML = d.itens.map(function (r) {
+        var cor = (r.amolgadelas === 'NOK' || r.parafusos === 'NOK') ? '#d93025' : '#1a7f37';
+        return '<div style="padding:8px 0;border-bottom:1px solid var(--cinza-borda)">' +
+          '<strong>' + esc(r.numero) + '</strong> — SN ' + esc(r.serie) + ' · ' + esc(r.criadoEm) +
+          '<br><span style="color:' + cor + '">Amolgadelas: ' + esc(r.amolgadelas) + ' · Parafusos: ' + esc(r.parafusos) + '</span>' +
+          (r.observacoes ? '<br>' + esc(r.observacoes) : '') +
+          '</div>';
+      }).join('');
+    }).catch(function () { lista.textContent = 'Sem ligação.'; });
+  }
+  window.carregarListaQualidadeGrupoGlobal = carregarListaQualidadeGrupo;
 })();
 </script>
 
