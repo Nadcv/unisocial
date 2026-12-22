@@ -6,6 +6,7 @@
 import type { Calc } from "./types.ts";
 import { type Cx, abs, add, cx, div, inv, mul, polar, showPolar } from "./complex.ts";
 import { chk, f, fx, plot, sample, u } from "./kit.ts";
+import { note, st } from "./steps.ts";
 
 const SQ3 = Math.sqrt(3);
 const MOTORS = [0.37, 0.55, 0.75, 1.1, 1.5, 2.2, 3, 4, 5.5, 7.5, 11, 15, 18.5, 22, 30, 37, 45, 55, 75, 90, 110, 132, 160, 200, 250, 315, 355, 400, 450, 500];
@@ -61,6 +62,15 @@ const slip: Calc = fx({
     );
     return {
       main: ["Escorregamento nominal", u(sn * 100, "%", 2)],
+      steps: [
+        st("Velocidade síncrona", "ns = 120 · f / p", "ns = 120 * f / p", { f: [n.f, "Hz"], p: Number(s.p) }, ns, "rpm"),
+        st("Escorregamento", "s = (ns − n) / ns", "s = (ns - n) / ns", { ns: [ns, "rpm"], n: [n.n, "rpm"] }, sn * 100, "%"),
+        st("Binário nominal", "T = P / ω, ω = 2π·n/60", "T = P / (2 * pi * n / 60)", { P: [n.P * 1000, "W"], n: [n.n, "rpm"] }, Tn, "N·m"),
+        st("Escorregamento crítico", "sk = sn · (λ + √(λ² − 1))", "sk = sn * (lam + sqrt(lam^2 - 1))", { sn, lam: n.lam }, sk * 100, "%"),
+        st("Binário de arranque (Kloss)", "T = 2·Tmax / (s/sk + sk/s), com s = 1", "Tst = 2 * Tmax / (1/sk + sk)", { Tmax: [Tmax, "N·m"], sk }, Tst, "N·m"),
+        st("Corrente nominal", "I = P / (√3 · U · cos φ · η)", "I = P / (sqrt(3) * U * cos * eta)", { P: [n.P * 1000, "W"], U: [n.U, "V"], cos: n.cos, eta: n.eta / 100 }, In, "A"),
+        note("Ponto de funcionamento", "Interseção T_motor(s) = T_carga(n) na zona estável (s < sk), resolvida por bisseção."),
+      ],
       rows: [
         ["Velocidade síncrona ns = 120·f/p", u(ns, "rpm", 0)],
         ["Frequência das correntes do rotor s·f", u(sn * n.f, "Hz", 2)],
@@ -114,6 +124,14 @@ const eqc: Calc = fx({
     const Pin = 3 * Uf * abs(I1) * Math.cos(Math.atan2(I1[1], I1[0]) * -1);
     return {
       main: ["Binário", u(Pag / ws, "N·m", 1)],
+      steps: [
+        st("Tensão por fase", s.conn === "Y" ? "Estrela: Uf = U / √3" : "Triângulo: Uf = U", s.conn === "Y" ? "Uf = U / sqrt(3)" : "Uf = U", { U: [n.U, "V"] }, Uf, "V"),
+        st("Impedância de entrada", "Z = R1 + jX1 + (jXm ∥ (R2'/s + jX2'))", "Z = Z1 + 1/(1/Zm + 1/Z2)", { "R2'/s": [n.R2 / sl, "Ω"], Xm: [n.Xm, "Ω"] }, abs(zin), "Ω"),
+        st("Corrente do estator", "I1 = Uf / Z", "I1 = Uf / Z", { Uf: [Uf, "V"], Z: [abs(zin), "Ω"] }, abs(I1), "A"),
+        st("Potência no entreferro", "Pag = 3 · I2² · R2' / s", "Pag = 3 * I2^2 * R2 / s", { I2: [I2, "A"], R2: [n.R2, "Ω"], s: sl }, Pag / 1000, "kW"),
+        st("Binário", "T = Pag / ωs, ωs = 4π·f / p", "T = Pag / ws", { Pag: [Pag, "W"], ws: [ws, "rad/s"] }, Pag / ws, "N·m"),
+        st("Potência útil", "Pmec = (1 − s) · Pag − perdas mecânicas e no ferro", "P = (1 - s) * Pag - Pfw", { s: sl, Pag: [Pag, "W"], Pfw: [n.Pfw, "W"] }, Pmec / 1000, "kW"),
+      ],
       rows: [
         ["Corrente de linha", u(abs(I1) * (s.conn === "D" ? SQ3 : 1), "A", 2)],
         ["Impedância de entrada", showPolar(zin, 3, "Ω")],
@@ -166,6 +184,12 @@ const starting: Calc = fx({
     const dipDOL = (100 * (SQ3 * n.U * Ia) / 1000) / (n.Scc + (SQ3 * n.U * Ia) / 1000);
     return {
       main: ["Corrente de arranque direto", u(Ia, "A", 0)],
+      steps: [
+        st("Corrente de arranque direto", "Ia = (Ia/In) · In", "Ia = k * In", { k: n.kI, In: [n.In, "A"] }, Ia, "A"),
+        st("Potência de arranque", "Sarr = √3 · U · Ia", "S = sqrt(3) * U * Ia", { U: [n.U, "V"], Ia: [Ia, "A"] }, (SQ3 * n.U * Ia) / 1000, "kVA"),
+        st("Cava de tensão (direto)", "ΔU ≈ Sarr / (Scc + Sarr)", "dU = S / (Scc + S)", { S: [(SQ3 * n.U * Ia) / 1000, "kVA"], Scc: [n.Scc, "kVA"] }, dipDOL, "%"),
+        note("Métodos de arranque", "Estrela-triângulo: I e T a 1/3. Autotransformador com tomada k: I e T a k². Arrancador suave com tensão k: I a k, T a k². Variador: I ≈ 1,5·In com binário nominal."),
+      ],
       rows,
       checks: [chk(dipDOL <= 10, "Arranque direto com cava ≤ 10 %.", "Arranque direto provoca cava > 10 %: use estrela-triângulo, arrancador suave ou variador.", "warn")],
       notes: ["Estrela-triângulo e autotransformador reduzem corrente e binário na mesma proporção (k²); o arrancador suave reduz a corrente em k e o binário em k². Cava ≈ Sarr/(Scc + Sarr)."],
@@ -197,6 +221,12 @@ const syncGen: Calc = fx({
     const P = (n.load / 100) * n.cos;
     return {
       main: ["Ângulo de carga δ", u(d, "°", 1)],
+      steps: [
+        st("Corrente (pu)", "I = carga ∠ ∓φ (atraso se sobre-excitado)", "I = load ∠ -acos(cos)", { load: n.load / 100, cos: n.cos }, n.load / 100, "pu"),
+        st("F.e.m. interna", "E = U + (Ra + jXs) · I (U = 1 pu)", "E = 1 + (Ra + jXs) * I", { Ra: n.Ra, Xs: n.Xs }, abs(E), "pu"),
+        st("Ângulo de carga", "δ = arg(E)", "d = atan2(Im E, Re E)", {}, d, "°"),
+        st("Potência máxima", "Pmáx = E · U / Xs (δ = 90°)", "Pmax = E / Xs", { E: abs(E), Xs: n.Xs }, Pmax * n.S, "MW"),
+      ],
       rows: [
         ["F.e.m. interna E", `${f(abs(E), 3)} pu · ${f((abs(E) * n.U) / SQ3, 2)} kV (fase)`],
         ["Corrente", u((n.load / 100) * (n.S * 1e6) / (SQ3 * n.U * 1000), "A", 0)],
@@ -239,6 +269,13 @@ const dcMotor: Calc = fx({
     const Rst = n.U / (n.Ist * n.Ia0) - n.Ra;
     return {
       main: ["Velocidade", u(speed, "rpm", 0)],
+      steps: [
+        st("Constante da máquina", "kΦ = (U − Ra·In) / n_nominal", "k = (U - Ra * In) / n0", { U: [n.U, "V"], Ra: [n.Ra, "Ω"], In: [n.Ia0, "A"], n0: [n.n0, "rpm"] }, k * 1000, "mV/rpm"),
+        st("F.c.e.m.", "E = U − Ra · Ia", "E = U - Ra * Ia", { U: [n.U, "V"], Ra: [n.Ra, "Ω"], Ia: [n.Ia, "A"] }, E, "V"),
+        st("Velocidade", "n = E / kΦ", "n = E / k", { E: [E, "V"], k: [k, "V/rpm"] }, speed, "rpm"),
+        st("Binário", "T = (60/2π) · kΦ · Ia", "T = 60/(2*pi) * k * Ia", { k: [k, "V/rpm"], Ia: [n.Ia, "A"] }, T, "N·m"),
+        st("Reóstato de arranque", "R = U / Iarr − Ra", "R = U / (k * In) - Ra", { U: [n.U, "V"], k: n.Ist, In: [n.Ia0, "A"], Ra: [n.Ra, "Ω"] }, Math.max(0, Rst), "Ω"),
+      ],
       rows: [["F.c.e.m. E = U − Ra·Ia", u(E, "V", 1)], ["Constante kΦ", `${f(k * 1000, 2)} mV/rpm`], ["Binário", u(T, "N·m", 1)], ["Potência útil", u(Pout / 1000, "kW", 2)], ["Rendimento", u((100 * Pout) / Pin, "%", 1)], ["Corrente de arranque direto", u(n.U / n.Ra, "A", 0)], ["Reóstato de arranque", u(Math.max(0, Rst), "Ω", 2)]],
       notes: ["n = (U − Ra·Ia)/(kΦ); T = kΦ·Ia (em N·m com kΦ em V·s/rad)."],
     };
@@ -270,6 +307,13 @@ const pumpFan: Calc = fx({
     const mot = MOTORS.find((x) => x >= need) ?? need;
     return {
       main: ["Motor a escolher", `${String(mot).replace(".", ",")} kW`],
+      steps: [
+        s.type === "pump" ? st("Potência hidráulica", "P = ρ · g · Q · H", "P = rho * g * Q * H", { rho: [n.rho, "kg/m³"], g: [9.81, "m/s²"], Q: [n.Q / 3600, "m³/s"], H: [n.H, "m"] }, Ph / 1000, "kW")
+        : s.type === "fan" ? st("Potência aerodinâmica", "P = Q · Δp", "P = Q * dp", { Q: [n.Q / 3600, "m³/s"], dp: [n.dp, "Pa"] }, Ph / 1000, "kW")
+        : st("Potência de elevação", "P = m · g · v", "P = m * g * v", { m: [n.m, "kg"], g: [9.81, "m/s²"], v: [n.v, "m/s"] }, Ph / 1000, "kW"),
+        st("Potência no veio", "Pveio = P / η", "Ps = P / eta", { P: [Ph / 1000, "kW"], eta: n.eta / 100 }, Ps / 1000, "kW"),
+        st("Com margem", "P = Pveio · (1 + margem) → motor normalizado imediatamente acima", "P = Ps * (1 + m)", { Ps: [Ps / 1000, "kW"], m: n.margin / 100 }, need, "kW"),
+      ],
       rows: [["Potência útil (hidráulica / ar / elevação)", u(Ph / 1000, "kW", 2)], ["Potência no veio", u(Ps / 1000, "kW", 2)], ["Com margem", u(need, "kW", 2)]],
       notes: ["Bomba: P = ρ·g·Q·H/η; ventilador: P = Q·Δp/η; elevação: P = m·g·v/η."],
     };
@@ -298,6 +342,12 @@ const affinity: Calc = fx({
     const save = (Pthr - P2) * n.h;
     return {
       main: ["Potência a " + f(n.r, 0) + " %", u(P2, "kW", 2)],
+      steps: [
+        st("Caudal", "Q2 = Q1 · (n2/n1)", "Q2 = Q1 * r", { Q1: [n.Q1, "m³/h"], r }, n.Q1 * r, "m³/h"),
+        st("Altura", "H2 = H1 · (n2/n1)²", "H2 = H1 * r^2", { H1: [n.H1, "m"], r }, n.H1 * r * r, "m"),
+        st("Potência", "P2 = P1 · (n2/n1)³", "P2 = P1 * r^3", { P1: [n.P1, "kW"], r }, P2, "kW"),
+        st("Energia poupada", "E = (P_estrangulamento − P2) · horas", "E = (Pthr - P2) * h", { Pthr: [Pthr, "kW"], P2: [P2, "kW"], h: [n.h, "h"] }, save, "kWh"),
+      ],
       rows: [["Caudal", u(n.Q1 * r, "m³/h", 1)], ["Altura", u(n.H1 * r * r, "m", 1)], ["Potência com estrangulamento (aprox.)", u(Pthr, "kW", 2)], ["Energia poupada por ano", u(save, "kWh", 0)], ["Poupança anual", u(save * n.price, "€", 0)]],
       figure: plot([{ pts: sample((x) => n.P1 * (x / 100) ** 3, 30, 100), label: "Com variador" }, { pts: sample((x) => n.P1 * (0.55 + 0.45 * x / 100), 30, 100), label: "Estrangulamento", dash: true }], { xlab: "Caudal (%)", ylab: "kW", marks: [[n.r, P2, f(P2, 1) + " kW"]] }),
       notes: ["Leis de semelhança: Q2/Q1 = n2/n1; H2/H1 = (n2/n1)²; P2/P1 = (n2/n1)³ (sem altura estática)."],
@@ -325,6 +375,12 @@ const ieClass: Calc = fx({
     const save = (E1 - E2) * n.price;
     return {
       main: ["Poupança anual", u(save, "€", 0)],
+      steps: [
+        st("Energia do motor atual", "E1 = P / η1 · horas", "E1 = P / e1 * h", { P: [n.P, "kW"], e1: n.e1 / 100, h: [n.h, "h"] }, E1, "kWh"),
+        st("Energia do motor novo", "E2 = P / η2 · horas", "E2 = P / e2 * h", { P: [n.P, "kW"], e2: n.e2 / 100, h: [n.h, "h"] }, E2, "kWh"),
+        st("Poupança", "(E1 − E2) · preço", "S = (E1 - E2) * price", { E1: [E1, "kWh"], E2: [E2, "kWh"], price: [n.price, "€/kWh"] }, save, "€"),
+        st("Retorno", "anos = diferença de preço / poupança anual", "t = cost / S", { cost: [n.cost, "€"], S: [save, "€"] }, save > 0 ? n.cost / save : NaN, "anos"),
+      ],
       rows: [["Energia atual", u(E1, "kWh", 0)], ["Energia com o novo", u(E2, "kWh", 0)], ["Energia poupada", u(E1 - E2, "kWh", 0)], ["Retorno do investimento", save > 0 ? u(n.cost / save, "anos", 1) : "—"], ["CO₂ evitado (0,15 kg/kWh)", u(((E1 - E2) * 0.15) / 1000, "t/ano", 2)]],
     };
   },

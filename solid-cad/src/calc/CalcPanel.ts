@@ -48,10 +48,13 @@ import { exercisesCalc } from "./exercises.ts";
 import { oscilloscope } from "./scope.ts";
 import { graphWidget, scopeWidget, type Widget } from "./widgets.ts";
 import { QUANT_CALCS } from "./quantum.ts";
+import { SOLAR_HOURLY_CALCS } from "./solarHourly.ts";
+import { SUBPROT_TRAY_CALCS } from "./subProtTray.ts";
+import { PT_CALCS } from "./ptRules.ts";
 import { pvDesign } from "./pvDesign.ts";
 import { EE_ADV_CALCS } from "./eeAdv.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS] as Calc[]).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -227,6 +230,15 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       if (r.files.length > 1)
         fb.append(h("button", { class: "btn primary", onclick: () => r.files!.forEach((fl, i) => setTimeout(() => download(fl.name, fl.text, fl.mime ?? "text/plain"), i * 250)) }, "Descarregar todos"));
       out.append(fb);
+    }
+    if (r.docs?.length) {
+      const db = h("div", { class: "calc-files" }, h("span", {}, "Abrir no projeto:"));
+      for (const dc of r.docs)
+        db.append(h("button", { class: "btn primary", onclick: () => {
+          window.dispatchEvent(new CustomEvent("solidcad:open-doc", { detail: dc.make() }));
+          (document.querySelector(".modal-title .x") as HTMLElement | null)?.click();
+        } }, dc.label));
+      out.append(db);
     }
     if (r.figure && !calc.widget && !figFirst) {
       const fig = h("div", { class: "calc-fig" });

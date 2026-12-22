@@ -8,6 +8,7 @@
 import type { Calc } from "./types.ts";
 import { type Cx, abs, add, cx, div, mul, polar, showPolar, sub, scale } from "./complex.ts";
 import { chk, drawing, dtext, f, fx, plot, sample, u } from "./kit.ts";
+import { note, st } from "./steps.ts";
 
 const SQ3 = Math.sqrt(3);
 const MU0 = 4e-7 * Math.PI;
@@ -80,6 +81,15 @@ const scCalc: Calc = fx({
     const r = shortCircuit(n as unknown as ScInput);
     return {
       main: ["Ik″ trifásica", `${f(r.Ik3 / 1000, 2)} kA`],
+      steps: [
+        st("Impedância da rede", "Zq = c · Un² / S″kQ", "Zq = c * U^2 / Sq", { c: n.c, U: [n.Un * 1000, "V"], Sq: [n.Sq * 1e6, "VA"] }, abs(r.zq), "Ω"),
+        ...(n.St > 0 ? [st("Impedância do transformador", "ZT = uk · Un² / SrT, corrigida por KT = 0,95·c / (1 + 0,6·xT)", "ZT = KT * uk/100 * U^2 / St", { KT: r.KT, uk: [n.uk, "%"], U: [n.Un * 1000, "V"], St: [n.St * 1e6, "VA"] }, abs(r.zt), "Ω")] : []),
+        st("Impedância da linha", "ZL = (r + jx) · ℓ", "ZL = sqrt(r^2 + x^2) * L", { r: n.r1, x: n.x1, L: [n.Ll, "km"] }, abs(r.zl), "Ω"),
+        st("Corrente de curto-circuito trifásica", "IEC 60909: Ik″ = c · Un / (√3 · |Zk|)", "Ik = c * U / (sqrt(3) * Zk)", { c: n.c, U: [n.Un * 1000, "V"], Zk: [abs(r.z), "Ω"] }, r.Ik3 / 1000, "kA"),
+        st("Fator de pico", "κ = 1,02 + 0,98 · e^(−3·R/X)", "k = 1.02 + 0.98 * exp(-3 * RX)", { RX: r.rx }, r.kappa),
+        st("Corrente de pico", "ip = κ · √2 · Ik″", "ip = k * sqrt(2) * Ik", { k: r.kappa, Ik: [r.Ik3 / 1000, "kA"] }, r.ip / 1000, "kA"),
+        st("Curto-circuito bifásico", "Ik2″ = (√3/2) · Ik″", "Ik2 = sqrt(3)/2 * Ik", { Ik: [r.Ik3 / 1000, "kA"] }, r.Ik2 / 1000, "kA"),
+      ],
       rows: [
         ["Impedância da rede Zq", `${f(abs(r.zq), 4)} Ω`],
         ["Impedância do transformador ZT (corrigida, KT " + f(r.KT, 3) + ")", `${f(abs(r.zt), 4)} Ω`],
@@ -120,6 +130,11 @@ const perUnit: Calc = fx({
     const znew = n.zpu * (n.Ueq / n.Ub) ** 2 * (n.Sb / n.Seq);
     return {
       main: ["Impedância na base do sistema", `${f(znew, 4)} pu`],
+      steps: [
+        st("Impedância de base", "Zb = Ub² / Sb", "Zb = Ub^2 / Sb", { Ub: [n.Ub, "kV"], Sb: [n.Sb, "MVA"] }, Zb, "Ω"),
+        st("Corrente de base", "Ib = Sb / (√3 · Ub)", "Ib = Sb / (sqrt(3) * Ub)", { Sb: [n.Sb * 1e6, "VA"], Ub: [n.Ub * 1000, "V"] }, Ib, "A"),
+        st("Mudança de base", "z_novo = z_velho · (U_velho / U_novo)² · (S_novo / S_velho)", "z = zpu * (Ueq / Ub)^2 * (Sb / Seq)", { zpu: n.zpu, Ueq: [n.Ueq, "kV"], Ub: [n.Ub, "kV"], Sb: [n.Sb, "MVA"], Seq: [n.Seq, "MVA"] }, znew, "pu"),
+      ],
       rows: [["Impedância de base Zb = Ub²/Sb", u(Zb, "Ω", 3)], ["Corrente de base", u(Ib, "A", 1)], ["Em ohms", u(znew * Zb, "Ω", 3)]],
       notes: ["z_novo = z_velho · (U_velho/U_novo)² · (S_novo/S_velho)."],
     };
@@ -160,6 +175,14 @@ const trafo: Calc = fx({
     const fig = plot([{ pts: sample((x) => { const P = n.Sn * 1000 * x * n.cos; return (100 * P) / (P + n.P0 + x * x * n.Pk); }, 0.05, 1.25), label: "Rendimento (%)" }].map((s) => ({ ...s, pts: s.pts.map(([x, y]) => [x * 100, y] as [number, number]) })), { xlab: "Carga (%)", ylab: "η (%)", ymin: Math.floor(eta * 100 - 2), vlines: [[aopt * 100, "η máx."]] });
     return {
       main: ["Rendimento", `${f(eta * 100, 2)} %`],
+      steps: [
+        st("Potência útil", "P = S · carga · cos φ", "P = S * a * cos", { S: [n.Sn * 1000, "VA"], a, cos: n.cos }, Pout, "W"),
+        st("Perdas à carga", "Pperdas = P0 + a² · Pk", "Pl = P0 + a^2 * Pk", { P0: [n.P0, "W"], a, Pk: [n.Pk, "W"] }, Pl, "W"),
+        st("Rendimento", "η = P / (P + Pperdas)", "eta = P / (P + Pl)", { P: [Pout, "W"], Pl: [Pl, "W"] }, eta * 100, "%"),
+        st("Componentes de uk", "ur = Pk / Sn; ux = √(uk² − ur²)", "ux = sqrt(uk^2 - ur^2)", { uk: [n.uk, "%"], ur: [ur, "%"] }, ux, "%"),
+        st("Regulação", "ΔU% ≈ a·(ur·cos φ + ux·sin φ) + a²·(ux·cos φ − ur·sin φ)²/200", "dU = a*(ur*cos + ux*sin) + a^2*(ux*cos - ur*sin)^2/200", { a, ur, ux, cos: n.cos, sin }, reg, "%"),
+        st("Carga de rendimento máximo", "Perdas em vazio = perdas em carga ⇒ a = √(P0 / Pk)", "a = sqrt(P0 / Pk)", { P0: [n.P0, "W"], Pk: [n.Pk, "W"] }, aopt * 100, "%"),
+      ],
       rows: [
         ["Corrente primária / secundária nominal", `${f((n.Sn * 1000) / (SQ3 * n.U1 * 1000), 2)} A · ${f((n.Sn * 1000) / (SQ3 * n.U2 * 1000), 1)} A`],
         ["Perdas totais à carga", u(Pl, "W", 0)],
@@ -200,6 +223,11 @@ const trafoParallel: Calc = fx({
     const maxS = Math.min(...T.map((t) => (t.S * w) / (t.S / t.uk)));
     return {
       main: ["Carga máxima sem sobrecarga", u(maxS, "kVA", 0)],
+      steps: [
+        st("Soma das admitâncias relativas", "W = Σ Sni / uki", "W = Σ S/uk", Object.fromEntries(T.map((t) => [`S${t.k}/uk${t.k}`, t.S / t.uk])), w),
+        ...share.map((t) => st(`Carga de T${t.k}`, "Si = S · (Sni / uki) / W", "Si = S * (Sn / uk) / W", { S: [n.S, "kVA"], Sn: [t.S, "kVA"], uk: [t.uk, "%"], W: w }, t.load, "kVA")),
+        st("Carga máxima", "O primeiro a chegar a 100 % limita: Smáx = min(Sni · W / (Sni / uki))", "Smax = min(Sn * W / (Sn / uk))", {}, maxS, "kVA"),
+      ],
       rows: share.map((t) => [`T${t.k}`, `${f(t.load, 0)} kVA (${f((100 * t.load) / t.S, 1)} %)`] as [string, string]),
       checks: share.map((t) => chk(t.load <= t.S * 1.0001, `T${t.k} dentro da potência nominal.`, `T${t.k} sobrecarregado.`)),
       notes: ["Si = S·(Sni/uki)/Σ(Snj/ukj). Condições de paralelo: mesmas tensões e índice horário; uk com diferença ≤ 10 %; razão de potências ≤ 3:1."],
@@ -274,6 +302,15 @@ const lineCalc: Calc = fx({
     const eta = n.P > 0 ? (n.P * 1e6) / Ss[0] : NaN;
     return {
       main: ["Tensão necessária no início", `${f((abs(Vs) * SQ3) / 1000, 2)} kV`],
+      steps: [
+        st("Distância média geométrica", "DMG = ∛(d12 · d23 · d31)", "DMG = cbrt(d12 * d23 * d31)", { d12: [n.d12, "m"], d23: [n.d23, "m"], d31: [n.d31, "m"] }, p.gmd, "m"),
+        st("Indutância por km", "L = 2·10⁻⁷ · ln(DMG / RMG) H/m (RMG = 0,809·r, feixe equivalente)", "L = 2e-7 * ln(DMG / RMG)", { DMG: [p.gmd, "m"] }, p.L, "mH/km"),
+        st("Reatância por km", "X = 2π·f·L", "X = 2 * pi * f * L", { f: [n.freq, "Hz"], L: [p.L / 1000, "H/km"] }, p.X, "Ω/km"),
+        st("Capacidade por km", "C = 2π·ε0 / ln(DMG / r)", "C = 2 * pi * e0 / ln(DMG / r)", { DMG: [p.gmd, "m"] }, p.C, "nF/km"),
+        st("Impedância característica", "Zc = √(z / y)", "Zc = sqrt(z / y)", { z: [abs(z), "Ω/km"], y: [abs(y), "S/km"] }, abs(Zc), "Ω"),
+        st("Potência natural", "SIL = U² / Zc", "SIL = U^2 / Zc", { U: [n.U, "kV"], Zc: [abs(Zc), "Ω"] }, SIL, "MW"),
+        st("Tensão no início (linha longa)", "Vs = Vr · cosh(γℓ) + Zc · Ir · sinh(γℓ), γ = √(z·y)", "Vs = Vr*cosh(gl) + Zc*Ir*sinh(gl)", { Vr: [abs(Vr) / 1000, "kV"], Ir: [abs(Ir), "A"], "|γℓ|": abs(gl) }, (abs(Vs) * SQ3) / 1000, "kV (composta)"),
+      ],
       rows: [
         ["R (a 20 °C) / X por km", `${f(p.R, 4)} Ω · ${f(p.X, 4)} Ω`],
         ["L / C por km", `${f(p.L, 3)} mH · ${f(p.C, 2)} nF`],
@@ -367,6 +404,15 @@ const sag: Calc = fx({
     );
     return {
       main: [`Flecha a ${f(n.t2, 0)} °C`, u(f2, "m", 2)],
+      steps: [
+        st("Peso próprio por metro", "w = massa por metro · g", "w = m * g", { m: [c.w, "kg/m"], g: [g, "m/s²"] }, w1, "N/m"),
+        st("Carga com gelo e vento", "w2 = √((w + wgelo)² + wvento²); wvento = pressão · (d + 2·e)", "w2 = sqrt((w + wi)^2 + ww^2)", { w: [w1, "N/m"], wi: [iceW, "N/m"], ww: [windW, "N/m"] }, w2, "N/m"),
+        st("Tração de referência", "H1 = % · carga de rotura", "H1 = pct * RTS", { pct: n.pct / 100, RTS: [c.rts * 1000, "N"] }, H1 / 1000, "kN"),
+        note("Equação de mudança de estado", "H2² · [H2 − H1 + E·A·α·(t2 − t1) + E·A·w1²·L² / (24·H1²)] = E·A·w2²·L² / 24, resolvida pelo método de Newton."),
+        st("Tração à temperatura de cálculo", "Solução da equação de mudança de estado", "H2", { t2: [n.t2, "°C"] }, H2 / 1000, "kN"),
+        st("Flecha (catenária)", "f = (H/w) · (cosh(w·L / (2H)) − 1)", "f = H / w * (cosh(w * L / (2 * H)) - 1)", { H: [H2, "N"], w: [w2, "N/m"], L: [n.span, "m"] }, f2, "m"),
+        st("Altura ao solo a meio vão", "h = altura dos apoios − flecha", "h = hs - f", { hs: [n.hs, "m"], f: [f2, "m"] }, ground, "m"),
+      ],
       rows: [
         ["Peso próprio / carga total no estado de cálculo", `${f(w1, 2)} · ${f(w2, 2)} N/m`],
         ["Tração horizontal de referência", u(H1 / 1000, "kN", 2)],
@@ -415,6 +461,12 @@ const corona: Calc = fx({
     const P = Vp > Vd ? ((241 / delta) * (n.freq + 25) * Math.sqrt(r / (n.D * 100)) * (Vp - Vd) ** 2 * 1e-5) : 0; // kW/km/fase
     return {
       main: ["Tensão crítica disruptiva (fase)", u(Vd, "kV", 1)],
+      steps: [
+        st("Densidade relativa do ar", "δ = 3,92 · p / (273 + t), p em cmHg", "d = 3.92 * p / (273 + t)", { p: [n.p, "cmHg"], t: [n.t, "°C"] }, delta),
+        st("Tensão crítica disruptiva (Peek)", "Vd = 21,1 · m0 · δ · r · ln(D / r) [· 0,8 com chuva], r em cm", "Vd = 21.1 * m0 * d * r * ln(D / r) * k", { m0: n.m0, d: delta, r: [r, "cm"], D: [n.D * 100, "cm"], k }, Vd, "kV"),
+        st("Tensão simples de serviço", "V = U / √3", "V = U / sqrt(3)", { U: [n.U, "kV"] }, Vp, "kV"),
+        st("Perdas por coroa", "P = 241/δ · (f + 25) · √(r/D) · (V − Vd)² · 10⁻⁵ kW/km/fase (0 se V < Vd)", "P = 3 * 241/d * (f+25) * sqrt(r/D) * (V-Vd)^2 * 1e-5", { d: delta, f: [n.freq, "Hz"], V: [Vp, "kV"], Vd: [Vd, "kV"] }, 3 * P, "kW/km"),
+      ],
       rows: [["Densidade relativa do ar δ", f(delta, 3)], ["Tensão crítica visual (fase)", u(Vv, "kV", 1)], ["Tensão simples de serviço", u(Vp, "kV", 1)], ["Perdas por coroa (3 fases)", u(3 * P, "kW/km", 3)]],
       checks: [chk(Vp < Vd, "Sem efeito de coroa nestas condições.", "Há efeito de coroa: use condutor maior ou feixe de condutores.", "warn")],
       notes: ["Peek: Vd = 21,1·m0·δ·r·ln(D/r) kV (r em cm); P = 241/δ·(f+25)·√(r/D)·(V−Vd)²·10⁻⁵ kW/km/fase."],
@@ -447,6 +499,12 @@ const mvDrop: Calc = fx({
     const Mmax = (n.max / 100) * n.U * n.U / (n.r + n.x * Math.tan(Math.acos(n.cos))); // MW·km
     return {
       main: ["Queda de tensão", u(dU, "%", 2)],
+      steps: [
+        st("Potência reativa", "Q = P · tan φ", "Q = P * tan(acos(cos))", { P: [n.P, "MW"], cos: n.cos }, Q, "Mvar"),
+        st("Queda de tensão", "ΔU% ≈ (R·P + X·Q) / U² × 100 (P em MW, Q em Mvar, U em kV)", "dU = (R*P + X*Q) / U^2 * 100", { R: [R, "Ω"], P: [n.P, "MW"], X: [X, "Ω"], Q: [Q, "Mvar"], U: [n.U, "kV"] }, dU, "%"),
+        st("Corrente", "I = P / (√3 · U · cos φ)", "I = P / (sqrt(3) * U * cos)", { P: [n.P * 1e6, "W"], U: [n.U * 1000, "V"], cos: n.cos }, I, "A"),
+        st("Perdas Joule", "Pp = 3 · R · I²", "Pp = 3 * R * I^2", { R: [R, "Ω"], I: [I, "A"] }, Ploss / 1000, "kW"),
+      ],
       rows: [["Corrente", u(I, "A", 1)], ["Q", u(Q, "Mvar", 2)], ["Perdas Joule", u(Ploss / 1000, "kW", 1)], ["Perdas em %", u((Ploss / (n.P * 1e6)) * 100, "%", 2)], ["Momento elétrico máximo (P·L)", u(Mmax, "MW·km", 1)]],
       checks: [chk(dU <= n.max, `Queda ≤ ${f(n.max, 1)} %.`, `Queda acima de ${f(n.max, 1)} %.`)],
       notes: ["ΔU% ≈ (R·P + X·Q)/U² × 100 (P em MW, Q em Mvar, U em kV)."],
@@ -483,6 +541,12 @@ const shuntReactor: Calc = fx({
     const Xr = (n.U ** 2) / Qr; // Ω por fase (estrela)
     return {
       main: ["Reatância a instalar", u(Qr, "Mvar", 1)],
+      steps: [
+        st("Potência reativa capacitiva da linha", "Qc = U² · ω · C · ℓ", "Qc = U^2 * w * C * L", { U: [n.U, "kV"], w: [w, "rad/s"], C: [n.C * 1e-9, "F/km"], L: [n.L, "km"] }, Qc, "Mvar"),
+        st("Reatância a instalar", "Qr = Qc · grau de compensação", "Qr = Qc * k", { Qc: [Qc, "Mvar"], k: n.comp / 100 }, Qr, "Mvar"),
+        st("Reatância por fase", "X = U² / Qr", "X = U^2 / Qr", { U: [n.U, "kV"], Qr: [Qr, "Mvar"] }, Xr, "Ω"),
+        st("Efeito de Ferranti sem compensação", "Ur / Us = 1 / cos(β·ℓ), β = ω·√(L·C)", "k = 1 / cos(b * L)", { b: [beta, "rad/km"], L: [n.L, "km"] }, fer),
+      ],
       rows: [
         ["Potência reativa gerada pela linha", u(Qc, "Mvar", 2)],
         ["Reatância por fase (estrela)", u(Xr, "Ω", 0)],
@@ -521,6 +585,12 @@ const harmonics: Calc = fx({
     const near = H.find(([h]) => Math.abs(h - hr) < 0.6);
     return {
       main: ["THDi", u(thd, "%", 1)],
+      steps: [
+        st("Distorção harmónica total", "THDi = √(Σ (Ih / I1)²)", "THD = sqrt(Σ (Ih/I1)^2)", Object.fromEntries(H.map(([h, p]) => [`I${h}/I1`, p / 100])), thd, "%"),
+        st("Corrente eficaz", "I = I1 · √(1 + Σ (Ih/I1)²)", "I = I1 * sqrt(1 + Σ)", { I1: [n.I1, "A"], "Σ": sum2 }, Irms, "A"),
+        st("Fator K", "K = Σ (h · Ih/I)² — carga extra no transformador pelas correntes de Foucault", "K = (1 + Σ (h*Ih/I1)^2) / (1 + Σ (Ih/I1)^2)", {}, K),
+        st("Ordem de ressonância paralela", "h = √(Scc / Qc)", "h = sqrt(Scc / Qc)", { Scc: [n.Scc * 1000, "kVA"], Qc: [n.Qc, "kvar"] }, hr),
+      ],
       rows: [["Corrente eficaz total", u(Irms, "A", 1)], ["Fator K", f(K, 2)], ["Ordem de ressonância paralelo h = √(Scc/Qc)", f(hr, 2)], ["Frequência de sintonia do filtro", Number.isFinite(htun) ? `${f(htun, 2)} (${f(50 * htun, 0)} Hz)` : "sem filtro"]],
       checks: [
         chk(thd <= 8, "THDi ≤ 8 %.", "THDi elevada: considerar filtros.", "warn"),
@@ -608,6 +678,15 @@ const grid: Calc = fx({
     items.push(dtext(n.Lx / 2, -n.Ly * 0.07, `${f(n.Lx, 0)} × ${f(n.Ly, 0)} m · malha ${f(n.D, 1)} m · ${n.nr} varetas`, n.Lx / 28));
     return {
       main: ["Tensão de malha (toque) Em", `${f(g.Em, 0)} V  ≤  ${f(g.Et, 0)} V admissível`],
+      steps: [
+        st("Fator da camada superficial", "Cs = 1 − 0,09·(1 − ρ/ρs) / (2·hs + 0,09)", "Cs = 1 - 0.09 * (1 - rho/rhos) / (2*hs + 0.09)", { rho: [n.rho, "Ω·m"], rhos: [n.rhos, "Ω·m"], hs: [n.hs, "m"] }, g.Cs),
+        st("Tensão de toque admissível", `IEEE 80: Et = (1000 + 1,5·Cs·ρs) · ${s.w === "70" ? "0,157" : "0,116"} / √t (${s.w} kg)`, "Et = (1000 + 1.5*Cs*rhos) * k / sqrt(t)", { Cs: g.Cs, rhos: [n.rhos || n.rho, "Ω·m"], t: [n.tf, "s"] }, g.Et, "V"),
+        st("Tensão de passo admissível", "Es = (1000 + 6·Cs·ρs) · k / √t", "Es = (1000 + 6*Cs*rhos) * k / sqrt(t)", { Cs: g.Cs, rhos: [n.rhos || n.rho, "Ω·m"], t: [n.tf, "s"] }, g.Es, "V"),
+        st("Resistência da malha (Sverak)", "Rg = ρ · [1/LT + 1/√(20A) · (1 + 1/(1 + h·√(20/A)))]", "Rg = rho * (1/LT + 1/sqrt(20*A) * (1 + 1/(1 + h*sqrt(20/A))))", { rho: [n.rho, "Ω·m"], LT: [g.LC + g.LR, "m"], A: [n.Lx * n.Ly, "m²"], h: [n.h, "m"] }, g.Rg, "Ω"),
+        st("Elevação de potencial", "GPR = IG · Rg", "GPR = Ig * Rg", { Ig: [n.Ig, "A"], Rg: [g.Rg, "Ω"] }, g.GPR, "V"),
+        st("Tensão de malha", "Em = ρ · Km · Ki · IG / LM", "Em = rho * Km * Ki * Ig / LM", { rho: [n.rho, "Ω·m"], Km: g.Km, Ki: g.Ki, Ig: [n.Ig, "A"] }, g.Em, "V"),
+        st("Secção do condutor", "A[kcmil] = I[kA] · Kf · √tc; 1 kcmil = 0,5067 mm²", "A = If * Kf * sqrt(t) * 0.5067", { If: [n.If, "kA"], Kf: n.mat, t: [n.tf, "s"] }, Amm, "mm²"),
+      ],
       rows: [
         ["Fator da camada superficial Cs", f(g.Cs, 3)],
         ["Tensão de toque admissível", u(g.Et, "V", 0)],
@@ -677,6 +756,12 @@ const lps: Calc = fx({
     items.push(dtext(0, -R * 0.12, `Esfera R = ${R} m · raio protegido ao solo ${f(r0, 1)} m`, R * 0.07));
     return {
       main: ["Raio da esfera rolante", `${R} m`],
+      steps: [
+        note("Classe de proteção", `EN 62305-3, classe ${["I", "II", "III", "IV"][k]}: esfera de ${R} m, malha ${mesh} × ${mesh} m, descidas a cada ${down} m (valores da norma).`),
+        st("Número de descidas", "n = ⌈perímetro / distância entre descidas⌉ (mínimo 2)", "n = ceil(P / d)", { P: [per, "m"], d: [down, "m"] }, nd),
+        st("Distância de separação", "s = ki · kc · l / km", "s = ki * kc * l / km", { ki, kc, l: [n.l, "m"], km: Number(s.km) }, sep, "m"),
+        st("Raio protegido por uma haste", "r = √(h·(2R − h)) − √(hx·(2R − hx))", "r = sqrt(h*(2R-h)) - sqrt(hx*(2R-hx))", { h: [Math.min(n.hr, R), "m"], R: [R, "m"], hx: [n.hx, "m"] }, rx, "m"),
+      ],
       rows: [
         ["Malha de captação máxima", `${mesh} × ${mesh} m`],
         ["Distância entre descidas", `${down} m`],
@@ -719,6 +804,13 @@ const arrester: Calc = fx({
     const m = n.Ulwv / Upl;
     return {
       main: ["Tensão estipulada Ur", `${f(UrS, 0)} kV`],
+      steps: [
+        st("Tensão de funcionamento contínuo", s.earth === "solid" ? "Neutro à terra: Uc ≥ Um / √3" : "Neutro isolado: Uc ≥ Um", s.earth === "solid" ? "Uc = Um / sqrt(3)" : "Uc = Um", { Um: [n.Um, "kV"] }, Uc, "kV"),
+        st("Sobretensão temporária", "Ue = ke · Um / √3", "Ue = ke * Um / sqrt(3)", { ke, Um: [n.Um, "kV"] }, Ue, "kV"),
+        st("Tensão estipulada", "Ur ≥ máx(Uc / 0,8; Ue / T(t)) → valor normalizado acima", "Ur = max(Uc / 0.8, Ue / T)", { Uc: [Uc, "kV"], Ue: [Ue, "kV"], T: n.T }, Ur, "kV"),
+        st("Nível de proteção", "Upl = Ur · (Upl/Ur)", "Upl = Ur * k", { Ur: [UrS, "kV"], k: n.ratio }, Upl, "kV"),
+        st("Margem de proteção", "m = LIWV / Upl (≥ 1,2; recomendado ≥ 1,4)", "m = LIWV / Upl", { LIWV: [n.Ulwv, "kV"], Upl: [Upl, "kV"] }, m),
+      ],
       rows: [["Uc mínima", u(Uc, "kV", 1)], ["Sobretensão temporária Ue = ke·Um/√3", u(Ue, "kV", 1)], ["Ur calculada", u(Ur, "kV", 1)], ["Nível de proteção Upl", u(Upl, "kV", 0)], ["Margem LIWV / Upl", f(m, 2)]],
       checks: [chk(m >= 1.4, "Margem ≥ 1,4: boa proteção mesmo com alguma distância.", m >= 1.2 ? "Margem entre 1,2 e 1,4: instalar o descarregador muito perto do equipamento." : "Margem < 1,2: protecção insuficiente.", m >= 1.2 ? "warn" : "error")],
       notes: ["Uc ≥ Um/√3 (neutro à terra) ou Uc ≥ Um (isolado); Ur ≥ Ue/T(t). Escolher a classe de descarga pela energia (comprimento da linha, manobras)."],
@@ -748,6 +840,11 @@ const insul: Calc = fx({
     const ka = alt > 1000 ? Math.exp((1 * (alt - 1000)) / 8150) : 1;
     return {
       main: ["LIWV (choque atmosférico)", `${row[2]} kV`],
+      steps: [
+        note("Níveis normalizados", `IEC 60071-1, Um = ${row[0]} kV: ${row[1]} kV a 50 Hz (1 min), LIWV ${row[2]} kV, distância de referência fase-terra ${row[3]} mm.`),
+        st("Correção de altitude", "ka = e^(m·(H − 1000)/8150) acima de 1000 m (m = 1)", "ka = exp((H - 1000) / 8150)", { H: [alt, "m"] }, ka),
+        st("Distância fase-terra corrigida", "d = d_ref · ka", "d = dref * ka", { dref: [row[3], "mm"], ka }, row[3] * ka, "mm"),
+      ],
       rows: [
         ["Tensão de ensaio a 50 Hz, 1 min", `${row[1]} kV`],
         ["Distância mínima fase-terra", `${f(row[3] * ka, 0)} mm`],
@@ -793,6 +890,12 @@ const busbar: Calc = fx({
     const Rp = cu ? 250 : 120;
     return {
       main: ["Tensão de flexão", u(sigma, "N/mm²", 0)],
+      steps: [
+        st("Secção mínima pelo curto-circuito", "S ≥ Ik · √tk / k", "S = Ik * sqrt(tk) / k", { Ik: [n.Ik * 1000, "A"], tk: [n.tk, "s"], k: [k, "A·√s/mm²"] }, Smin, "mm²"),
+        st("Força eletrodinâmica (fase central)", "F = μ0/(2π) · 0,866 · ip² · l / a", "F = 2e-7 * 0.866 * ip^2 * l / a", { ip: [ip * 1000, "A"], l: [n.l / 1000, "m"], a: [n.a / 1000, "m"] }, F, "N"),
+        st("Módulo de flexão", s.orient === "edge" ? "W = t · b² / 6 (barra ao alto)" : "W = b · t² / 6 (barra deitada)", s.orient === "edge" ? "W = t * b^2 / 6" : "W = b * t^2 / 6", { b: [n.b, "mm"], t: [n.t, "mm"] }, W, "mm³"),
+        st("Tensão de flexão", "σ = F · l / (8 · W · n.º barras)", "s = F * l / (8 * W * n)", { F: [F, "N"], l: [n.l, "mm"], W: [W, "mm³"], n: n.nb }, sigma, "N/mm²"),
+      ],
       rows: [
         ["Secção por fase", u(A, "mm²", 0)],
         ["Corrente admissível aproximada", u(Iadm, "A", 0)],
@@ -840,6 +943,12 @@ const mvCable: Calc = fx({
     const screen = (n.Ie * 1000 * Math.sqrt(1)) / 141; // mm² Cu ecrã, 1 s
     return {
       main: ["Secção", Number.isFinite(S) ? `3 × 1 × ${S} mm² ${al ? "Al" : "Cu"}` : "acima de 630 mm²"],
+      steps: [
+        st("Corrente de serviço", "I = S / (√3 · U)", "I = S / (sqrt(3) * U)", { S: [n.S * 1000, "VA"], U: [n.U * 1000, "V"] }, I, "A"),
+        st("Secção mínima pelo curto-circuito", "Adiabático: S ≥ Ik · √t / k (k = 94 Al, 143 Cu, XLPE)", "S = Ik * sqrt(t) / k", { Ik: [n.Ik * 1000, "A"], t: [n.tk, "s"], k }, Smin, "mm²"),
+        st("Secção escolhida", "Primeira secção normalizada com S ≥ Smín e Iz ≥ I", "S", { Iz: [idx >= 0 ? IzB[idx] * factor : 0, "A"] }, S, "mm²"),
+        st("Ecrã metálico", "Sécrã ≥ Ie · √1 s / 141 (cobre), mínimo 16 mm²", "S = Ie / 141", { Ie: [n.Ie * 1000, "A"] }, Math.max(16, screen), "mm²"),
+      ],
       rows: [["Corrente de serviço", u(I, "A", 1)], ["Secção mínima pelo curto-circuito", u(Smin, "mm²", 0)], ["Corrente admissível da secção escolhida", idx >= 0 ? u(IzB[idx] * factor, "A", 0) : "—"], ["Secção mínima do ecrã (Cu, 1 s)", u(Math.max(16, screen), "mm²", 0)]],
       notes: ["S ≥ Ik·√t/k (k = 94 Al, 143 Cu, XLPE 90 → 250 °C). Correntes admissíveis de referência (trevo, 20 °C solo / 30 °C ar); aplicar fatores de agrupamento e de resistividade térmica do solo."],
     };
@@ -873,6 +982,12 @@ const ct: Calc = fx({
     const need = (n.Ik * 1000) / n.Ipn;
     return {
       main: ["Fator limite de precisão efetivo", f(alfE, 1)],
+      steps: [
+        st("Resistência dos cabos", "Rw = 2 · L · ρCu / A", "Rw = 2 * L * 0.0178 / A", { L: [n.L, "m"], A: [n.A, "mm²"] }, Rw, "Ω"),
+        st("Carga real", "Sb = Rw · I2² + Srelé", "Sb = Rw * I2^2 + Sr", { Rw: [Rw, "Ω"], I2: [I2, "A"], Sr: [n.Sr, "VA"] }, Sb, "VA"),
+        st("Fator limite efetivo", "ALF' = ALF · (Sin + Sn) / (Sin + Sb), Sin = Rct · I2²", "ALF2 = ALF * (Sin + Sn) / (Sin + Sb)", { ALF: n.alf, Sin: [Sin, "VA"], Sn: [n.Sn, "VA"], Sb: [Sb, "VA"] }, alfE),
+        st("Múltiplo do curto-circuito", "Ik / Ipn", "m = Ik / Ipn", { Ik: [n.Ik * 1000, "A"], Ipn: [n.Ipn, "A"] }, need),
+      ],
       rows: [["Resistência dos cabos (ida e volta)", u(Rw, "Ω", 3)], ["Carga real", u(Sb, "VA", 2)], ["Perdas internas Rct·I²", u(Sin, "VA", 2)], ["Múltiplo da corrente de curto-circuito", f(need, 1)]],
       checks: [chk(Sb <= n.Sn, "Carga real ≤ potência de precisão.", "Carga real excede a potência de precisão."), chk(alfE >= need, "O TI não satura até à corrente de curto-circuito.", "O TI satura antes da corrente de curto-circuito: aumente a secção, use 1 A ou um TI com maior ALF.", "warn")],
       notes: ["ALF' = ALF·(Sin + Sn)/(Sin + Sb)."],
@@ -911,6 +1026,11 @@ const idmt: Calc = fx({
     );
     return {
       main: ["Intervalo de seletividade", u(t2 - t1, "s", 3)],
+      steps: [
+        st("Relé a jusante", `IEC 60255: t = TMS · ${k} / ((I/Is)^${a} − 1)`, `t = TMS * ${k} / ((I/Is)^${a} - 1)`, { TMS: n.tms1, I: [n.If, "A"], Is: [n.Is1, "A"] }, t1, "s"),
+        st("Relé a montante", `t = TMS · ${k} / ((I/Is)^${a} − 1)`, `t = TMS * ${k} / ((I/Is)^${a} - 1)`, { TMS: n.tms2, I: [n.If, "A"], Is: [n.Is2, "A"] }, t2, "s"),
+        st("Intervalo de seletividade", "Δt = t2 − t1 (≥ 0,3 s típico)", "dt = t2 - t1", { t2: [t2, "s"], t1: [t1, "s"] }, t2 - t1, "s"),
+      ],
       rows: [["Tempo do relé a jusante", u(t1, "s", 3)], ["Tempo do relé a montante", u(t2, "s", 3)], ["Curva", `t = TMS·${k}/((I/Is)^${a} − 1)`]],
       checks: [chk(t2 - t1 >= n.margin, "Seletividade garantida.", "Intervalo de seletividade insuficiente: aumente o TMS a montante.")],
       figure: fig,
@@ -938,6 +1058,10 @@ const firm: Calc = fx({
     const fig = plot([{ pts: sample((y) => n.load * (1 + n.g / 100) ** y, 0, Math.max(10, Math.ceil(years) + 5), 50), label: "Ponta (MVA)" }], { xlab: "anos", ylab: "MVA", hlines: [[firm, "potência firme"], [n.n * n.S, "instalada"]] });
     return {
       main: ["Potência firme (N−1)", u(firm, "MVA", 1)],
+      steps: [
+        st("Potência firme", "Sfirme = (n − 1) · S · (1 + sobrecarga)", "Sf = (n - 1) * S * (1 + ov)", { n: n.n, S: [n.S, "MVA"], ov: n.ov / 100 }, firm, "MVA"),
+        st("Anos até esgotar", "Ponta · (1 + g)^anos = Sfirme ⇒ anos = ln(Sfirme / ponta) / ln(1 + g)", "y = ln(Sf / P) / ln(1 + g)", { Sf: [firm, "MVA"], P: [n.load, "MVA"], g: n.g / 100 }, years, "anos"),
+      ],
       rows: [["Potência instalada", u(n.n * n.S, "MVA", 0)], ["Utilização atual (N)", u((100 * n.load) / (n.n * n.S), "%", 1)], ["Anos até esgotar a potência firme", n.load >= firm ? "já esgotada" : f(years, 1)]],
       checks: [chk(n.load <= firm, "Cumpre o critério N−1.", "Não cumpre o critério N−1: reforçar.")],
       figure: fig,
@@ -973,6 +1097,12 @@ const dcAux: Calc = fx({
     const Ich = n.Pp / U + (C * 1.1) / n.tr;
     return {
       main: ["Capacidade da bateria", `${f(C, 0)} Ah (${U} V)`],
+      steps: [
+        st("Corrente contínua", "I = (Pperm + Pemerg) / U", "I = (Pp + Pe) / U", { Pp: [n.Pp, "W"], Pe: [n.Pe, "W"], U: [U, "V"] }, I1, "A"),
+        st("Capacidade base", "Ah = I · autonomia + pontas de manobra (1 min equivalente × 10)", "Ah = I * t + Ptrip/U * n * 60/3600 * 10", { I: [I1, "A"], t: [n.te, "h"], Ptrip: [n.Ptrip, "W"], n: n.ntrip }, Ah0, "Ah"),
+        st("Fatores", "Ah = Ah0 · 1,25 (envelhecimento) · kt (temperatura: 1 + 0,008·(25 − T))", "Ah = Ah0 * 1.25 * kt", { Ah0: [Ah0, "Ah"], kt }, Ah, "Ah"),
+        st("Corrente do carregador", "Ich = Pperm / U + 1,1 · C / tempo de recarga", "Ich = Pp/U + 1.1 * C / tr", { Pp: [n.Pp, "W"], U: [U, "V"], C: [C, "Ah"], tr: [n.tr, "h"] }, Ich, "A"),
+      ],
       rows: [["Corrente de descarga contínua", u(I1, "A", 2)], ["Ah sem fatores", u(Ah0, "Ah", 1)], ["Fator de temperatura", f(kt, 3)], ["Ah com envelhecimento (1,25) e temperatura", u(Ah, "Ah", 1)], ["Corrente do carregador", u(Ich, "A", 1)], ["Elementos (chumbo 2 V / Ni-Cd 1,2 V)", `${Math.round(U / 2.23)} / ${Math.round(U / 1.4)}`]],
       notes: ["Método simplificado (IEEE 485): validar com o perfil de descarga do fabricante."],
     };

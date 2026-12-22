@@ -8,6 +8,7 @@ import { num, str } from "./types.ts";
 import { f, plot, u } from "./kit.ts";
 import { note, nf, st } from "./steps.ts";
 import { PV_SITES, pvMonthly } from "./residential2.ts";
+import { pvSchematic, type PvSchIn } from "../schematic/examplesPv.ts";
 import { AC, DC, HV, MV, Sheet, battery, breaker, busV, earth, frame, fuse, grid, inverter, isolator, meter, pvString, rcd, spd, stamp, toDxf, toSvg, transformer } from "./pvDraw.ts";
 
 export type Scale = "res" | "bld" | "ind" | "sub";
@@ -70,8 +71,18 @@ export function rowPitch(L: number, tilt: number, lat: number) {
 
 export interface PvIn {
   scale: Scale; site: string; mode: "cons" | "pot" | "area"; cons: number; cover: number; P: number; area: number; Pmw: number;
-  mod: string; tilt: number; az: number; mount: "roof" | "flat" | "ground" | "track"; net: "mono" | "tri"; fr: number; bat: number;
+  mod: string; tilt: number; az: number; mount: "roof" | "flat" | "ground" | "track" | "track2"; net: "mono" | "tri"; fr: number; bat: number; bif?: number; alb?: number;
   Ldc: number; Lac: number; ptk: number; Lmv: number; Umv: number; Uhv: number; buy: number; sell: number; ppa: number; costk: number;
+}
+
+/** Locais de Portugal (aplica-se o DL 15/2022, a RTIEBT, o RSSPTS e o RSLEAT). */
+export const PT_SITES = ["lisboa", "porto", "faro", "funchal"];
+/** Regime de controlo prévio de uma UPAC / central pelo DL 15/2022 (potência de ligação em kW). */
+export function ptRegime(kW: number, central = false): string {
+  if (central || kW > 1000) return `${f(kW / 1000, 2)} MW > 1 MW: licença de produção e licença de exploração (DL 15/2022), com título de reserva de capacidade de injeção na rede.`;
+  if (kW > 30) return `${f(kW, 1)} kW entre 30 kW e 1 MW: registo prévio e certificado de exploração (DL 15/2022), com inspeção antes da ligação.`;
+  if (kW > 0.7) return `${f(kW, 2)} kW entre 700 W e 30 kW: mera comunicação prévia de exploração (DL 15/2022); a potência de ligação da UPAC não pode exceder a da instalação de utilização.`;
+  return `${f(kW * 1000, 0)} W ≤ 700 W: isenta de controlo prévio (DL 15/2022).`;
 }
 
 export function designPv(p: PvIn) {
@@ -80,16 +91,25 @@ export function designPv(p: PvIn) {
   const lat = LAT[site[0]] ?? 38.7;
   const [mName, Wp, Voc, Vmp, Isc, Imp, bV, bP, mL, mW, maxFuse] = PV_MODULES[p.mod] ?? PV_MODULES.m550;
   const sub = p.scale === "sub";
-  const mount = p.scale === "res" && p.mount === "track" ? "roof" : sub && p.mount === "roof" ? "ground" : p.mount;
-  const fo = mount === "track" ? 1.2 : orientFactor(p.tilt, p.az, lat);
-  const Y = site[2] * fo;
-  steps.push(st("Produção específica no local", `Produção anual de 1 kWp bem orientado em ${site[1]} (já com perdas típicas, PR ≈ 80 %) × fator de ${mount === "track" ? "seguidor de 1 eixo (+20 %)" : "orientação e inclinação"}`, "Y = Y0 · fo", { Y0: [site[2], "kWh/kWp"], fo }, Y, "kWh/kWp·ano"));
+  const tracked = (m: string) => m === "track" || m === "track2";
+  const mount = p.scale === "res" && tracked(p.mount) ? "roof" : sub && p.mount === "roof" ? "ground" : p.mount;
+  // seguidor de 2 eixos: ganho maior com a latitude (o sol varia mais em altura ao longo do ano)
+  const fo = mount === "track" ? 1.2 : mount === "track2" ? 1.3 + 0.003 * Math.max(0, Math.abs(lat) - 30) : orientFactor(p.tilt, p.az, lat);
+  const bifi = PV_MODULES[p.mod][0].includes("bifacial") ? (PV_MODULES[p.mod][0].includes("TOPCon") ? 0.8 : 0.7) : 0;
+  const alb = p.alb ?? 0.25;
+  const gcr0 = mount === "track" ? 0.35 : mount === "track2" ? 0.22 : mount === "roof" ? 0.75 : rowPitch(PV_MODULES[p.mod][8], p.tilt, lat).gcr;
+  // ganho bifacial simplificado: bifacialidade × albedo × fator de vista da face traseira (0 em telhado coplanar)
+  const kView = mount === "roof" ? 0 : mount === "flat" ? 0.35 * (1 - gcr0) + 0.05 : 0.5 * (1 - gcr0) + 0.1;
+  const gBif = p.bif && bifi ? bifi * alb * kView : 0;
+  const Y = site[2] * fo * (1 + gBif);
+  steps.push(st("Produção específica no local", `Produção anual de 1 kWp bem orientado em ${site[1]} (já com perdas típicas, PR ≈ 80 %) × fator de ${mount === "track" ? "seguidor de 1 eixo (+20 %)" : mount === "track2" ? "seguidor de 2 eixos" : "orientação e inclinação"}${gBif ? " × (1 + ganho bifacial)" : ""}`, gBif ? "Y = Y0 · fo · (1 + gb)" : "Y = Y0 · fo", gBif ? { Y0: [site[2], "kWh/kWp"], fo, gb: gBif } : { Y0: [site[2], "kWh/kWp"], fo }, Y, "kWh/kWp·ano"));
+  if (gBif) steps.push(st("Ganho bifacial", "gb = φ · ρ · kv — bifacialidade do módulo × albedo do solo × fator de vista da face traseira (altura e espaçamento das filas)", "gb = φ · ρ · kv", { "φ": bifi, "ρ": alb, kv: kView }, gBif * 100, "%"));
 
   // ---------- potência pretendida
   const tiltRows = mount === "flat" || mount === "ground" ? p.tilt : 0;
   const depth = sub ? 2 * mL : mL; // 2 módulos ao alto no solo, 1 em coberturas planas
   const rp = rowPitch(depth, Math.max(1, tiltRows || p.tilt), lat);
-  const gcr = mount === "track" ? 0.35 : mount === "roof" ? 0.75 : rp.gcr;
+  const gcr = mount === "track" ? 0.35 : mount === "track2" ? 0.22 : mount === "roof" ? 0.75 : rp.gcr;
   let PdcT: number;
   if (sub) PdcT = p.Pmw * 1000;
   else if (p.mode === "pot") PdcT = p.P;
@@ -268,7 +288,15 @@ export function designPv(p: PvIn) {
   steps.push(note("Custo nivelado da energia (LCOE)", "Soma atualizada (5 %/ano) de investimento e manutenção a dividir pela energia atualizada em 25 anos, com 0,5 %/ano de degradação", `LCOE = ${nf(lcoe * 1000, 4)} €/MWh`));
   if (mount === "flat" || mount === "ground") steps.push(st("Distância entre filas", `Sem sombra ao meio-dia no solstício de inverno: altura do sol h = 90° − |lat| − 23,45° = ${nf(rp.h, 3)}°; d = L·(cos β + sin β / tan h)`, "d = L · (cos(β) + sin(β) / tan(h))", { L: [depth, "m"], "β": [p.tilt, "°"], h: [rp.h, "°"] }, rp.d, "m"));
 
-  return { site, lat, mName, Wp, Voc, Vmp, Isc, Imp, mL, mW, inv, nInv, nSer, nStr, mppt, N, Pdc, Pac, VocMax, VmpMin, VmpMax, nMin, nMax, sPerMppt, fused, fuseIn, Sdc, dropDc: dropDc(Sdc), spdDc, swIe, Iac, InAc, Sac, par, dropAc: dropAc(Sac, Iac, par), IacTot, InMain, rcdTxt, ptKva, nPT, invPerPT, nFeed, ptPerFeed, Smv, trMVA, nTr, Ihv, Ipt, Ifeed, mvLoss, monthly, E, selfE, capex, rev, pb, lcoe, om, Y, fo, rp, gcr, mount, depth, conn, steps, checks, Vstr, VocStr, costK };
+  // ---------- regras portuguesas (locais em Portugal)
+  if (PT_SITES.includes(p.site)) {
+    const reg = ptRegime(Pac, p.scale === "sub");
+    checks.push(["ok", `Portugal — ${reg}`]);
+    if (p.scale !== "sub") checks.push(["ok", "RTIEBT 712 (instalações fotovoltaicas): seccionamento do lado CC e CA, cabos CC de duplo isolamento com polaridades separadas, ligações equipotenciais das estruturas e aviso de dupla alimentação no quadro."]);
+    if (p.scale === "ind" && ptKva) checks.push(["ok", "Posto de transformação: projeto e execução segundo o RSSPTS (Regulamento de Segurança de Subestações e Postos de Transformação e de Seccionamento) e as condições do operador da rede de distribuição."]);
+    if (p.scale === "sub") checks.push(["ok", `Subestação e linha: RSSPTS e RSLEAT (Regulamento de Segurança de Linhas Elétricas de Alta Tensão); ligação à RESP em ${p.Uhv} kV com título de reserva de capacidade de injeção, avaliação ambiental quando aplicável.`]);
+  }
+  return { site, lat, mName, Wp, Voc, Vmp, Isc, Imp, mL, mW, inv, nInv, nSer, nStr, mppt, N, Pdc, Pac, VocMax, VmpMin, VmpMax, nMin, nMax, sPerMppt, fused, fuseIn, Sdc, dropDc: dropDc(Sdc), spdDc, swIe, Iac, InAc, Sac, par, dropAc: dropAc(Sac, Iac, par), IacTot, InMain, rcdTxt, ptKva, nPT, invPerPT, nFeed, ptPerFeed, Smv, trMVA, nTr, Ihv, Ipt, Ifeed, mvLoss, monthly, E, selfE, capex, rev, pb, lcoe, om, Y, fo, rp, gcr, mount, depth, conn, steps, checks, Vstr, VocStr, costK, gBif };
 }
 export type PvDesign = ReturnType<typeof designPv>;
 
@@ -464,7 +492,7 @@ export function drawLayout(p: PvIn, d: PvDesign): Sheet {
       s.line(cx, cy, cx, Math.floor(i / cols) * (bh + 6) + bh + 3, MV, 0.4, true);
     }
     s.line(bw / 2, rows * (bh + 6) - 3, (cols - 1) * (bw + 6) + bw / 2, rows * (bh + 6) - 3, MV, 0.5, true).line(((cols - 1) * (bw + 6)) / 2 + bw / 2, rows * (bh + 6) - 3, ((cols - 1) * (bw + 6)) / 2 + bw / 2, ys, MV, 0.5, true);
-    stamp(s, 0, ys + 26, [`Implantação esquemática — ${d.nPT} blocos`, `cada bloco ≈ ${f(side, 0)} × ${f(side, 0)} m (${f(areaBlock / 10000, 1)} ha)`, `área total ≈ ${f((d.N * d.mL * d.mW) / d.gcr / 10000, 1)} ha · GCR ${f(d.gcr, 2)}`, `${d.mount === "track" ? "seguidores de 1 eixo N-S" : `filas fixas a ${p.tilt}°, ${f(d.rp.d, 2)} m entre filas`}`]);
+    stamp(s, 0, ys + 26, [`Implantação esquemática — ${d.nPT} blocos`, `cada bloco ≈ ${f(side, 0)} × ${f(side, 0)} m (${f(areaBlock / 10000, 1)} ha)`, `área total ≈ ${f((d.N * d.mL * d.mW) / d.gcr / 10000, 1)} ha · GCR ${f(d.gcr, 2)}`, `${d.mount === "track" ? "seguidores de 1 eixo N-S" : d.mount === "track2" ? "seguidores de 2 eixos (GCR 0,22)" : `filas fixas a ${p.tilt}°, ${f(d.rp.d, 2)} m entre filas`}`]);
     return s;
   }
   if (d.N <= 160) {
@@ -516,7 +544,7 @@ export function bom(p: PvIn, d: PvDesign): string[][] {
   const add = (a: string, b: string, q: number | string, un = "un") => r.push([String(r.length), a, b, typeof q === "number" ? Math.ceil(q).toLocaleString("pt-PT") : q, un]);
   add("Módulo fotovoltaico", d.mName, d.N);
   add("Inversor", d.inv.name + (p.bat > 0 && p.scale !== "sub" ? " (híbrido)" : ""), d.nInv);
-  add("Estrutura de fixação", d.mount === "track" ? "seguidor de 1 eixo" : d.mount === "roof" ? "telhado inclinado (ganchos e perfis)" : `${d.mount === "flat" ? "cobertura plana" : "solo"}, ${p.tilt}°`, d.N, "módulo");
+  add("Estrutura de fixação", d.mount === "track" ? "seguidor de 1 eixo" : d.mount === "track2" ? "seguidor de 2 eixos" : d.mount === "roof" ? "telhado inclinado (ganchos e perfis)" : `${d.mount === "flat" ? "cobertura plana" : "solo"}, ${p.tilt}°`, d.N, "módulo");
   add("Cabo solar CC", `H1Z2Z2-K 1×${sz(d.Sdc)} mm² (vermelho + preto)`, 2 * (p.Ldc + 5) * d.nStr * d.nInv, "m");
   add("Conectores CC", "macho + fêmea compatíveis com os módulos", 2 * d.nStr * d.nInv, "par");
   if (d.fused) add("Fusível gPV", `${d.fuseIn} A ${d.spdDc} V CC (+ porta-fusível)`, 2 * d.nStr * d.nInv);
@@ -548,7 +576,7 @@ function memo(p: PvIn, d: PvDesign): string {
     `MEMÓRIA DESCRITIVA — INSTALAÇÃO FOTOVOLTAICA (${SCALES.find((q) => q[0] === p.scale)![1]})`,
     "",
     `Local: ${d.site[1]} (latitude ${f(d.lat, 1)}°). Produção específica estimada: ${f(d.Y, 0)} kWh/kWp·ano.`,
-    `Campo: ${d.N} módulos de ${d.Wp} Wp (${d.mName}) = ${f(d.Pdc, 2)} kWp, ${p.mount === "track" ? "em seguidores de 1 eixo" : `inclinação ${p.tilt}°, azimute ${p.az}°`}.`,
+    `Campo: ${d.N} módulos de ${d.Wp} Wp (${d.mName}) = ${f(d.Pdc, 2)} kWp, ${d.mount === "track" ? "em seguidores de 1 eixo" : d.mount === "track2" ? "em seguidores de 2 eixos" : `inclinação ${p.tilt}°, azimute ${p.az}°`}.`,
     `Conversão: ${d.nInv} × ${d.inv.name} (${f(d.Pac, 1)} kW), razão CC/CA ${f(d.Pdc / d.Pac, 2)}.`,
     `Strings: ${d.nStr} por inversor, ${d.nSer} módulos em série; Voc máx. a ${Math.abs(d.lat) < 20 ? 10 : Math.abs(d.lat) < 35 ? 0 : -5} °C = ${f(d.VocStr, 0)} V; Vmp = ${f(d.Vstr, 0)} V.`,
     `Corrente contínua: cabo ${sz(d.Sdc)} mm² (queda ${f(d.dropDc, 2)} %), ${d.fused ? `fusíveis gPV ${d.fuseIn} A, ` : "sem fusíveis (≤ 2 strings por entrada), "}seccionador ${d.swIe} A, descarregador tipo 2 ${d.spdDc} V.`,
@@ -567,11 +595,21 @@ function memo(p: PvIn, d: PvDesign): string {
 
 const fieldsOf = (v: Record<string, unknown>): PvIn => ({
   scale: (str(v as never, "scale") || "res") as Scale, site: str(v as never, "site"), mode: str(v as never, "mode") as PvIn["mode"], cons: num(v as never, str(v as never, "scale") === "bld" ? "consb" : str(v as never, "scale") === "ind" ? "consi" : "cons"), cover: num(v as never, "cover"), P: num(v as never, "P"), area: num(v as never, "area"), Pmw: num(v as never, "Pmw"),
-  mod: str(v as never, "mod"), tilt: num(v as never, "tilt"), az: num(v as never, "az"), mount: str(v as never, "mount") as PvIn["mount"], net: str(v as never, "net") as PvIn["net"], fr: Math.max(1, Math.round(num(v as never, "fr"))), bat: num(v as never, "bat"),
+  mod: str(v as never, "mod"), tilt: num(v as never, "tilt"), az: num(v as never, "az"), mount: str(v as never, "mount") as PvIn["mount"], net: str(v as never, "net") as PvIn["net"], fr: Math.max(1, Math.round(num(v as never, "fr"))), bat: num(v as never, "bat"), bif: Number(str(v as never, "bif") || "1"), alb: Number(str(v as never, "alb") || "0.25"),
   Ldc: num(v as never, str(v as never, "scale") === "sub" ? "Ldcs" : "Ldc"), Lac: num(v as never, str(v as never, "scale") === "sub" ? "Lacs" : "Lac"), ptk: num(v as never, "ptk"), Lmv: num(v as never, "Lmv"), Umv: Number(str(v as never, "Umv")) || 30, Uhv: Number(str(v as never, "Uhv")) || 150, buy: num(v as never, "buy"), sell: num(v as never, "sell"), ppa: num(v as never, "ppa"), costk: num(v as never, "costk"),
 });
 
 const notSub = (v: Record<string, unknown>) => v.scale !== "sub";
+/** Dados do projeto para o esquema editável. */
+export function schIn(p: PvIn, d: PvDesign): PvSchIn {
+  return {
+    scale: p.scale, title: `Unifilar fotovoltaico ${f(d.Pdc >= 1000 ? d.Pdc / 1000 : d.Pdc, 2)} ${d.Pdc >= 1000 ? "MWp" : "kWp"}`,
+    nSer: d.nSer, Wp: d.Wp, mppt: d.mppt, nInv: d.nInv, invName: d.inv.name, Vmax: d.inv.Vmax, fused: d.fused, fuseIn: d.fuseIn, swIe: d.swIe, Sdc: d.Sdc,
+    InAc: d.InAc, Sac: d.Sac, par: d.par, ph: d.inv.ph, rcd: d.rcdTxt.split(" (")[0], InMain: d.InMain, ptKva: d.ptKva, nPT: d.nPT, invPerPT: d.invPerPT,
+    nFeed: d.nFeed, ptPerFeed: d.ptPerFeed, Smv: d.Smv, trMVA: d.trMVA, nTr: d.nTr, Umv: p.Umv, Uhv: p.Uhv, Vac: d.inv.Vac, bat: p.bat,
+  };
+}
+
 export const pvDesign: Calc = {
   id: "pv_design",
   area: "gen",
@@ -592,9 +630,11 @@ export const pvDesign: Calc = {
     { key: "area", label: "Área disponível", unit: "m²", def: 60, show: (v) => notSub(v) && v.mode === "area" },
     { key: "Pmw", label: "Potência da central", unit: "MWp", def: 20, show: (v) => v.scale === "sub" },
     { key: "mod", label: "Módulo", def: "m450", options: Object.entries(PV_MODULES).map(([k, m]) => [k, m[0]] as [string, string]) },
-    { key: "mount", label: "Montagem", def: "roof", options: [["roof", "Telhado inclinado (coplanar)"], ["flat", "Cobertura plana (filas)"], ["ground", "Solo, estrutura fixa"], ["track", "Solo, seguidor de 1 eixo"]] },
-    { key: "tilt", label: "Inclinação", unit: "°", def: 30, show: (v) => v.mount !== "track" },
-    { key: "az", label: "Azimute (0 = virado ao equador, 90 = este/oeste)", unit: "°", def: 0, show: (v) => v.mount !== "track" },
+    { key: "mount", label: "Montagem", def: "roof", options: [["roof", "Telhado inclinado (coplanar)"], ["flat", "Cobertura plana (filas)"], ["ground", "Solo, estrutura fixa"], ["track", "Solo, seguidor de 1 eixo"], ["track2", "Solo, seguidor de 2 eixos"]] },
+    { key: "bif", label: "Contar a face traseira (módulo bifacial)", def: "1", options: [["1", "Sim"], ["0", "Não"]], show: (v) => String(v.mod).startsWith("m6") || String(v.mod).startsWith("m7") },
+    { key: "alb", label: "Albedo do solo", def: "0.25", options: [["0.2", "Relva / terra (0,20)"], ["0.25", "Terreno seco (0,25)"], ["0.35", "Areia / brita clara (0,35)"], ["0.6", "Brita branca (0,60)"], ["0.75", "Membrana branca de cobertura (0,75)"], ["0.8", "Neve (0,80)"]], show: (v) => (String(v.mod).startsWith("m6") || String(v.mod).startsWith("m7")) && v.bif !== "0" && v.mount !== "roof" },
+    { key: "tilt", label: "Inclinação", unit: "°", def: 30, show: (v) => v.mount !== "track" && v.mount !== "track2" },
+    { key: "az", label: "Azimute (0 = virado ao equador, 90 = este/oeste)", unit: "°", def: 0, show: (v) => v.mount !== "track" && v.mount !== "track2" },
     { key: "net", label: "Ligação da habitação", def: "mono", options: [["mono", "Monofásica 230 V"], ["tri", "Trifásica 400 V"]], show: (v) => v.scale === "res" },
     { key: "fr", label: "Número de frações (apartamentos / lojas)", def: 12, show: (v) => v.scale === "bld" },
     { key: "bat", label: "Bateria (0 = sem)", unit: "kWh", def: 0, show: notSub },
@@ -657,6 +697,7 @@ export const pvDesign: Calc = {
       steps: d.steps,
       tables,
       notes: ["Dimensionamento preliminar com equipamentos genéricos: confirme com as fichas técnicas e as regras do operador da rede. As cores do esquema: vermelho = corrente contínua, azul = baixa tensão alternada, roxo = média tensão, verde = alta tensão."],
+      docs: [{ label: "Abrir o esquema unifilar no editor de esquemas", make: () => pvSchematic(schIn(p, d)) }],
       figure: `<div class="pv-fig"><div class="pv-scroll">${svg1}</div><div class="pv-scroll">${svg2}</div>${prodPlot}</div>`,
       files: [
         { name: "esquema-unifilar.svg", text: svg1, mime: "image/svg+xml" },

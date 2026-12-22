@@ -4,6 +4,7 @@
 
 import type { Calc } from "./types.ts";
 import { chk, drawing, dtext, f, fx, u } from "./kit.ts";
+import { st } from "./steps.ts";
 import { ENAMEL_D, enamelOD } from "./winding.ts";
 
 const SQ3 = Math.sqrt(3);
@@ -125,6 +126,13 @@ const single: Calc = fx({
     const dT = (r.Pfe + r.Pcu) / (0.0012 * surf); // ≈ 12 W/(m²·K)
     return {
       main: ["Espiras por volt", `${f(r.tpv, 3)} · ${f(r.S2, 0)} VA`],
+      steps: [
+        st("Potência dos secundários", "S2 = Σ U · I", "S2 = Σ U*I", Object.fromEntries(secs.map(([U, I], i) => [`S${i + 1}`, [U * I, "VA"]])), r.S2, "VA"),
+        st("Secção do núcleo", "Afe = k · √(S2/√η) · √(50/f)", "Afe = k * sqrt(S) * sqrt(50/f)", { k: n.k, S: [r.S2 / Math.sqrt(r.eta), "VA"], f: [n.fr, "Hz"] }, r.AfeNeed, "cm²"),
+        st("Espiras por volt", "N/V = 10⁴ / (4,44 · f · B · Afe)", "tpv = 1e4 / (4.44 * f * B * Afe)", { f: [n.fr, "Hz"], B: [n.B, "T"], Afe: [r.Afe, "cm²"] }, r.tpv, "esp./V"),
+        ...r.wd.map((w, i) => st(`Espiras: ${w.name}`, i === 0 ? "N1 = U1 · N/V" : "N2 = U2 · N/V · (1 + margem de queda)", i === 0 ? "N = U * tpv" : "N = U * tpv * (1 + m)", { U: [w.U, "V"], tpv: r.tpv, ...(i ? { m: r.m } : {}) }, w.N, "esp.")),
+        st("Fio do primário", "d = √(4·I / (π·J))", "d = sqrt(4 * I / (pi * J))", { I: [r.wd[0].I, "A"], J: [n.J, "A/mm²"] }, Math.sqrt((4 * r.wd[0].I) / (Math.PI * n.J)), "mm"),
+      ],
       rows: [
         ["Secção do núcleo necessária / obtida", `${f(r.AfeNeed, 1)} / ${f(r.Afe, 1)} cm²`],
         ["Chapa EI e pacote", `coluna ${f(r.a, 1)} mm · pacote ${f(r.b, 0)} mm`],
@@ -182,6 +190,13 @@ const three: Calc = fx({
     const leg = Math.sqrt((Afe * 100) / 0.95 / 1.2);
     return {
       main: ["Espiras por fase", `primário ${N1} · secundário ${N2}`],
+      steps: [
+        st("Tensões de fase", `${s.grp}: em triângulo Uf = U; em estrela Uf = U/√3`, "Uf1, Uf2", { U1: [n.U1, "V"], U2: [n.U2, "V"] }, Uph1, "V (primário)"),
+        st("Secção de cada coluna", "Afe = √(S/3) · √(50/f)", "Afe = sqrt(S/3) * sqrt(50/f)", { S: [S, "VA"], f: [n.fr, "Hz"] }, Afe, "cm²"),
+        st("Espiras por volt", "N/V = 10⁴ / (4,44 · f · B · Afe)", "tpv = 1e4 / (4.44 * f * B * Afe)", { f: [n.fr, "Hz"], B: [n.B, "T"], Afe: [Afe, "cm²"] }, tpv, "esp./V"),
+        st("Espiras do primário", "N1 = Uf1 · N/V", "N1 = Uf1 * tpv", { Uf1: [Uph1, "V"], tpv }, N1, "esp."),
+        st("Espiras do secundário", "N2 = Uf2 · N/V · (1 + margem)", "N2 = Uf2 * tpv * (1 + m)", { Uf2: [Uph2, "V"], tpv, m }, N2, "esp."),
+      ],
       rows: [
         ["Secção de cada coluna", u(Afe, "cm²", 1)],
         ["Coluna sugerida (largura × pacote)", `${f(leg, 0)} × ${f(leg * 1.2, 0)} mm`],
@@ -225,6 +240,11 @@ const auto: Calc = fx({
     const wc = wire(Il - Ih, n.J), ws = wire(Ih, n.J);
     return {
       main: ["Espiras", `total ${Nh} · tomada em ${Nl}`],
+      steps: [
+        st("Potência de cálculo do núcleo", "Seq = S · (1 − Ubaixa / Ualta)", "Seq = S * (1 - Ul / Uh)", { S: [n.S, "VA"], Ul: [Ul, "V"], Uh: [Uh, "V"] }, Seq, "VA"),
+        st("Espiras por volt", "N/V = 10⁴ / (4,44 · f · B · Afe)", "tpv = 1e4 / (4.44 * f * B * Afe)", { f: [n.fr, "Hz"], B: [n.B, "T"], Afe: [Afe, "cm²"] }, tpv, "esp./V"),
+        st("Corrente da parte comum", "Ic = Ibaixa − Ialta", "Ic = S/Ul - S/Uh", { Il: [Il, "A"], Ih: [Ih, "A"] }, Il - Ih, "A"),
+      ],
       rows: [
         ["Potência de cálculo do núcleo", `${u(Seq, "VA", 0)} (${f((100 * Seq) / n.S, 0)} % da carga)`],
         ["Secção do núcleo", u(Afe, "cm²", 1)],
@@ -278,6 +298,11 @@ const choke: Calc = fx({
     const r = chokeDesign(n.L, n.Ipk, n.Irms, n.B, n.J, n.a);
     return {
       main: ["Espiras", `${r.N} · entreferro ${f(r.lg * 1000, 2)} mm`],
+      steps: [
+        st("Espiras", "N = L · Ipk / (B · Afe)", "N = L * Ipk / (B * Afe)", { L: [n.L / 1000, "H"], Ipk: [n.Ipk, "A"], B: [n.B, "T"], Afe: [r.Afe, "m²"] }, r.N, "esp."),
+        st("Entreferro", "lg = μ0 · N² · Afe / L", "lg = 4e-7*pi * N^2 * Afe / L", { N: r.N, Afe: [r.Afe, "m²"], L: [n.L / 1000, "H"] }, r.lg * 1000, "mm"),
+        st("Energia armazenada", "W = ½ · L · Ipk²", "W = 0.5 * L * Ipk^2", { L: [n.L / 1000, "H"], Ipk: [n.Ipk, "A"] }, 0.5 * (n.L / 1000) * n.Ipk ** 2, "J"),
+      ],
       rows: [
         ["Chapa EI e pacote", `coluna ${f(r.a, 1)} mm · pacote ${f(r.b, 0)} mm`],
         ["Calço entre E e I (cada lado)", u((r.lg * 1000) / 2, "mm", 2)],

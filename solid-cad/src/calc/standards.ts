@@ -8,9 +8,10 @@ import { chk, f, fx, u } from "./kit.ts";
 import { CABLES, SEC, MCB_RATINGS, MCCB_RATINGS, izCable } from "./wiring.ts";
 import { rhoAt } from "./formulary.ts";
 
-export type Std = "iec" | "cei" | "nec" | "cec";
+export type Std = "iec" | "pt" | "cei" | "nec" | "cec";
 export const STDS: [Std, string, string][] = [
   ["iec", "IEC", "Internacional (IEC 60364)"],
+  ["pt", "PT", "Portugal (RTIEBT — Portaria 949-A/2006)"],
   ["cei", "CEI", "Itália (CEI 64-8)"],
   ["nec", "NEC", "EUA (NFPA 70)"],
   ["cec", "CEC", "Canadá (CSA C22.1)"],
@@ -42,6 +43,7 @@ export interface StdInfo {
 }
 export const STD_INFO: Record<Std, StdInfo> = {
   iec: { f: 50, U3: 400, U1: 230, voltages: "230 / 400 V", drop: [3, 5], dropNote: "IEC 60364-5-52: 3 % iluminação, 5 % outros usos (alimentação pela rede pública).", ratings: [...MCB_RATINGS.filter((x) => x >= 6), ...MCCB_RATINGS.filter((x) => x > 125)], cont: 1, colors: "Fases castanho, preto, cinzento · neutro azul · proteção verde-amarelo", rcd: "Diferencial 30 mA em tomadas e locais húmidos" },
+  pt: { f: 50, U3: 400, U1: 230, voltages: "230 / 400 V (rede pública BT)", drop: [3, 5], dropNote: "RTIEBT 525: queda de tensão desde a origem da instalação ≤ 3 % na iluminação e ≤ 5 % nos outros usos (alimentação pela rede pública de BT); com posto de transformação próprio, ≤ 6 % e ≤ 8 %.", ratings: [...MCB_RATINGS.filter((x) => x >= 6), ...MCCB_RATINGS.filter((x) => x > 125)], cont: 1, colors: "Fases castanho, preto, cinzento · neutro azul-claro · proteção verde-amarelo (RTIEBT 514.3)", rcd: "Sistema TT da rede pública: RA · IΔn ≤ 50 V; diferencial ≤ 30 mA nas tomadas até 32 A e nos locais com banheira ou duche (RTIEBT 701)" },
   cei: { f: 50, U3: 400, U1: 230, voltages: "230 / 400 V", drop: [4, 4], dropNote: "CEI 64-8: 4 % desde a origem da instalação.", ratings: [...MCB_RATINGS.filter((x) => x >= 6), ...MCCB_RATINGS.filter((x) => x > 125)], cont: 1, colors: "Fases castanho, preto, cinzento · neutro azul · proteção verde-amarelo", rcd: "Diferencial 30 mA nos circuitos de tomadas e casas de banho" },
   nec: { f: 60, U3: 480, U1: 120, voltages: "120/240 V monofásica · 208Y/120 V e 480Y/277 V trifásica", drop: [3, 5], dropNote: "NEC (nota informativa): 3 % no circuito final e 5 % no total.", ratings: [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500, 600, 700, 800, 1000, 1200], cont: 1.25, colors: "Fases preto, vermelho, azul (480 V: castanho, laranja, amarelo) · neutro branco ou cinzento · terra verde", rcd: "GFCI (≈ 5 mA) em casas de banho, cozinhas, exterior e garagens" },
   cec: { f: 60, U3: 600, U1: 120, voltages: "120/240 V monofásica · 208Y/120 V e 600Y/347 V trifásica", drop: [3, 5], dropNote: "CEC regra 8-102: 3 % no ramal ou alimentador e 5 % no total.", ratings: [15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500, 600, 700, 800, 1000, 1200], cont: 1.25, colors: "Fases vermelho, preto, azul · neutro branco · terra verde", rcd: "GFCI (≈ 5 mA) em casas de banho, junto a lavatórios e no exterior" },
@@ -93,7 +95,7 @@ const sizeStd: Calc = fx({
   id: "f_std_size",
   area: "form",
   group: "Segundo a norma escolhida",
-  name: "Dimensionamento de condutores (IEC · CEI · NEC · CEC)",
+  name: "Dimensionamento de condutores (IEC · RTIEBT · CEI · NEC · CEC)",
   desc: "Escolhe o condutor e a proteção segundo a norma selecionada no topo: mm² (IEC/CEI) ou AWG/kcmil (NEC/CEC), fator de 125 % para cargas contínuas, calibres normalizados e queda de tensão pelo limite da norma.",
   keywords: "dimensionamento condutores norma iec cei nec cec awg kcmil mm2 ampacidade carga continua 125 disjuntor queda tensao",
   std: true,
@@ -201,19 +203,19 @@ const compare: Calc = fx({
   id: "r_std_compare",
   area: "ref",
   group: "Normas",
-  name: "Comparação entre normas (IEC, CEI, NEC, CEC)",
+  name: "Comparação entre normas (IEC, RTIEBT, CEI, NEC, CEC)",
   desc: "Diferenças principais entre as normas de instalações: frequência e tensões, unidades dos condutores, cores dos condutores, limites de queda de tensão, calibres, cargas contínuas e proteção diferencial.",
   keywords: "comparacao normas iec cei nec cec diferencas tensoes frequencia cores condutores awg mm2 gfci diferencial",
   std: true,
   inputs: [],
   calc(_n, _s, v) {
     const std = stdOf(v);
-    const keys: Std[] = ["iec", "cei", "nec", "cec"];
+    const keys: Std[] = ["iec", "pt", "cei", "nec", "cec"];
     const row = (label: string, g: (i: StdInfo, k: Std) => string) => [label, ...keys.map((k) => g(STD_INFO[k], k))];
     return {
       main: ["Norma selecionada", stdName(std)],
       tables: [{
-        head: ["", "IEC", "CEI", "NEC", "CEC"],
+        head: ["", "IEC", "PT (RTIEBT)", "CEI", "NEC", "CEC"],
         rows: [
           row("Região", (_i, k) => STDS.find(([x]) => x === k)![2]),
           row("Frequência", (i) => `${i.f} Hz`),
@@ -256,6 +258,11 @@ export function stdWrap(c: Calc): Calc {
           return { ...r, notes: [`Cálculo pela norma ${STDS.find(([k]) => k === std)![1]}: condutores AWG/kcmil, carga considerada contínua (125 %), tensão ${f(U, 0)} V.`, ...(r.notes ?? [])] };
         }
         const r = orig(v);
+        if (std === "pt") {
+          const m = /\(([\d,]+) %\)/.exec(r.rows.find(([k]) => k.startsWith("Queda"))?.[1] ?? "");
+          const pc = m ? Number(m[1].replace(",", ".")) : 0;
+          return { ...r, checks: [...r.checks, chk(pc <= 5, `Queda de tensão ${f(pc, 2)} % dentro de 5 % (RTIEBT 525, outros usos; iluminação ≤ 3 %).`, `Queda de tensão ${f(pc, 2)} % acima de 5 % (RTIEBT 525) — só aceitável com posto de transformação próprio (≤ 8 %).`, "warn")], notes: [...(r.notes ?? []), "RTIEBT: secção mínima 1,5 mm² em iluminação e 2,5 mm² em tomadas (cobre); correntes admissíveis do quadro 52-C (= IEC 60364-5-52); proteção contra sobrecargas Ib ≤ In ≤ Iz e I2 ≤ 1,45 · Iz (RTIEBT 433)."] };
+        }
         if (std === "cei") {
           const m = /\(([\d,]+) %\)/.exec(r.rows.find(([k]) => k.startsWith("Queda"))?.[1] ?? "");
           const pc = m ? Number(m[1].replace(",", ".")) : 0;
@@ -288,6 +295,7 @@ export function stdWrap(c: Calc): Calc {
         const r = orig(v);
         if (std === "nec") return { ...r, notes: [...(r.notes ?? []), "NEC 250.53: um elétrodo de vareta (≥ 2,44 m) com mais de 25 Ω tem de ser completado por um segundo elétrodo afastado ≥ 1,8 m. A proteção de pessoas faz-se com GFCI (≈ 5 mA) e o sistema é normalmente TN (neutro ligado à terra no quadro de entrada)."] };
         if (std === "cec") return { ...r, notes: [...(r.notes ?? []), "CEC secção 10: elétrodos de vareta (≥ 3 m) — em regra dois, afastados ≥ 3 m. Proteção de pessoas com GFCI e sistema normalmente TN."] };
+        if (std === "pt") return { ...r, notes: [...(r.notes ?? []), "RTIEBT 413.1.4 (sistema TT da rede pública): RA · IΔn ≤ UL, com UL = 50 V (25 V em locais molhados, estábulos e estaleiros). Elétrodo de terra de vareta, chapa ou anel no fundo dos caboucos, ligado ao terminal principal de terra; condutor de terra em cobre ≥ 16 mm² (ou 25 mm² nu enterrado sem proteção mecânica)."] };
         if (std === "cei") return { ...r, notes: [...(r.notes ?? []), "CEI 64-8 (sistema TT): Ra · IΔn ≤ 50 V; diferencial de 30 mA nos circuitos terminais das habitações."] };
         return r;
       });

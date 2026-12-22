@@ -38,6 +38,8 @@ export interface Result {
   tables?: RefTable[];
   /** passos do cálculo: regra usada, fórmula, substituição dos valores e resultado */
   steps?: Step[];
+  /** documentos gerados (ex.: esquema unifilar editável) para abrir no projeto */
+  docs?: { label: string; make: () => import("../core/types.ts").AnyDoc }[];
 }
 export interface Step {
   title: string;

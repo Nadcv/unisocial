@@ -63,6 +63,15 @@ class App implements AppCtx {
 
   constructor() {
     this.layout();
+    window.addEventListener("solidcad:open-doc", (e) => {
+      const doc = (e as CustomEvent<AnyDoc>).detail;
+      doc.name = this.store.nextName(doc.name + " ");
+      this.store.update((p) => {
+        p.docs.push(doc);
+        p.activeId = doc.id;
+      });
+      toast(`"${doc.name}" aberto no projeto — pode editar todos os símbolos e ligações.`, "info");
+    });
     this.kernel.onCrash = () =>
       toast("O kernel geométrico ficou sem memória e foi reiniciado. O último modelo pode ser grande de mais para este computador: use a versão simplificada do fabricante.", "error");
     this.kernel.onBusy = (b) => {

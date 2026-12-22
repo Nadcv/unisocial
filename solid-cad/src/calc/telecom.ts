@@ -2,6 +2,7 @@
 // de TV em coaxial (ITED), ligação rádio / Wi-Fi, armazenamento de CCTV e autonomia de UPS.
 
 import { type Calc, f, num, str } from "./types.ts";
+import { st } from "./steps.ts";
 
 export const FIBER: Record<string, { name: string; dbkm: number }> = {
   sm1310: { name: "Monomodo 1310 nm", dbkm: 0.35 },
@@ -41,6 +42,12 @@ const optical: Calc = {
     const r = opticalBudget({ fiber: str(v, "fiber"), km: num(v, "km"), conn: num(v, "conn"), splices: num(v, "splices"), split: str(v, "split"), connDb: num(v, "connDb"), spliceDb: num(v, "spliceDb"), margin: num(v, "margin"), tx: num(v, "tx"), rx: num(v, "rx") });
     return {
       main: ["Potência recebida", `${f(r.prx, 1)} dBm`],
+      steps: [
+        st("Perda na fibra", "Lf = α · ℓ", "Lf = a * L", { a: [FIBER[str(v, "fiber")].dbkm, "dB/km"], L: [num(v, "km"), "km"] }, r.fiberLoss, "dB"),
+        st("Perda total", "L = Lf + n.º conectores · Lc + n.º fusões · Ls + Ldivisor", "L = Lf + nc*Lc + ns*Ls + Lsp", { Lf: [r.fiberLoss, "dB"], nc: num(v, "conn"), Lc: [num(v, "connDb"), "dB"], ns: num(v, "splices"), Ls: [num(v, "spliceDb"), "dB"], Lsp: [SPLITTER[str(v, "split")] ?? 0, "dB"] }, r.loss, "dB"),
+        st("Potência recebida", "Prx = Ptx − L", "Prx = Ptx - L", { Ptx: [num(v, "tx"), "dBm"], L: [r.loss, "dB"] }, r.prx, "dBm"),
+        st("Folga", "Folga = Prx − sensibilidade − margem", "F = Prx - Rx - M", { Prx: [r.prx, "dBm"], Rx: [num(v, "rx"), "dBm"], M: [num(v, "margin"), "dB"] }, r.spare, "dB"),
+      ],
       rows: [
         ["Perda na fibra", `${f(r.fiberLoss, 2)} dB`],
         ["Perda total", `${f(r.loss, 2)} dB`],
@@ -87,6 +94,11 @@ const poe: Calc = {
     checks.push(total <= num(v, "budget") ? ["ok", `Orçamento do switch chega (${f(total, 0)} de ${f(num(v, "budget"), 0)} W).`] : ["error", `O switch não chega: são precisos ≈ ${f(total, 0)} W.`]);
     return {
       main: ["Potência total no switch", `${f(total, 0)} W`],
+      steps: [
+        st("Comprimento do canal", "Canal = ligação permanente + cabos de ligação (≤ 90 + 10 m)", "ch = len + cords", { len: [num(v, "len"), "m"], cords: [num(v, "cords"), "m"] }, ch, "m"),
+        st("Perda no cabo", "≈ (P_PSE − P_PD) · canal / 100 m", "loss = (Ppse - Ppd) * ch / 100", { Ppse: [p.pse, "W"], Ppd: [p.pd, "W"], ch: [ch, "m"] }, loss, "W"),
+        st("Potência total", "P = n · (consumo + perda)", "P = n * (w + loss)", { n, w: [w, "W"], loss: [loss, "W"] }, total, "W"),
+      ],
       rows: [
         ["Comprimento do canal", `${f(ch, 0)} m`],
         ["Máximo no equipamento (norma)", `${f(p.pd, 1)} W`],
@@ -128,6 +140,10 @@ const coax: Calc = {
     const lo = num(v, "min"), hi = num(v, "max");
     return {
       main: ["Nível na tomada", `${f(out, 1)} dBµV`],
+      steps: [
+        st("Atenuação do cabo", "A = atenuação por 100 m · ℓ / 100", "A = a * L / 100", { a: [str(v, "band") === "sat" ? c.a2150 : c.a862, "dB/100 m"], L: [num(v, "len"), "m"] }, a, "dB"),
+        st("Nível na tomada", "N = N_amplificador − A − repartidores − derivação − tomada", "N = Namp - A - Ls - Lt - Lo", { Namp: [num(v, "lvl"), "dBµV"], A: [a, "dB"], Ls: [num(v, "split"), "dB"], Lt: [num(v, "tap"), "dB"], Lo: [num(v, "outlet"), "dB"] }, out, "dBµV"),
+      ],
       rows: [
         ["Atenuação do cabo", `${f(a, 1)} dB`],
         ["Perdas passivas", `${f(num(v, "split") + num(v, "tap") + num(v, "outlet"), 1)} dB`],
@@ -166,6 +182,11 @@ const radio: Calc = {
     const dmax = Math.pow(10, (num(v, "tx") + num(v, "gt") + num(v, "gr") - walls - need - 32.44 - 20 * Math.log10(mhz)) / 20) * 1000;
     return {
       main: ["Sinal recebido", `${f(prx, 1)} dBm`],
+      steps: [
+        st("Perda em espaço livre", "FSPL = 20·log₁₀(d km) + 20·log₁₀(f MHz) + 32,44", "L = 20*log10(d) + 20*log10(f) + 32.44", { d: [km, "km"], f: [mhz, "MHz"] }, L, "dB"),
+        st("Perda nas paredes", "Lp = n.º paredes · perda por parede", "Lp = n * Lw", { n: num(v, "walls"), Lw: [num(v, "wallDb"), "dB"] }, walls, "dB"),
+        st("Potência recebida (equação de Friis)", "Prx = Ptx + Gt + Gr − FSPL − Lp", "Prx = Ptx + Gt + Gr - L - Lp", { Ptx: [num(v, "tx"), "dBm"], Gt: [num(v, "gt"), "dBi"], Gr: [num(v, "gr"), "dBi"], L: [L, "dB"], Lp: [walls, "dB"] }, prx, "dBm"),
+      ],
       rows: [
         ["Perda em espaço livre", `${f(L, 1)} dB`],
         ["Perda nas paredes", `${f(walls, 1)} dB`],
@@ -195,6 +216,10 @@ const cctv: Calc = {
     const disks = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24].find((d) => d >= tb * 1.1);
     return {
       main: ["Espaço necessário", `${f(tb, 2)} TB`],
+      steps: [
+        st("Largura de banda", "B = n.º câmaras · débito", "B = n * r", { n: num(v, "cams"), r: [num(v, "mbps"), "Mbit/s"] }, bw, "Mbit/s"),
+        st("Espaço em disco", "V = B/8 · 3600 · horas · % gravação · dias", "V = B/8 * 3600 * h * m * d", { B: [bw * 1e6, "bit/s"], h: [num(v, "h"), "h"], m: num(v, "motion") / 100, d: num(v, "days") }, tb, "TB"),
+      ],
       rows: [
         ["Largura de banda total", `${f(bw, 1)} Mbit/s`],
         ["Por dia", `${f(tb / Math.max(1, num(v, "days")), 3)} TB`],
@@ -228,6 +253,10 @@ const ups: Calc = {
     const c = num(v, "load") / (num(v, "v") * num(v, "n") * Math.max(0.1, num(v, "ah")));
     return {
       main: ["Autonomia", h >= 1 ? `${f(h, 1)} h` : `${f(h * 60, 0)} min`],
+      steps: [
+        st("Energia utilizável", "E = U · Ah · n.º baterias · descarga", "E = U * Ah * n * dod", { U: [num(v, "v"), "V"], Ah: [num(v, "ah"), "Ah"], n: num(v, "n"), dod: num(v, "dod") / 100 }, num(v, "v") * num(v, "ah") * num(v, "n") * (num(v, "dod") / 100), "Wh"),
+        st("Autonomia", "t = E · η / P", "t = E * eta / P", { E: [num(v, "v") * num(v, "ah") * num(v, "n") * (num(v, "dod") / 100), "Wh"], eta: num(v, "eff") / 100, P: [num(v, "load"), "W"] }, h, "h"),
+      ],
       rows: [
         ["Energia armazenada", `${f(num(v, "v") * num(v, "ah") * num(v, "n"), 0)} Wh`],
         ["Corrente de descarga", `${f(num(v, "load") / (num(v, "v") * num(v, "n")) / (num(v, "eff") / 100), 1)} A`],

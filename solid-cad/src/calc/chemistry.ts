@@ -6,6 +6,7 @@
 import { gaussJordan } from "./maths.ts";
 import { chk, f, fx, plot, sample, sci, u } from "./kit.ts";
 import type { Calc, Field } from "./types.ts";
+import { note, st } from "./steps.ts";
 
 export const R = 8.314462618, F = 96485.33212;
 
@@ -82,6 +83,11 @@ const molarCalc: Calc = fx({
       const mol = n.m / M;
       return {
         main: ["Massa molar", u(M, "g/mol", 3)],
+        steps: [
+          st("Massa molar", "M = Σ (n.º de átomos × massa atómica) — massas atómicas IUPAC", `M = ${Object.entries(c).map(([e, q]) => `${q}·${e}`).join(" + ")}`, Object.fromEntries(Object.entries(c).map(([e]) => [e, [ATOMIC[e], "g/mol"]])), M, "g/mol"),
+          st("Quantidade de matéria", "n = m / M", "n = m / M", { m: [n.m, "g"], M: [M, "g/mol"] }, mol, "mol"),
+          st("Número de entidades", "N = n · NA (NA = 6,022 × 10²³ /mol)", "N = n * 6.02214076e23", { n: [mol, "mol"] }, mol * 6.02214076e23),
+        ],
         rows: [
           [`Quantidade em ${f(n.m, 2)} g`, u(mol, "mol", 5)],
           ["Número de entidades", sci(mol * 6.02214076e23, 4)],
@@ -151,10 +157,13 @@ const stoich: Calc = fx({
       const eqStr = reac.map((r, i) => `${coef[i] > 1 ? coef[i] + " " : ""}${r}`).join(" + ") + " → " + prod.map((p, i) => `${coef[reac.length + i] > 1 ? coef[reac.length + i] + " " : ""}${p}`).join(" + ");
       const masses = s.m.replace(/(\d),(\d)/g, "$1.$2").split(/[;\s]+/).filter(Boolean).map(Number);
       const rows: [string, string][] = [["Equação acertada", eqStr]];
+      const steps = [note("Acerto", "Conservação de cada elemento: Σ coeficiente × átomos nos reagentes = Σ nos produtos; sistema linear resolvido e passado aos menores inteiros.", eqStr)];
       if (masses.length === reac.length && masses.every((m) => m > 0)) {
         const ext = reac.map((_, i) => masses[i] / M[i] / coef[i]);
         const lim = ext.indexOf(Math.min(...ext));
         const xi = ext[lim];
+        reac.forEach((r, i) => steps.push(st(`Avanço possível com ${r}`, "ξ = (m / M) / coeficiente estequiométrico — o menor ξ indica o reagente limitante", "xi = m / M / c", { m: [masses[i], "g"], M: [M[i], "g/mol"], c: coef[i] }, ext[i], "mol")));
+        prod.forEach((p, j) => steps.push(st(`Massa teórica de ${p}`, "m = ξ · coeficiente · M", "m = xi * c * M", { xi: [xi, "mol"], c: coef[reac.length + j], M: [M[reac.length + j], "g/mol"] }, xi * coef[reac.length + j] * M[reac.length + j], "g")));
         rows.push(["Reagente limitante", reac[lim]]);
         reac.forEach((r, i) => rows.push([`${r} (${f(M[i], 2)} g/mol)`, `${u(masses[i] / M[i], "mol", 4)} · consome ${u(xi * coef[i] * M[i], "g", 2)} · sobra ${u(masses[i] - xi * coef[i] * M[i], "g", 2)}`]));
         prod.forEach((p, j) => {
@@ -164,7 +173,7 @@ const stoich: Calc = fx({
       } else rows.push(["Massas", `indique ${reac.length} valores para calcular o limitante`]);
       const massIn = reac.reduce((a, _, i) => a + coef[i] * M[i], 0), massOut = prod.reduce((a, _, j) => a + coef[reac.length + j] * M[reac.length + j], 0);
       rows.push(["Conservação da massa (por mole de reação)", `${f(massIn, 3)} g → ${f(massOut, 3)} g`]);
-      return { main: ["Equação acertada", eqStr], rows };
+      return { main: ["Equação acertada", eqStr], rows, steps };
     } catch (e) {
       return err(e);
     }
@@ -195,6 +204,10 @@ const solution: Calc = fx({
       const V1 = (n.C2 * n.V2) / n.C;
       return {
         main: ["Massa a pesar", u(m, "g", 4)],
+        steps: [
+          st("Massa de soluto", "m = C · V · M / pureza", "m = C * V * M / p", { C: [n.C, "mol/L"], V: [n.V / 1000, "L"], M: [M, "g/mol"], p: n.pur / 100 }, m, "g"),
+          st("Diluição", "C₁ · V₁ = C₂ · V₂ ⇒ V₁ = C₂ · V₂ / C₁", "V1 = C2 * V2 / C1", { C2: [n.C2, "mol/L"], V2: [n.V2, "mL"], C1: [n.C, "mol/L"] }, V1, "mL"),
+        ],
         rows: [
           ["Massa molar", u(M, "g/mol", 3)],
           ["Concentração mássica", u(n.C * M, "g/L", 3)],
@@ -249,6 +262,13 @@ const ph: Calc = fx({
     else pH = n.pK + Math.log10(n.Cb / n.C);
     return {
       main: ["pH", f(pH, 2)],
+      steps: [
+        s.type === "sa" ? st("Ácido forte (com a autoionização da água)", "[H₃O⁺] = c/2 + √((c/2)² + Kw), c = C · protões", "H = c/2 + sqrt((c/2)^2 + Kw)", { c: [n.C * n.nH, "mol/L"], Kw: 1e-14 }, 10 ** -pH, "mol/L")
+        : s.type === "sb" ? st("Base forte", "[OH⁻] = c/2 + √((c/2)² + Kw), pH = 14 + log[OH⁻]", "OH = c/2 + sqrt((c/2)^2 + Kw)", { c: [n.C * n.nH, "mol/L"], Kw: 1e-14 }, 10 ** (pH - 14), "mol/L")
+        : s.type === "buf" ? st("Tampão (Henderson–Hasselbalch)", "pH = pKa + log([A⁻] / [HA])", "pH = pKa + log10(Cb / Ca)", { pKa: n.pK, Cb: [n.Cb, "mol/L"], Ca: [n.C, "mol/L"] }, pH)
+        : st(s.type === "wa" ? "Ácido fraco (equilíbrio completo)" : "Base fraca (equilíbrio completo)", "[H⁺]³ + Ka[H⁺]² − (Kw + Ka·C)[H⁺] − Ka·Kw = 0 (balanço de carga e de massa), resolvido numericamente", "x³ + K·x² − (Kw + K·C)·x − K·Kw = 0", { K: K, C: [n.C, "mol/L"] }, s.type === "wa" ? 10 ** -pH : 10 ** (pH - 14), "mol/L"),
+        st("pH", "pH = −log₁₀[H₃O⁺]", "pH = -log10(H)", { H: [10 ** -pH, "mol/L"] }, pH),
+      ],
       rows: [
         ["pOH", f(14 - pH, 2)],
         ["[H₃O⁺]", `${sci(10 ** -pH, 4)} mol/L`],
@@ -296,6 +316,12 @@ const titration: Calc = fx({
     const ind = pe < 6 ? "vermelho de metilo" : pe < 8.5 ? "azul de bromotimol" : "fenolftaleína";
     return {
       main: ["Volume de equivalência", u(Veq, "mL", 2)],
+      steps: [
+        st("Quantidade de ácido", "n = C · V", "n = Ca * Va", { Ca: [n.Ca, "mol/L"], Va: [n.Va / 1000, "L"] }, na, "mol"),
+        st("Volume de equivalência", "Veq = n / Cb", "Veq = n / Cb", { n: [na, "mol"], Cb: [n.Cb, "mol/L"] }, Veq, "mL"),
+        note("pH em cada ponto", "Balanço de carga [H⁺] + [Na⁺] = [OH⁻] + [A⁻], com [A⁻] = C·Ka/(Ka + [H⁺]), resolvido por bisseção para cada volume de base."),
+        st("pH no ponto de equivalência", "Resolução do balanço de carga com Vb = Veq", "pH(Veq)", { Veq: [Veq, "mL"] }, pe),
+      ],
       rows: [
         ["pH inicial", f(pHat(0), 2)],
         ["pH na semi-equivalência", `${f(pHat(Veq / 2), 2)}${s.type === "weak" ? " (= pKa)" : ""}`],
@@ -331,6 +357,12 @@ const thermo: Calc = fx({
     const Tinv = (n.dH * 1000) / n.dS;
     return {
       main: ["ΔG", u(dG / 1000, "kJ/mol", 2)],
+      steps: [
+        st("Energia de Gibbs", "ΔG = ΔH − T · ΔS", "dG = dH - T * dS", { dH: [n.dH * 1000, "J/mol"], T: [T, "K"], dS: [n.dS, "J/(mol·K)"] }, dG / 1000, "kJ/mol"),
+        st("Constante de equilíbrio", "K = e^(−ΔG / (R·T))", "K = exp(-dG / (R * T))", { dG: [dG, "J/mol"], R: [R, "J/(mol·K)"], T: [T, "K"] }, K),
+        st("van 't Hoff", "ln(K₂/K₁) = −(ΔH/R) · (1/T₂ − 1/T₁)", "K2 = K1 * exp(-dH / R * (1/T2 - 1/T1))", { K1: K, dH: [n.dH * 1000, "J/mol"], T2: [T2, "K"], T1: [T, "K"] }, K2),
+        st("Temperatura de inversão", "ΔG = 0 ⇒ T = ΔH / ΔS", "T = dH / dS", { dH: [n.dH * 1000, "J/mol"], dS: [n.dS, "J/(mol·K)"] }, Tinv, "K"),
+      ],
       rows: [
         ["Espontânea a T?", dG < 0 ? "sim" : "não"],
         ["K a T", sci(K, 4)],
@@ -368,6 +400,11 @@ const kinetics: Calc = fx({
     const k2 = n.k * Math.exp(((-n.Ea * 1000) / R) * (1 / (n.T2 + 273.15) - 1 / (n.T1 + 273.15)));
     return {
       main: [`Tempo para ${f(n.X, 0)} % de conversão`, u(tX, "min", 2)],
+      steps: [
+        st("Tempo para a conversão", s.ord === "0" ? "Ordem 0: C = C₀ − k·t ⇒ t = C₀·X / k" : s.ord === "1" ? "1.ª ordem: ln(C₀/C) = k·t ⇒ t = −ln(1 − X) / k" : "2.ª ordem: 1/C − 1/C₀ = k·t ⇒ t = X / (k·C₀·(1 − X))", s.ord === "0" ? "t = C0 * X / k" : s.ord === "1" ? "t = -ln(1 - X) / k" : "t = X / (k * C0 * (1 - X))", { C0: [n.C0, "mol/L"], X, k: n.k }, tX, "min"),
+        st("Meia-vida", s.ord === "0" ? "t½ = C₀ / (2k)" : s.ord === "1" ? "t½ = ln 2 / k" : "t½ = 1 / (k·C₀)", s.ord === "0" ? "t = C0 / (2 * k)" : s.ord === "1" ? "t = ln(2) / k" : "t = 1 / (k * C0)", { k: n.k, C0: [n.C0, "mol/L"] }, th, "min"),
+        st("Arrhenius", "k₂ = k₁ · e^(−Ea/R · (1/T₂ − 1/T₁))", "k2 = k1 * exp(-Ea / R * (1/T2 - 1/T1))", { k1: n.k, Ea: [n.Ea * 1000, "J/mol"], T2: [n.T2 + 273.15, "K"], T1: [n.T1 + 273.15, "K"] }, k2),
+      ],
       rows: [
         ["Meia-vida", u(th, "min", 2)],
         [`k a ${f(n.T2, 0)} °C`, sci(k2, 4)],
@@ -426,6 +463,13 @@ const reactors: Calc = fx({
     const Dmax = Math.max(Da * 2, DaC * 1.1);
     return {
       main: ["Conversão CSTR / PFR", `${u(Xc * 100, "%", 1)} / ${u(Xp * 100, "%", 1)}`],
+      steps: [
+        st("Tempo de residência", "τ = V / Q", "tau = V / Q", { V: [n.V, "L"], Q: [n.Q, "L/min"] }, tau, "min"),
+        st("Número de Damköhler", ord === 1 ? "Da = k · τ" : "Da = k · τ · C₀", ord === 1 ? "Da = k * tau" : "Da = k * tau * C0", { k: n.k, tau: [tau, "min"], ...(ord === 2 ? { C0: [n.C0, "mol/L"] } : {}) }, Da),
+        st("Conversão no CSTR", ord === 1 ? "X = Da / (1 + Da)" : "X = 1 − (−1 + √(1 + 4Da)) / (2Da)", ord === 1 ? "X = Da / (1 + Da)" : "X = 1 - (-1 + sqrt(1 + 4*Da)) / (2*Da)", { Da }, Xc * 100, "%"),
+        st("Conversão no PFR", ord === 1 ? "X = 1 − e^(−Da)" : "X = Da / (1 + Da)", ord === 1 ? "X = 1 - exp(-Da)" : "X = Da / (1 + Da)", { Da }, Xp * 100, "%"),
+        st(`Volume do PFR para ${f(n.X, 0)} %`, "V = Da · Q / (k [· C₀])", "V = Da * Q / k", { Da: DaP, Q: [n.Q, "L/min"], k: n.k }, Vreq(DaP), "L"),
+      ],
       rows: [
         ["Tempo de residência τ = V/Q", u(tau, "min", 2)],
         ["Número de Damköhler", f(Da, 3)],
@@ -480,6 +524,11 @@ const nernst: Calc = fx({
     const E = Es - ((R * T) / (z * F)) * Math.log(Q);
     return {
       main: ["F.e.m. da pilha", u(E, "V", 4)],
+      steps: [
+        st("F.e.m. padrão", "E° = E°(cátodo) − E°(ânodo)", "E0 = Ec - Ea", { Ec: [c[2], "V"], Ea: [a[2], "V"] }, Es, "V"),
+        st("Equação de Nernst", "E = E° − (R·T / (n·F)) · ln Q", "E = E0 - R * T / (n * F) * ln(Q)", { E0: [Es, "V"], R, T: [T, "K"], n: z, F, Q }, E, "V"),
+        st("Energia de Gibbs", "ΔG = −n · F · E", "dG = -n * F * E", { n: z, F, E: [E, "V"] }, (-z * F * E) / 1000, "kJ/mol"),
+      ],
       rows: [
         ["F.e.m. padrão E°", u(Es, "V", 3)],
         ["Eletrões transferidos n", String(z)],
@@ -524,7 +573,12 @@ const faraday: Calc = fx({
       const tNeed = ((n.e / 1e4) * n.A * 100 * rho * z * F) / (M * n.I * (n.eta / 100)) / 60;
       rows.push(["Espessura média", u(th, "µm", 2)], ["Densidade de corrente", u(n.I / n.A, "A/dm²", 2)], [`Tempo para ${f(n.e, 0)} µm`, u(tNeed, "min", 1)]);
     }
-    return { main: ["Massa produzida", u(m, "g", 3)], rows };
+    const steps = [
+      st("Carga útil", "Q = I · t · rendimento", "Q = I * t * eta", { I: [n.I, "A"], t: [n.t * 60, "s"], eta: n.eta / 100 }, Qc, "C"),
+      st("Lei de Faraday", "m = Q · M / (z · F)", "m = Q * M / (z * F)", { Q: [Qc, "C"], M: [M, "g/mol"], z, F: [F, "C/mol"] }, m, "g"),
+      st("Energia elétrica", "E = U · I · t", "E = U * I * t", { U: [n.V, "V"], I: [n.I, "A"], t: [n.t / 60, "h"] }, E, "kWh"),
+    ];
+    return { main: ["Massa produzida", u(m, "g", 3)], rows, steps };
   },
 });
 
@@ -564,6 +618,12 @@ const combustion: Calc = fx({
     const wet = nCO2 + nH2O + nO2 + nN2, dry = wet - nH2O;
     return {
       main: ["Razão ar/combustível", u(air, "kg ar/kg", 2)],
+      steps: [
+        st("Oxigénio estequiométrico", "CcHhOo + (c + h/4 − o/2) O₂ → c CO₂ + h/2 H₂O", "O2 = c + h/4 - o/2", { c, h, o }, O2, "mol O₂/mol"),
+        st("Massa molar do combustível", "M = 12,011·c + 1,008·h + 15,999·o", "M = 12.011*c + 1.008*h + 15.999*o", { c, h, o }, Mf, "g/mol"),
+        st("Razão ar/combustível", "A/F = O₂ · λ · 4,76 · 28,97 / M (ar = 21 % O₂ → 4,76 mol de ar por mol de O₂)", "AF = O2 * lam * 4.76 * 28.97 / M", { O2, lam, M: [Mf, "g/mol"] }, air, "kg/kg"),
+        st("CO₂ nos fumos secos", "CO₂ / (CO₂ + O₂ em excesso + N₂)", "x = nCO2 / dry", { nCO2, dry }, (nCO2 / dry) * 100, "%"),
+      ],
       rows: [
         ["Ar estequiométrico", u((O2 * 4.76 * 28.97) / Mf, "kg ar/kg", 2)],
         ["λ (fator de ar)", f(lam, 2)],
@@ -609,6 +669,12 @@ const nuclear: Calc = fx({
     const gday = (fiss * 86400 * 235.04 * 1.17) / 6.02214076e23; // ~17 % capturas
     return {
       main: ["k_eff", f(k, 5)],
+      steps: [
+        st("Fator de multiplicação infinito", "k∞ = η · ε · p · f (fórmula dos quatro fatores)", "kinf = eta * eps * p * f", { eta: n.eta, eps: n.eps, p: n.p, f: n.fu }, kinf),
+        st("Fator efetivo", "keff = k∞ · PNF rápida · PNF térmica (seis fatores)", "k = kinf * Pf * Pt", { kinf, Pf: n.Pf, Pt: n.Pt }, k),
+        st("Reatividade", "ρ = (k − 1) / k", "rho = (k - 1) / k", { k }, rho * 1e5, "pcm"),
+        st("Taxa de fissões", "R = P / (200 MeV por fissão)", "R = P / (200 * 1.602e-13)", { P: [n.P * 1e6, "W"] }, fiss, "fissões/s"),
+      ],
       rows: [
         ["k∞", f(kinf, 5)],
         ["Estado", Math.abs(k - 1) < 1e-4 ? "crítico" : k > 1 ? "supercrítico" : "subcrítico"],
