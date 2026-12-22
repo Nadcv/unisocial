@@ -7185,10 +7185,11 @@ function registarQualidadeGrupo_(d) {
   });
   var agora = Utilities.formatDate(new Date(), 'Europe/Lisbon', 'dd/MM/yyyy HH:mm');
   var pastaFotos = pastaMaquinaSub_(serie, 'Qualidade (amolgadelas e parafusos)', true, 'grupo');
-  var fotosIds = fotos.map(function (f, i) {
+  var arquivosFotos = fotos.map(function (f, i) {
     var b = base64ParaBlob(f, numero + '_foto' + (i + 1));
-    return b ? pastaFotos.createFile(b).getId() : null;
-  }).filter(function (id) { return !!id; });
+    return b ? pastaFotos.createFile(b) : null;
+  }).filter(function (a) { return !!a; });
+  var fotosIds = arquivosFotos.map(function (a) { return a.getId(); });
 
   var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie,
     amolgadelas: amolgadelas, parafusos: parafusos, observacoes: String(d.observacoes || '').slice(0, 1000), fotosIds: fotosIds };
@@ -7196,8 +7197,28 @@ function registarQualidadeGrupo_(d) {
 
   if (amolgadelas === 'NOK' || parafusos === 'NOK') {
     enviarAlertaWhatsapp_(EMPRESA + ': verificação de qualidade do grupo ' + serie + ' registou NÃO CONFORME.');
+    var env = enviarEmailQualidadeGrupo_(reg, arquivosFotos.map(function (a) { return a.getBlob(); }));
+    reg.emailEnviado = env.ok; reg.emailPara = (env.destino || []).join(', '); reg.emailErro = env.erro || '';
+    guardarRegistoQualidadeGrupo_(reg);
   }
   return { status: 'ok', numero: numero };
+}
+function enviarEmailQualidadeGrupo_(reg, fotosBlobs) {
+  var destino = (obterConfigEnvioAutomatico().emails || '').split(/[,;\s]+/).filter(function (x) { return /@/.test(x); });
+  if (!destino.length) destino = [Session.getEffectiveUser().getEmail()];
+  try {
+    var m = emailModeloCablotec_({
+      titulo: 'Qualidade do grupo - ' + reg.numero, subtitulo: 'Não conformidade: amolgadelas / parafusos em falta',
+      paragrafos: ['Foi registada uma verificação de qualidade do grupo com não conformidade. A(s) foto(s) da anomalia seguem em anexo.'],
+      resumo: [['Nº', reg.numero], ['Nº de série', reg.serie], ['Amolgadelas', reg.amolgadelas], ['Parafusos', reg.parafusos],
+        ['Registado por', reg.por], ['Data', reg.criadoEm], ['Observações', reg.observacoes]],
+      assinatura: 'Qualidade'
+    });
+    MailApp.sendEmail({ to: destino.join(','), subject: EMPRESA + ' - Qualidade ' + reg.numero + ' - ' + reg.serie,
+      body: reg.numero + ' – verificação de qualidade do grupo ' + reg.serie + ' com não conformidade.',
+      htmlBody: m.html, inlineImages: m.inlineImages, name: EMPRESA + ' – Qualidade', attachments: fotosBlobs });
+    return { ok: true, destino: destino };
+  } catch (e) { console.error('E-mail Qualidade Grupo: ' + e.message); return { ok: false, destino: destino, erro: e.message }; }
 }
 function guardarRegistoQualidadeGrupo_(reg) {
   var pasta = pastaApp_('QualidadeGrupos'), it = pasta.getFilesByName(reg.numero + '.json');
