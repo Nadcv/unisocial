@@ -2611,6 +2611,18 @@
 <main>
   <div class="card">
     <div class="card-titulo">Verificação de Qualidade do Grupo</div>
+
+    <label class="campo-label">Etiqueta do grupo <span class="ajuda" style="display:inline">(opcional - lê o modelo e o nº de série automaticamente)</span></label>
+    <div class="botoes-foto">
+      <label class="botao-foto">📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="qgEtiquetaCamera" /></label>
+      <label class="botao-foto">🖼️ Galeria<input type="file" accept="image/*" id="qgEtiquetaGaleria" /></label>
+    </div>
+    <div class="previews" id="qgEtiquetaPreviews"></div>
+
+    <div class="campo">
+      <label class="campo-label" for="qgModelo">Modelo do grupo</label>
+      <input type="text" id="qgModelo" placeholder="preenchido automaticamente pela etiqueta, ou escreva à mão" />
+    </div>
     <div class="campo">
       <label class="campo-label" for="qgNumeroSerie">Número de série do grupo</label>
       <input type="text" id="qgNumeroSerie" placeholder="ex.: 5149 ou STOCK (se ainda não tiver nº de série)" />
@@ -9373,6 +9385,7 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   var qgFotos = [];
+  var qgEtiquetaFoto = null;
 
   function mostrarEstadoQualidade(texto, tipo) {
     var el = $('qgEstado');
@@ -9399,6 +9412,21 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     });
   }
 
+  function renderizarPreviewEtiquetaQualidade() {
+    var container = $('qgEtiquetaPreviews');
+    container.innerHTML = '';
+    if (!qgEtiquetaFoto) return;
+    var thumb = document.createElement('div');
+    thumb.className = 'thumb thumb-zoom';
+    thumb.innerHTML = '<img src="' + qgEtiquetaFoto + '" alt="" /><button type="button" aria-label="Remover">✕</button>';
+    thumb.querySelector('img').addEventListener('click', function () { abrirZoomFotoGlobal(qgEtiquetaFoto); });
+    thumb.querySelector('button').addEventListener('click', function () {
+      qgEtiquetaFoto = null;
+      renderizarPreviewEtiquetaQualidade();
+    });
+    container.appendChild(thumb);
+  }
+
   function aoEscolherFotosQualidade(ev) {
     var ficheiros = Array.prototype.slice.call(ev.target.files || []);
     if (!ficheiros.length) return;
@@ -9406,10 +9434,6 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     var textoMarcaAgua = construirTextoMarcaAguaGlobal($('qgNumeroSerie').value.trim(), 'qualidadeGrupo');
     Promise.all(ficheiros.map(function (f) { return comprimirImagemGlobal(f, undefined, undefined, textoMarcaAgua); })).then(function (base64s) {
       base64s.forEach(function (b64) { qgFotos.push(b64); });
-      if (base64s.length && window.lerEtiquetaParaCamposGlobal) {
-        // este formulário não tem campos de modelo - só tenta preencher o nº de série, se estiver vazio
-        window.lerEtiquetaParaCamposGlobal(base64s[0], 'grupo condensador', { serie: 'qgNumeroSerie' }, mostrarEstadoQualidade);
-      }
       renderizarPreviewsQualidade();
       esconderEstadoQualidade();
       ev.target.value = '';
@@ -9419,6 +9443,26 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
   }
   $('qgFotosCamera').addEventListener('change', aoEscolherFotosQualidade);
   $('qgFotosGaleria').addEventListener('change', aoEscolherFotosQualidade);
+
+  function aoEscolherEtiquetaQualidade(ev) {
+    var ficheiro = (ev.target.files || [])[0];
+    if (!ficheiro) return;
+    mostrarEstadoQualidade('A processar a etiqueta...', 'info');
+    var textoMarcaAgua = construirTextoMarcaAguaGlobal($('qgNumeroSerie').value.trim(), 'etiquetaQualidadeGrupo');
+    comprimirImagemGlobal(ficheiro, undefined, undefined, textoMarcaAgua).then(function (b64) {
+      qgEtiquetaFoto = b64;
+      renderizarPreviewEtiquetaQualidade();
+      esconderEstadoQualidade();
+      ev.target.value = '';
+      if (window.lerEtiquetaParaCamposGlobal) {
+        window.lerEtiquetaParaCamposGlobal(b64, 'grupo condensador', { modelo: 'qgModelo', serie: 'qgNumeroSerie' }, mostrarEstadoQualidade);
+      }
+    }).catch(function (erro) {
+      mostrarEstadoQualidade('Erro ao processar imagem: ' + erro.message, 'erro');
+    });
+  }
+  $('qgEtiquetaCamera').addEventListener('change', aoEscolherEtiquetaQualidade);
+  $('qgEtiquetaGaleria').addEventListener('change', aoEscolherEtiquetaQualidade);
 
   $('botaoLerQRQualidade').addEventListener('click', function () {
     abrirLeitorQR(function (texto) { $('qgNumeroSerie').value = texto; });
@@ -9430,14 +9474,18 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
   }
 
   function limparFormularioQualidade() {
+    $('qgModelo').value = '';
     $('qgNumeroSerie').value = '';
     document.querySelectorAll('input[name="qgAmolgadelas"], input[name="qgParafusos"]').forEach(function (r) { r.checked = false; });
     $('qgObservacoes').value = '';
     qgFotos = [];
+    qgEtiquetaFoto = null;
     renderizarPreviewsQualidade();
+    renderizarPreviewEtiquetaQualidade();
   }
 
   $('botaoGuardarQualidadeGrupo').addEventListener('click', function () {
+    var modelo = $('qgModelo').value.trim();
     var serie = $('qgNumeroSerie').value.trim();
     var amolgadelas = valorRadioQg('qgAmolgadelas');
     var parafusos = valorRadioQg('qgParafusos');
@@ -9448,8 +9496,8 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     var bt = $('botaoGuardarQualidadeGrupo');
     bt.disabled = true;
     mostrarEstadoQualidade('A guardar...', 'info');
-    var payload = { acao: 'registarQualidadeGrupo', serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
-      observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos };
+    var payload = { acao: 'registarQualidadeGrupo', modelo: modelo, serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
+      observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos, fotoEtiqueta: qgEtiquetaFoto };
     if (window.pinAppAtual && window.pinAppAtual()) payload.pin = window.pinAppAtual();
     fetch(URL, { method: 'POST', body: JSON.stringify(payload) })
       .then(respostaParaJsonGlobal)
@@ -9470,7 +9518,7 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
       lista.innerHTML = d.itens.map(function (r) {
         var cor = (r.amolgadelas === 'NOK' || r.parafusos === 'NOK') ? '#d93025' : '#1a7f37';
         return '<div style="padding:8px 0;border-bottom:1px solid var(--cinza-borda)">' +
-          '<strong>' + esc(r.numero) + '</strong> — SN ' + esc(r.serie) + ' · ' + esc(r.criadoEm) +
+          '<strong>' + esc(r.numero) + '</strong> — SN ' + esc(r.serie) + (r.modelo ? ' · ' + esc(r.modelo) : '') + ' · ' + esc(r.criadoEm) +
           '<br><span style="color:' + cor + '">Amolgadelas: ' + esc(r.amolgadelas) + ' · Parafusos: ' + esc(r.parafusos) + '</span>' +
           (r.observacoes ? '<br>' + esc(r.observacoes) : '') +
           '</div>';

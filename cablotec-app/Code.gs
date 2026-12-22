@@ -7190,9 +7190,14 @@ function registarQualidadeGrupo_(d) {
     return b ? pastaFotos.createFile(b) : null;
   }).filter(function (a) { return !!a; });
   var fotosIds = arquivosFotos.map(function (a) { return a.getId(); });
+  var etiquetaId = null;
+  if (d.fotoEtiqueta) {
+    var bEtq = base64ParaBlob(d.fotoEtiqueta, numero + '_etiqueta');
+    if (bEtq) etiquetaId = pastaFotos.createFile(bEtq).getId();
+  }
 
-  var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie,
-    amolgadelas: amolgadelas, parafusos: parafusos, observacoes: String(d.observacoes || '').slice(0, 1000), fotosIds: fotosIds };
+  var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie, modelo: String(d.modelo || '').trim(),
+    amolgadelas: amolgadelas, parafusos: parafusos, observacoes: String(d.observacoes || '').slice(0, 1000), fotosIds: fotosIds, etiquetaId: etiquetaId };
   guardarRegistoQualidadeGrupo_(reg);
 
   if (amolgadelas === 'NOK' || parafusos === 'NOK') {
@@ -7210,7 +7215,7 @@ function enviarEmailQualidadeGrupo_(reg, fotosBlobs) {
     var m = emailModeloCablotec_({
       titulo: 'Qualidade do grupo - ' + reg.numero, subtitulo: 'Não conformidade: amolgadelas / parafusos em falta',
       paragrafos: ['Foi registada uma verificação de qualidade do grupo com não conformidade. A(s) foto(s) da anomalia seguem em anexo.'],
-      resumo: [['Nº', reg.numero], ['Nº de série', reg.serie], ['Amolgadelas', reg.amolgadelas], ['Parafusos', reg.parafusos],
+      resumo: [['Nº', reg.numero], ['Nº de série', reg.serie], ['Modelo', reg.modelo], ['Amolgadelas', reg.amolgadelas], ['Parafusos', reg.parafusos],
         ['Registado por', reg.por], ['Data', reg.criadoEm], ['Observações', reg.observacoes]],
       assinatura: 'Qualidade'
     });
