@@ -2236,3 +2236,6 @@ textarea {
 .calc-files > span { color: #555; font-size: 12px; }
 .q-fig { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; overflow-x: auto; }
 .q-fig svg.q-circ { width: auto; max-width: 100%; }
+.pv-fig { display: flex; flex-direction: column; gap: 8px; }
+.pv-fig .pv-scroll { overflow: auto; max-height: 560px; border: 1px solid #eef1f5; border-radius: 4px; }
+.pv-fig .pv-scroll svg { display: block; }
