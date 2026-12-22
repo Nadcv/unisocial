@@ -9510,6 +9510,7 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     var payload = { acao: 'registarQualidadeGrupo', modelo: modelo, serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
       observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos, fotoEtiqueta: qgEtiquetaFoto, email: email };
     if (window.pinAppAtual && window.pinAppAtual()) payload.pin = window.pinAppAtual();
+    payload.idEnvio = payload.idEnvio || novoIdEnvioGlobal();
     fetch(URL, { method: 'POST', body: JSON.stringify(payload) })
       .then(respostaParaJsonGlobal)
       .then(function (d) {
@@ -9520,7 +9521,14 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
         limparFormularioQualidade();
         carregarListaQualidadeGrupo();
       })
-      .catch(function (erro) { mostrarEstadoQualidade('❌ ' + erro.message, 'erro'); })
+      .catch(function (erro) {
+        if (adicionarAFilaEnvioGlobal(URL, 'Qualidade grupo ' + serie, payload)) {
+          mostrarEstadoQualidade('Sem ligação à internet. A verificação foi guardada neste dispositivo e será enviada automaticamente quando a ligação voltar — não limpe os dados do browser antes disso.', 'erro');
+          limparFormularioQualidade();
+        } else {
+          mostrarEstadoQualidade('Erro de rede/ligação: ' + erro.message, 'erro');
+        }
+      })
       .finally(function () { bt.disabled = false; });
   });
 
