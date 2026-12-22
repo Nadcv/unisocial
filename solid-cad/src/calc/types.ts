@@ -32,6 +32,8 @@ export interface Result {
   notes?: string[];
   /** figura SVG (gráfico, corte, diagrama fasorial…) */
   figure?: string;
+  /** ficheiros para descarregar (ex.: fabrico da placa) */
+  files?: { name: string; text: string; mime?: string }[];
   /** tabelas de consulta (cabeçalho e linhas) */
   tables?: RefTable[];
   /** passos do cálculo: regra usada, fórmula, substituição dos valores e resultado */
@@ -77,6 +79,8 @@ export interface Calc {
   widget?: "graph" | "scope";
   /** cursores por cima do resultado para mudar valores e ver a figura mudar na hora: [campo, mín, máx, passo] */
   sliders?: [string, number, number, number][];
+  /** mostrar a figura logo no topo do resultado (simuladores) */
+  figTop?: boolean;
 }
 
 export const AREAS: [Area, string][] = [

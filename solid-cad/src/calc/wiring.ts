@@ -7,6 +7,7 @@
 
 import { chk, f, fx, plot, sci, u } from "./kit.ts";
 import type { Calc, Field } from "./types.ts";
+import { note, st } from "./steps.ts";
 
 // ------------------------------------------------------------ condutores (IEC 60228)
 
@@ -302,6 +303,11 @@ const resistivity: Calc = fx({
     const R = (rho * n.L) / (A * 1e-6);
     const metals = MATERIALS.filter((x) => x[2] < 1e-4);
     return {
+      steps: [
+        st("Secção", s.shape === "d" ? "Fio redondo: A = π · d² / 4" : s.shape === "bar" ? "Barra: A = a · b" : "Secção indicada", s.shape === "d" ? "A = π · d² / 4" : s.shape === "bar" ? "A = a · b" : "A = S", s.shape === "d" ? { d: [n.d, "mm"] } : s.shape === "bar" ? { a: [n.a, "mm"], b: [n.b, "mm"] } : { S: [n.S, "mm²"] }, A, "mm²"),
+        st("Resistividade à temperatura", `ρ = ρ20 · (1 + α · (T − 20)) (${m[1]})`, "ρ = ρ20 · (1 + α · (T − 20))", { "ρ20": [m[2], "Ω·m"], "α": m[3], T: [n.T, "°C"] }, rho, "Ω·m"),
+        st("Resistência", "Segunda lei de Ohm: R = ρ · L / A", "R = ρ · L / A", { "ρ": [rho, "Ω·m"], L: [n.L, "m"], A: [A * 1e-6, "m²"] }, R, "Ω"),
+      ],
       main: ["Resistência", R < 1e3 ? `${f(R, R < 0.1 ? 5 : 3)} Ω` : `${sci(R, 4)} Ω`],
       rows: [
         ["Resistividade a 20 °C", `${sci(m[2], 4)} Ω·m = ${sci(m[2] * 1e6, 4)} Ω·mm²/m`],
@@ -355,6 +361,13 @@ const dropCalc: Calc = fx({
     const c: CableType = CABLES.find((x) => x.id === (dc ? "H07V-K" : "VV"))!;
     const Iz = izCable({ ...c, mat: s.mat as "cu" }, Math.max(1.5, S), dc ? "B1" : "C", ac3 ? 3 : 2, 30, 1);
     return {
+      steps: [
+        ...(s.mode === "I" ? [] : [st("Corrente", ac3 ? "P = √3 · U · I · cos φ" : dc ? "P = U · I" : "P = U · I · cos φ", ac3 ? "I = P / (√3 · U · cos φ)" : "I = P / (U · cos φ)", { P: [n.P, "W"], U: [n.U, "V"], "cos φ": cos }, I, "A")]),
+        st("Resistividade", `ρθ = ρ20 · (1 + α · (θ − 20)) (${s.mat === "cu" ? "cobre" : "alumínio"})`, "ρθ = ρ20 · (1 + α · (θ − 20))", { "ρ20": s.mat === "cu" ? 0.017241 : 0.028264, "α": s.mat === "cu" ? 0.00393 : 0.00403, "θ": [n.T, "°C"] }, rho, "Ω·mm²/m"),
+        st("Queda admitida", "ΔUmáx = ΔU% · U / 100", "ΔUmáx = ΔU% · U / 100", { "ΔU%": [n.dU, "%"], U: [n.U, "V"] }, dUmax, "V"),
+        st("Secção mínima", `ΔU = k · ρ · L · I · cos φ / S ⇒ S = k · ρ · L · I · cos φ / ΔUmáx; k = ${ac3 ? "√3 (trifásico)" : "2 (ida e volta)"}`, "S = k · ρ · L · I · cos φ / ΔUmáx", { k, "ρ": rho, L: [n.L, "m"], I: [I, "A"], "cos φ": cos, "ΔUmáx": [dUmax, "V"] }, Smin, "mm²"),
+        note("Secção normalizada", "Escolhe-se a secção normalizada imediatamente acima", `${secLabel(S)} ⇒ ΔU real = ${f(dUr, 2)} V (${f((100 * dUr) / n.U, 2)} %)`),
+      ],
       main: ["Secção a usar", `${secLabel(S)} (${awgName(S)})`],
       rows: [
         ["Corrente", u(I, "A", 2)],
@@ -398,6 +411,12 @@ const scWithstand: Calc = fx({
     const [Qc, beta, rho] = mat === "cu" ? [3.45e-3, 234.5, 17.241e-6] : (s.mat === "al" ? [2.5e-3, 228, 28.264e-6] : [3.8e-3, 202, 138e-6]);
     const Tfin = (beta + Ti) * Math.exp((I2t * rho) / (Qc * (beta + 20) * n.S ** 2)) - beta;
     return {
+      steps: [
+        note("Temperaturas", `Isolamento: inicial ${Ti} °C (serviço) e final ${Tf} °C (máxima em curto-circuito)`),
+        st("Energia do curto-circuito", n.I2t > 0 ? "I²t indicado (catálogo da proteção)" : "I²t = Ik² · t", "I²t = Ik² · t", { Ik: [n.Ik * 1000, "A"], t: [n.t, "s"] }, I2t, "A²s"),
+        st("Secção mínima", "Aquecimento adiabático (IEC 60364-5-54): k² · S² ≥ I²t ⇒ S ≥ √(I²t) / k", "S = √(I²t) / k", { "I²t": [I2t, "A²s"], k }, Smin, "mm²"),
+        st("Tempo máximo admissível", "t = (k · S / Ik)²", "t = (k · S / Ik)²", { k, S: [n.S, "mm²"], Ik: [n.Ik * 1000, "A"] }, tmax, "s"),
+      ],
       main: ["Fator k", f(k, 0)],
       rows: [
         ["Energia I²t", `${sci(I2t, 4)} A²s`],
@@ -694,6 +713,14 @@ const lvShort: Calc = fx({
     const In = Sn / (Math.sqrt(3) * U);
     const ip = Math.SQRT2 * IkQ * (1.02 + 0.98 * Math.exp((-3 * (Rq + Rt + R1)) / (Xq + Xt + X1)));
     return {
+      steps: [
+        st("Rede a montante", "ZQ = c · U² / Sk (c = 1,1); XQ ≈ 0,995 · ZQ; RQ ≈ 0,1 · XQ", "ZQ = 1,1 · U² / Sk", { U: [U, "V"], Sk: [n.Sk * 1e6, "VA"] }, Zq * 1000, "mΩ"),
+        st("Transformador", "ZT = uk · U² / Sn ; RT = Pcu · U² / Sn ; XT = √(ZT² − RT²)", "ZT = uk · U² / Sn", { uk: [n.uk / 100, ""], U: [U, "V"], Sn: [Sn, "VA"] }, Zt * 1000, "mΩ"),
+        st("Cabo PT → quadro (20 °C)", "R = ρ · L / (S · n) ; X = 0,08 mΩ/m · L / n", "R1 = ρ · L1 / (S1 · n1)", { "ρ": [rho(s.m1, false), "Ω·mm²/m"], L1: [n.L1, "m"], S1: [n.S1, "mm²"], n1: n.n1 }, R1 * 1000, "mΩ"),
+        st("Icc máxima no quadro geral", "IEC 60909: Ik3 = c · U / (√3 · √(ΣR² + ΣX²)), c = 1,05", "Ik3 = 1,05 · U / (√3 · √(ΣR² + ΣX²))", { U: [U, "V"], "ΣR": [(Rq + Rt + R1) * 1000, "mΩ"], "ΣX": [(Xq + Xt + X1) * 1000, "mΩ"] }, IkQ / 1000, "kA"),
+        st("Valor de crista", "ip = √2 · Ik3 · (1,02 + 0,98 · e^(−3R/X))", "ip = √2 · Ik3 · (1,02 + 0,98 · e^(−3 · R / X))", { Ik3: [IkQ / 1000, "kA"], R: (Rq + Rt + R1) * 1000, X: (Xq + Xt + X1) * 1000 }, ip / 1000, "kA"),
+        st("Icc fase-neutro mínima no fim", "c = 0,95, condutores quentes (1,5·ρ), anel fase + neutro: Ik1 = 0,95 · U0 / Z", "Ik1 = 0,95 · U / √3 / Zanel", { U: [U, "V"], Zanel: [Math.hypot(Rt + 2 * (R1h + R2h), Xt + 2 * (X1h + X2h)) * 1000, "mΩ"] }, Ik1, "A"),
+      ],
       main: ["Icc máxima no quadro geral", u(IkQ / 1000, "kA", 2)],
       rows: [
         ["Corrente nominal do transformador", u(In, "A", 0)],

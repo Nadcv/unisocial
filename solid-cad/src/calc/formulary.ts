@@ -5,6 +5,7 @@
 import type { Calc } from "./types.ts";
 import { chk, f, fx, plot, u } from "./kit.ts";
 import { SEC } from "./wiring.ts";
+import { note, st } from "./steps.ts";
 
 const SQ3 = Math.sqrt(3);
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -50,6 +51,14 @@ const service: Calc = fx({
     const S = s.sys === "dc" ? Pin : Pin / Math.max(0.01, n.cos);
     const Q = s.sys === "dc" ? 0 : Math.sqrt(Math.max(0, S * S - Pin * Pin));
     return {
+      steps: [
+        st("Potência absorvida", "Se a potência é a útil (no veio), a absorvida é P/η", "Pabs = P / η", { P: [n.P, "kW"], "η": n.eta }, Pin, "kW"),
+        s.sys === "dc"
+          ? st("Corrente (contínua)", "P = U · I ⇒ I = P / U", "I = Pabs / U", { Pabs: [Pin * 1000, "W"], U: [n.U, "V"] }, I, "A")
+          : st(`Corrente (${s.sys === "tri" ? "trifásico" : "monofásico"})`, s.sys === "tri" ? "P = √3 · U · I · cos φ ⇒ I = P / (√3 · U · cos φ)" : "P = U · I · cos φ ⇒ I = P / (U · cos φ)", s.sys === "tri" ? "I = Pabs / (√3 · U · cos φ)" : "I = Pabs / (U · cos φ)", { Pabs: [Pin * 1000, "W"], U: [n.U, "V"], "cos φ": n.cos }, I, "A"),
+        st("Potência aparente", "S = P / cos φ", "S = Pabs / cos φ", { Pabs: [Pin, "kW"], "cos φ": s.sys === "dc" ? 1 : n.cos }, S, "kVA"),
+        st("Potência reativa", "Triângulo de potências: Q = √(S² − P²)", "Q = √(S² − Pabs²)", { S: [S, "kVA"], Pabs: [Pin, "kW"] }, Q, "kvar"),
+      ],
       main: ["Corrente de serviço Ib", u(I, "A", 1)],
       rows: [
         ["Potência absorvida P", u(Pin, "kW", 2)],
@@ -95,6 +104,16 @@ const cableRxz: Calc = fx({
     const dU = s.sys === "dc" ? 2 * c.R * n.I : k * n.I * (c.R * n.cos + c.X * sin);
     const loss = (s.sys === "tri" ? 3 : 2) * c.R * n.I * n.I;
     return {
+      steps: [
+        st("Resistividade à temperatura", `ρθ = ρ20 · (1 + α · (θ − 20)), ${s.mat === "al" ? "alumínio: ρ20 = 0,02826, α = 0,00403" : "cobre: ρ20 = 0,017241, α = 0,00393"}`, "ρθ = ρ20 · (1 + α · (θ − 20))", { "ρ20": [MATS[s.mat]?.rho ?? 0.017241, "Ω·mm²/m"], "α": MATS[s.mat]?.alpha ?? 0.00393, "θ": [n.theta, "°C"] }, rhoAt(s.mat, n.theta), "Ω·mm²/m"),
+        st("Resistência do condutor", "R = ρθ · L / S", "R = ρθ · L / S", { "ρθ": rhoAt(s.mat, n.theta), L: [n.L, "m"], S: [n.S, "mm²"] }, c.R * 1000, "mΩ"),
+        st("Reatância", "X = x · L (x por metro conforme a disposição)", "X = x · L", { x: [Number(s.x), "mΩ/m"], L: [n.L, "m"] }, c.X * 1000, "mΩ"),
+        st("Impedância", "Z = √(R² + X²)", "Z = √(R² + X²)", { R: [c.R * 1000, "mΩ"], X: [c.X * 1000, "mΩ"] }, c.Z * 1000, "mΩ"),
+        s.sys === "dc"
+          ? st("Queda de tensão", "Ida e volta: ΔU = 2 · R · I", "ΔU = 2 · R · I", { R: [c.R, "Ω"], I: [n.I, "A"] }, dU, "V")
+          : st("Queda de tensão", `ΔU = k · I · (R · cos φ + X · sin φ), k = ${s.sys === "tri" ? "√3 (trifásico)" : "2 (monofásico)"}`, "ΔU = k · I · (R · cos φ + X · sin φ)", { k, I: [n.I, "A"], R: [c.R, "Ω"], "cos φ": n.cos, X: [c.X, "Ω"], "sin φ": sin }, dU, "V"),
+        st("Perdas por efeito de Joule", `P = n · R · I² (${s.sys === "tri" ? "3" : "2"} condutores percorridos)`, "P = n · R · I²", { n: s.sys === "tri" ? 3 : 2, R: [c.R, "Ω"], I: [n.I, "A"] }, loss, "W"),
+      ],
       main: ["Impedância por condutor", u(c.Z * 1000, "mΩ", 1)],
       rows: [
         ["Resistividade à temperatura", u(rhoAt(s.mat, n.theta), "Ω·mm²/m", 5)],
@@ -137,6 +156,12 @@ const reactance: Calc = fx({
     }
     const X = s.kind === "L" ? w * n.val * 1e-3 : 1 / (w * Math.max(1e-15, n.val * 1e-6));
     return {
+      steps: [
+        st("Pulsação", "ω = 2 · π · f", "ω = 2 · π · f", { f: [n.fr, "Hz"] }, w, "rad/s"),
+        s.kind === "L"
+          ? st("Reatância indutiva", "XL = ω · L", "XL = ω · L", { "ω": w, L: [n.val * 1e-3, "H"] }, X, "Ω")
+          : st("Reatância capacitiva", "XC = 1 / (ω · C)", "XC = 1 / (ω · C)", { "ω": w, C: [n.val * 1e-6, "F"] }, X, "Ω"),
+      ],
       main: [s.kind === "L" ? "Reatância indutiva XL" : "Reatância capacitiva XC", u(X, "Ω", 3)],
       rows: [
         ["A 50 Hz", u(s.kind === "L" ? 2 * Math.PI * 50 * n.val * 1e-3 : 1 / (2 * Math.PI * 50 * n.val * 1e-6), "Ω", 3)],
@@ -165,6 +190,11 @@ const impedance: Calc = fx({
     const I = n.U / Math.max(1e-12, Z);
     const Z2 = Math.max(1e-12, Z * Z);
     return {
+      steps: [
+        st("Módulo da impedância", "Z = √(R² + X²)", "Z = √(R² + X²)", { R: [n.R, "Ω"], X: [n.X, "Ω"] }, Z, "Ω"),
+        st("Argumento", "φ = atan(X / R)", "φ = atan(X / R)", { X: n.X, R: n.R }, deg(phi), "°"),
+        st("Corrente", "Lei de Ohm em alternada: I = U / Z", "I = U / Z", { U: [n.U, "V"], Z: [Z, "Ω"] }, I, "A"),
+      ],
       main: ["Impedância Z", `${f(Z, 3)} Ω ∠ ${f(deg(phi), 2)}°`],
       rows: [
         ["Fator de potência cos φ", `${f(Math.cos(phi), 3)} ${n.X > 0 ? "(indutivo)" : n.X < 0 ? "(capacitivo)" : ""}`],
@@ -200,6 +230,11 @@ const capVoltage: Calc = fx({
     const I = (Q * 1000) / ((s.sys === "tri" ? SQ3 : 1) * n.U);
     const C = (n.Qn * 1000) / (2 * Math.PI * n.fn * n.Un * n.Un) * 1e6;
     return {
+      steps: [
+        st("Potência à tensão e frequência reais", "Q = U² · ω · C ⇒ Q varia com U² e com f: Q = Qn · (U/Un)² · (f/fn)", "Q = Qn · (U / Un)² · (f / fn)", { Qn: [n.Qn, "kvar"], U: [n.U, "V"], Un: [n.Un, "V"], f: [n.fr, "Hz"], fn: [n.fn, "Hz"] }, Q, "kvar"),
+        st("Corrente", s.sys === "tri" ? "I = Q / (√3 · U)" : "I = Q / U", s.sys === "tri" ? "I = Q / (√3 · U)" : "I = Q / U", { Q: [Q * 1000, "var"], U: [n.U, "V"] }, I, "A"),
+        st("Capacidade", "C = Qn / (2π · fn · Un²)", "C = Qn / (2 · π · fn · Un²)", { Qn: [n.Qn * 1000, "var"], fn: [n.fn, "Hz"], Un: [n.Un, "V"] }, C, "µF"),
+      ],
       main: ["Potência real", u(Q, "kvar", 2)],
       rows: [
         ["Relação Q / Qn", u((100 * Q) / n.Qn, "%", 1)],
@@ -233,6 +268,11 @@ const trafoPf: Calc = fx({
     const Qcc = (n.ucc / 100) * n.beta * n.beta * n.Sn;
     const Qfix = Q0;
     return {
+      steps: [
+        st("Reativa de magnetização (vazio)", "Q0 = i0 · Sn", "Q0 = i0 · Sn", { i0: [n.i0 / 100, ""], Sn: [n.Sn, "kVA"] }, Q0, "kvar"),
+        st("Reativa de fugas (em carga)", "Qcc = ucc · β² · Sn (cresce com o quadrado da carga β)", "Qcc = ucc · β² · Sn", { ucc: [n.ucc / 100, ""], "β": n.beta, Sn: [n.Sn, "kVA"] }, Qcc, "kvar"),
+        note("Condensador fixo", "Compensa só a magnetização, que existe sempre (mesmo em vazio): Qfixo = Q0", `Qfixo = ${f(Qfix, 1)} kvar`),
+      ],
       main: ["Condensador fixo recomendado", u(Qfix, "kvar", 1)],
       rows: [
         ["Reativa em vazio Q0 = i0 · Sn", u(Q0, "kvar", 1)],
@@ -321,6 +361,11 @@ const earthRcd: Calc = fx({
     if (s.sys === "TN") {
       const Ia = n.k * n.inn, Ik = n.u0 / Math.max(1e-6, n.zs), zmax = n.u0 / Ia;
       return {
+        steps: [
+          st("Corrente de disparo instantâneo", "Ia = k · In (k conforme a curva)", "Ia = k · In", { k: n.k, In: [n.inn, "A"] }, Ia, "A"),
+          st("Zs máxima", "Condição de corte automático em TN: Zs · Ia ≤ U0 ⇒ Zs ≤ U0 / Ia", "Zs,máx = U0 / Ia", { U0: [n.u0, "V"], Ia: [Ia, "A"] }, zmax, "Ω"),
+          st("Corrente de defeito com a Zs medida", "Ik = U0 / Zs", "Ik = U0 / Zs", { U0: [n.u0, "V"], Zs: [n.zs, "Ω"] }, Ik, "A"),
+        ],
         main: ["Zs máxima admissível", u(zmax, "Ω", 3)],
         rows: [
           ["Corrente de defeito Ik = U0 / Zs", u(Ik, "A", 0)],
@@ -334,6 +379,10 @@ const earthRcd: Calc = fx({
     const I = s.sys === "IT" ? n.id : idn;
     const Uc = n.ra * I;
     return {
+      steps: [
+        st("Resistência de terra máxima", "A tensão de contacto não pode passar UL: RA · IΔn ≤ UL ⇒ RA ≤ UL / IΔn", "RA,máx = UL / IΔn", { UL: [n.ul, "V"], "IΔn": [I, "A"] }, n.ul / I, "Ω"),
+        st("Tensão de contacto com a terra medida", "Uc = RA · IΔn", "Uc = RA · IΔn", { RA: [n.ra, "Ω"], "IΔn": [I, "A"] }, Uc, "V"),
+      ],
       main: ["Resistência de terra máxima", u(n.ul / I, "Ω", 1)],
       rows: [
         ["Tensão de contacto RA · " + (s.sys === "IT" ? "Id" : "IΔn"), u(Uc, "V", 1)],
@@ -383,6 +432,14 @@ const scPoint: Calc = fx({
       pts.push([L, scAtPoint(n.Ik0, n.U, s.mat, n.S, Math.max(0.01, L), Number(s.x), n.Sn).Ik3 / 1000]);
     }
     return {
+      steps: [
+        st("Impedância a montante", "Pela corrente de curto-circuito na origem: Zm = U / (√3 · Ik0)", "Zm = U / (√3 · Ik0)", { U: [n.U, "V"], Ik0: [n.Ik0 * 1000, "A"] }, r.Zup * 1000, "mΩ"),
+        note("Resistência e reatância a montante", "Rm ≈ 0,3 · Zm ; Xm = √(Zm² − Rm²) ≈ 0,954 · Zm", `Rm = ${f(r.Zup * 300, 2)} mΩ ; Xm = ${f(r.Zup * 1000 * Math.sqrt(0.91), 2)} mΩ`),
+        st("Cabo a 20 °C", "R = ρ20 · L / S ; X = x · L", "R = ρ20 · L / S", { "ρ20": [rhoAt(s.mat, 20), "Ω·mm²/m"], L: [n.L, "m"], S: [n.S, "mm²"] }, cableRXZ(s.mat, n.S, n.L, 20, Number(s.x)).R * 1000, "mΩ"),
+        st("Curto-circuito trifásico no fim", "Ik3 = U / (√3 · √((Rm + Rc)² + (Xm + Xc)²))", "Ik3 = U / (√3 · Ztotal)", { U: [n.U, "V"], Ztotal: [n.U / (SQ3 * r.Ik3) * 1000, "mΩ"] }, r.Ik3 / 1000, "kA"),
+        st("Curto-circuito bifásico", "Ik2 = Ik3 · √3 / 2", "Ik2 = Ik3 · √3 / 2", { Ik3: [r.Ik3 / 1000, "kA"] }, r.Ik2 / 1000, "kA"),
+        note("Curto-circuito fase-neutro mínimo", "Ik1 = 0,95 · U0 / Z do anel fase + neutro com os condutores a 160 °C (resistência maior ⇒ corrente menor)", `Ik1 = ${f(r.Ik1 / 1000, 2)} kA`),
+      ],
       main: ["Curto-circuito trifásico no fim", u(r.Ik3 / 1000, "kA", 2)],
       rows: [
         ["Impedância a montante", u(r.Zup * 1000, "mΩ", 2)],
@@ -501,6 +558,10 @@ const maxLenDv: Calc = fx({
     const i = Math.max(0, SEC.indexOf(n.S));
     const near = SEC.slice(Math.max(0, i - 2), i + 4);
     return {
+      steps: [
+        st("Queda admitida em volts", "ΔU = ΔU% · U / 100", "ΔU = ΔU% · U / 100", { "ΔU%": [n.pc, "%"], U: [n.U, "V"] }, (n.pc / 100) * n.U, "V"),
+        note("Comprimento máximo", "Inverter ΔU = k · I · L · (r · cos φ + x · sin φ): L = ΔU / (k · I · (r · cos φ + x · sin φ)), com r = ρ70/S por metro", `L = ${f(L, 0)} m`),
+      ],
       main: ["Comprimento máximo", u(L, "m", 0)],
       rows: [["Queda admitida", `${f((n.pc / 100) * n.U, 1)} V`]],
       tables: [{ title: "Outras secções (mesmos dados)", head: ["Secção (mm²)", "Comprimento máximo (m)"], rows: near.map((S) => [f(S, S < 1 ? 2 : 1), f(maxLenDrop(s.sys, n.I, n.U, n.pc, s.mat, S, n.cos, Number(s.x)), 0)]), mark: near.indexOf(n.S) }],

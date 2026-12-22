@@ -6,6 +6,7 @@ import type { Calc } from "./types.ts";
 import { type Cx, abs, add, arg, cx, div, inv, mul, par, polar, showPolar, showRect, sub, sum, conj, scale } from "./complex.ts";
 import { parseNetlist, parseValue, phasorSVG, solveCircuit, thevenin } from "./circuit.ts";
 import { chk, f, fx, plot, sample, sci, si, u } from "./kit.ts";
+import { note, st } from "./steps.ts";
 
 const NETLIST_HELP = "Uma linha por elemento: nome nó nó valor. Nó 0 = terra. R (Ω), L (H), C (F), V (fonte de tensão, + no 1.º nó), I (fonte de corrente, entra no 2.º nó), Z (impedância: Z1 1 2 10+5j). Sufixos k, M, m, u, n, p (4k7, 100u). Fontes em alternada: módulo@ângulo (V1 1 0 230@0). # para comentários.";
 const EXAMPLE = `# Duas fontes e três resistências (2 malhas)
@@ -121,6 +122,16 @@ const rlc: Calc = fx({
     const I = n.U / abs(z);
     const fig = plot([{ pts: sample((x) => abs(Z(x)), Math.max(0.01, f0 / 20), f0 * 3, 300), label: "|Z| (Ω)" }], { xlab: "Frequência (Hz)", ylab: "|Z| (Ω)", vlines: [[f0, `f₀ = ${f(f0, 1)} Hz`]] });
     return {
+      steps: [
+        st("Pulsação", "ω = 2πf", "ω = 2 · π · f", { f: [n.f, "Hz"] }, 2 * Math.PI * n.f, "rad/s"),
+        st("Reatância da bobina", "XL = ω · L", "XL = ω · L", { "ω": 2 * Math.PI * n.f, L: [L, "H"] }, 2 * Math.PI * n.f * L, "Ω"),
+        st("Reatância do condensador", "XC = 1 / (ω · C)", "XC = 1 / (ω · C)", { "ω": 2 * Math.PI * n.f, C: [C, "F"] }, 1 / (2 * Math.PI * n.f * C), "Ω"),
+        s.conn === "s"
+          ? note("Impedância série", "Em série somam-se as impedâncias complexas: Z = R + j(XL − XC)", `Z = ${showRect(z)} Ω = ${showPolar(z, 3, "Ω")}`)
+          : note("Impedância paralelo", "Em paralelo somam-se as admitâncias: 1/Z = 1/R + 1/(jXL) + 1/(−jXC)", `Z = ${showRect(z)} Ω = ${showPolar(z, 3, "Ω")}`),
+        st("Corrente", "I = U / |Z|", "I = U / |Z|", { U: [n.U, "V"], "|Z|": [abs(z), "Ω"] }, I, "A"),
+        st("Ressonância", "XL = XC ⇔ ω0 = 1/√(LC) ⇒ f0 = 1 / (2π√(LC))", "f0 = 1 / (2 · π · √(L · C))", { L: [L, "H"], C: [C, "F"] }, f0, "Hz"),
+      ],
       main: ["Impedância", `${showRect(z)} Ω`],
       rows: [
         ["|Z| / ângulo", showPolar(z, 3, "Ω")],
@@ -157,10 +168,10 @@ const starDelta: Calc = fx({
     const { a, b, c } = n;
     if (s.dir === "yd") {
       const P = a * b + b * c + c * a;
-      return { main: ["Triângulo", `${f(P / a)} · ${f(P / b)} · ${f(P / c)} Ω`], rows: [["R entre B-C = ΣRR/Ra", u(P / a, "Ω")], ["R entre C-A = ΣRR/Rb", u(P / b, "Ω")], ["R entre A-B = ΣRR/Rc", u(P / c, "Ω")]], notes: ["Equilibrado: R△ = 3·RY."] };
+      return { steps: [st("Soma dos produtos", "ΣRR = R1·R2 + R2·R3 + R3·R1", "ΣRR = a · b + b · c + c · a", { a, b, c }, P, "Ω²"), st("Lados do triângulo", "Cada lado = ΣRR / resistência do ramo oposto", "Rbc = ΣRR / a", { "ΣRR": P, a }, P / a, "Ω")], main: ["Triângulo", `${f(P / a)} · ${f(P / b)} · ${f(P / c)} Ω`], rows: [["R entre B-C = ΣRR/Ra", u(P / a, "Ω")], ["R entre C-A = ΣRR/Rb", u(P / b, "Ω")], ["R entre A-B = ΣRR/Rc", u(P / c, "Ω")]], notes: ["Equilibrado: R△ = 3·RY."] };
     }
     const S = a + b + c;
-    return { main: ["Estrela", `${f((b * c) / S)} · ${f((c * a) / S)} · ${f((a * b) / S)} Ω`], rows: [["Ramo A = Rab·Rca/ΣR", u((b * c) / S, "Ω")], ["Ramo B = Rab·Rbc/ΣR", u((c * a) / S, "Ω")], ["Ramo C = Rbc·Rca/ΣR", u((a * b) / S, "Ω")]], notes: ["Equilibrado: RY = R△ / 3."] };
+    return { steps: [st("Soma das resistências do triângulo", "ΣR = Rbc + Rca + Rab", "ΣR = a + b + c", { a, b, c }, S, "Ω"), st("Ramos da estrela", "Cada ramo = produto das duas resistências adjacentes / ΣR", "RA = Rab · Rca / ΣR", { Rab: c, Rca: b, "ΣR": S }, (b * c) / S, "Ω")], main: ["Estrela", `${f((b * c) / S)} · ${f((c * a) / S)} · ${f((a * b) / S)} Ω`], rows: [["Ramo A = Rab·Rca/ΣR", u((b * c) / S, "Ω")], ["Ramo B = Rab·Rbc/ΣR", u((c * a) / S, "Ω")], ["Ramo C = Rbc·Rca/ΣR", u((a * b) / S, "Ω")]], notes: ["Equilibrado: RY = R△ / 3."] };
   },
 });
 
@@ -266,6 +277,10 @@ const transient: Calc = fx({
     const t = n.t / 1000;
     const fig = plot([{ pts: sample((x) => main(x / 1000), 0, tau * 5000, 150), label: rc ? "vC (V)" : "iL (A)" }], { xlab: "t (ms)", ylab: rc ? "V" : "A", vlines: [[tau * 1000, "τ"]], marks: [[n.t, main(t), f(main(t), 3)]] });
     return {
+      steps: [
+        rc ? st("Constante de tempo", "τ = R · C", "τ = R · C", { R: [n.R, "Ω"], C: [n.C * 1e-6, "F"] }, tau * 1000, "ms") : st("Constante de tempo", "τ = L / R", "τ = L / R", { L: [n.L / 1000, "H"], R: [n.R, "Ω"] }, tau * 1000, "ms"),
+        st(rc ? "Tensão no condensador" : "Corrente na bobina", rc ? (ch ? "Carga: v(t) = U · (1 − e^(−t/τ))" : "Descarga: v(t) = U · e^(−t/τ)") : ch ? "i(t) = (U/R) · (1 − e^(−t/τ))" : "i(t) = (U/R) · e^(−t/τ)", rc ? (ch ? "v = U · (1 − e^(−t / τ))" : "v = U · e^(−t / τ)") : ch ? "i = U / R · (1 − e^(−t / τ))" : "i = U / R · e^(−t / τ)", rc ? { U: [n.U, "V"], t: [t, "s"], "τ": [tau, "s"] } : { U: [n.U, "V"], R: [n.R, "Ω"], t: [t, "s"], "τ": [tau, "s"] }, main(t), rc ? "V" : "A"),
+      ],
       main: ["Constante de tempo τ", si(tau, "s")],
       rows: [
         [rc ? "Tensão no condensador" : "Corrente na bobina", rc ? u(main(t), "V", 3) : u(main(t), "A", 4)],
@@ -301,6 +316,11 @@ const powerTriangle: Calc = fx({
     const S = Math.hypot(P, Q);
     const I = (S * 1000) / ((s.phases === "3" ? Math.sqrt(3) : 1) * n.U);
     return {
+      steps: [
+        s.mode === "pc" ? st("Potência reativa", "Q = P · tan φ, com φ = acos(cos φ)", "Q = P · tan(acos(cos φ))", { P: [P, "kW"], "cos φ": n.b }, Q, "kvar") : s.mode === "sc" ? st("Potência ativa", "P = S · cos φ", "P = S · cos φ", { S: [n.a, "kVA"], "cos φ": n.b }, P, "kW") : note("Dados", `P = ${f(P)} kW ; Q = ${f(Q)} kvar`),
+        st("Potência aparente", "Triângulo de potências (Pitágoras): S = √(P² + Q²)", "S = √(P² + Q²)", { P: [P, "kW"], Q: [Q, "kvar"] }, S, "kVA"),
+        st("Corrente de linha", s.phases === "3" ? "S = √3 · U · I" : "S = U · I", s.phases === "3" ? "I = S / (√3 · U)" : "I = S / U", { S: [S * 1000, "VA"], U: [n.U, "V"] }, I, "A"),
+      ],
       main: ["S", u(S, "kVA")],
       rows: [["P", u(P, "kW")], ["Q", u(Q, "kvar")], ["cos φ", f(P / S, 3)], ["φ", u((Math.atan2(Q, P) * 180) / Math.PI, "°", 1)], ["Corrente de linha", u(I, "A", 1)], ["S complexa", `${f(P)} + j${f(Q)} kVA`]],
       figure: plot([{ pts: [[0, 0], [P, 0]], label: "P" }, { pts: [[P, 0], [P, Q]], label: "Q" }, { pts: [[0, 0], [P, Q]], label: "S" }], { xlab: "kW", ylab: "kvar", ymin: Math.min(0, Q), xmin: 0, w: 360, h: 220 }),
@@ -324,6 +344,10 @@ const series: Calc = fx({
     const ser = v.reduce((a, b) => a + b, 0), parl = 1 / v.reduce((a, b) => a + 1 / b, 0);
     const R = s.type === "R";
     return {
+      steps: [
+        note("Série", R ? "Em série as resistências (e as indutâncias) somam-se: Req = ΣRi" : "Em série: 1/Ceq = Σ 1/Ci", `${v.map((x) => si(x, R ? "Ω" : "F")).join(" + ")} ⇒ ${si(R ? ser : parl, R ? "Ω" : "F")}`),
+        note("Paralelo", R ? "Em paralelo somam-se as condutâncias: 1/Req = Σ 1/Ri" : "Em paralelo as capacidades somam-se: Ceq = ΣCi", `${si(R ? parl : ser, R ? "Ω" : "F")}`),
+      ],
       main: [R ? "Série" : "Paralelo", si(R ? ser : ser, R ? "Ω" : "F")],
       rows: [["Em série", si(R ? ser : parl, R ? "Ω" : "F")], ["Em paralelo", si(R ? parl : ser, R ? "Ω" : "F")], ["Quantidade", String(v.length)]],
       notes: [R ? "Série: soma. Paralelo: 1/Req = Σ 1/Ri." : "Condensadores: em paralelo somam; em série 1/Ceq = Σ 1/Ci."],

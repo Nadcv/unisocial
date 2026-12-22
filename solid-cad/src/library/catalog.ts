@@ -3,6 +3,7 @@
 // são definidas aqui para a interface as conhecer sem esperar pelo kernel.
 
 import { LIBRARY_ELEC } from "./catalogElec.ts";
+import { LIBRARY_ELEC2 } from "./catalogElec2.ts";
 import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
 import { TUBE_SIZES, tubeSize } from "../piping/catalog.ts";
@@ -2520,6 +2521,7 @@ export const LIBRARY: LibDef[] = [
   ...LIBRARY_PNEU,
   ...LIBRARY_MORE,
   ...LIBRARY_ELEC,
+  ...LIBRARY_ELEC2,
 ];
 
 export const libDef = (id: string) => LIBRARY.find((d) => d.id === id);

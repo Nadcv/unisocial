@@ -4,6 +4,7 @@
 
 import { chk, f, fx, plot, sample, u } from "./kit.ts";
 import type { Calc } from "./types.ts";
+import { note, st } from "./steps.ts";
 
 const G = "Órgãos de máquinas";
 
@@ -165,6 +166,16 @@ const gears: Calc = fx({
     const ar = (n.alpha * Math.PI) / 180;
     const sH = 189.8 * Math.sqrt(2 / (Math.sin(ar) * Math.cos(ar))) * Math.sqrt(((Kv * Ft) / (n.b * d1)) * ((i + 1) / i));
     return {
+      steps: [
+        st("Diâmetros primitivos", "d = m · z (módulo × número de dentes)", "d₁ = m · z₁ ; d₂ = m · z₂", { m: [n.m, "mm"], "z₁": n.z1, "z₂": n.z2 }, `${f(d1, 1)} / ${f(d2, 1)} mm`),
+        st("Entre-eixo", "As circunferências primitivas rolam uma sobre a outra: a = (d₁ + d₂)/2", "a = (d₁ + d₂) / 2", { "d₁": d1, "d₂": d2 }, a, "mm"),
+        st("Velocidade tangencial", "v = π · d₁ · n₁ / 60 000 (d em mm, n em rpm)", "v = π · d₁ · n₁ / 60000", { "d₁": [d1, "mm"], "n₁": [n.n1, "rpm"] }, v, "m/s"),
+        st("Força tangencial", "Potência = força × velocidade ⇒ Ft = P / v", "Ft = P / v", { P: [n.P * 1000, "W"], v: [v, "m/s"] }, Ft, "N"),
+        st("Força radial", "Ângulo de pressão α: Fr = Ft · tan α", "Fr = Ft · tan(α)", { Ft, "α": [n.alpha, "°"] }, Fr, "N"),
+        st("Fator de forma e fator dinâmico", "Lewis: Y ≈ 0,484 − 2,87/z (20°); Barth: Kv = (6,1 + v)/6,1", "Y = 0,484 − 2,87 / z₁ ; Kv = (6,1 + v) / 6,1", { "z₁": n.z1, v }, `Y = ${f(Y(n.z1), 3)} ; Kv = ${f(Kv, 2)}`),
+        st("Tensão de flexão no pé do dente (Lewis)", "O dente é uma viga em consola: σ = Kv · Ft / (b · m · Y)", "σ = Kv · Ft / (b · m · Y)", { Kv, Ft: [Ft, "N"], b: [n.b, "mm"], m: [n.m, "mm"], Y: Y(n.z1) }, s1, "MPa"),
+        st("Pressão de contacto (Hertz)", "σH = ZE · √(2/(sin α·cos α)) · √(Kv·Ft/(b·d₁) · (i+1)/i), ZE = 189,8 √MPa (aço/aço)", "σH = 189,8 · √(2 / (sin α · cos α)) · √(Kv · Ft / (b · d₁) · (i + 1) / i)", { "α": [n.alpha, "°"], Kv, Ft, b: n.b, "d₁": d1, i }, sH, "MPa"),
+      ],
       main: ["Tensão de flexão no pinhão", u(s1, "MPa", 1)],
       rows: [
         ["Relação de transmissão", `${f(i, 3)} (roda a ${f(n.n1 / i, 0)} rpm)`],
@@ -212,6 +223,13 @@ const bearing: Calc = fx({
     const Lh = (L10 * 1e6) / (60 * n.rpm);
     const Creq = P * ((n.Lh * 60 * n.rpm) / 1e6 / a1) ** (1 / p);
     return {
+      steps: [
+        st("Razão de cargas", "e = Fa / Fr decide se a carga axial conta (limite típico 0,3 — ver catálogo)", "Fa / Fr", { Fa: n.Fa, Fr: n.Fr }, e),
+        e <= 0.3 ? note("Carga equivalente", "Fa/Fr ≤ e ⇒ P = Fr", `P = ${f(P, 2)} kN`) : st("Carga equivalente", "ISO 281: P = X · Fr + Y · Fa", "P = X · Fr + Y · Fa", { X: n.X, Fr: [n.Fr, "kN"], Y: n.Y, Fa: [n.Fa, "kN"] }, P, "kN"),
+        st("Vida nominal", `ISO 281: L10 = a1 · (C/P)^p, p = ${s.type === "ball" ? "3 (esferas)" : "10/3 (rolos)"}, a1 = ${a1} (fiabilidade ${s.rel} %)`, "L10 = a1 · (C / P)^p", { a1, C: [n.C, "kN"], P: [P, "kN"], p }, L10, "× 10⁶ rot"),
+        st("Vida em horas", "Lh = L10 · 10⁶ / (60 · n)", "Lh = L10 · 10⁶ / (60 · n)", { L10, n: [n.rpm, "rpm"] }, Lh, "h"),
+        st("Capacidade necessária", "Inverter a fórmula da vida: C = P · (60 · n · Lh / (10⁶ · a1))^(1/p)", "C = P · (60 · n · Lh / (10⁶ · a1))^(1/p)", { P: [P, "kN"], n: n.rpm, Lh: [n.Lh, "h"], a1, p }, Creq, "kN"),
+      ],
       main: ["Vida", u(Lh, "h", 0)],
       rows: [
         ["Carga equivalente P", `${u(P, "kN", 2)}${e <= 0.3 ? " (Fa/Fr ≤ e: só radial)" : ""}`],
@@ -255,6 +273,15 @@ const spring: Calc = fx({
     const m = (Math.PI ** 2 * n.d ** 2 * n.D * n.na * 7.85e-6) / 4 / 1000;
     const fn = 0.5 * Math.sqrt((k * 1000) / m);
     return {
+      steps: [
+        st("Índice da mola", "C = D / d", "C = D / d", { D: [n.D, "mm"], d: [n.d, "mm"] }, C),
+        st("Rigidez", "Fio torcido: k = G · d⁴ / (8 · D³ · na)", "k = G · d⁴ / (8 · D³ · na)", { G: [n.G, "MPa"], d: [n.d, "mm"], D: [n.D, "mm"], na: n.na }, k, "N/mm"),
+        st("Deformação", "Lei de Hooke: x = F / k", "x = F / k", { F: [n.F, "N"], k: [k, "N/mm"] }, x, "mm"),
+        st("Fator de Wahl", "Corrige a curvatura e o corte direto: Kw = (4C − 1)/(4C − 4) + 0,615/C", "Kw = (4 · C − 1) / (4 · C − 4) + 0,615 / C", { C }, Kw),
+        st("Tensão de corte", "τ = Kw · 8 · F · D / (π · d³)", "τ = Kw · 8 · F · D / (π · d³)", { Kw, F: [n.F, "N"], D: [n.D, "mm"], d: [n.d, "mm"] }, tau, "MPa"),
+        st("Comprimento sólido", "Extremos fechados e retificados: Ls = (na + 2) · d", "Ls = (na + 2) · d", { na: n.na, d: [n.d, "mm"] }, Ls, "mm"),
+        st("Frequência natural", "fn = ½ · √(k / m) (extremos fixos), m = massa ativa do fio", "fn = 0,5 · √(k / m)", { k: [k * 1000, "N/m"], m: [m, "kg"] }, fn, "Hz"),
+      ],
       main: ["Rigidez", u(k, "N/mm", 2)],
       rows: [
         ["Índice da mola C = D/d", f(C, 2)],
@@ -295,6 +322,13 @@ const weld: Calc = fx({
     const Lreq = (n.F * 1000) / (fvw * n.a) + 2 * n.a;
     const amin = n.t <= 10 ? 3 : n.t <= 20 ? 4 : n.t <= 30 ? 5 : 6;
     return {
+      steps: [
+        st("Resistência ao corte da soldadura", `EN 1993-1-8 (método simplificado): fvw,d = fu / (√3 · βw · γM2), γM2 = 1,25; ${s.steel}: fu = ${fu} MPa, βw = ${bw}`, "fvw,d = fu / (√3 · βw · γM2)", { fu: [fu, "MPa"], "βw": bw, "γM2": 1.25 }, fvw, "MPa"),
+        st("Comprimento efetivo", "Descontam-se as crateras das pontas: Leff = L − 2a", "Leff = L − 2 · a", { L: [n.L, "mm"], a: [n.a, "mm"] }, Leff, "mm"),
+        st("Resistência dos cordões", "Fw,Rd = fvw,d · a · Leff", "Fw,Rd = fvw,d · a · Leff", { "fvw,d": [fvw, "MPa"], a: [n.a, "mm"], Leff: [Leff, "mm"] }, FR, "kN"),
+        st("Taxa de utilização", "η = FEd / Fw,Rd ≤ 100 %", "η = FEd / Fw,Rd", { FEd: [n.F, "kN"], "Fw,Rd": [FR, "kN"] }, (n.F / FR) * 100, "%"),
+        st("Comprimento necessário", "Lreq = FEd / (fvw,d · a) + 2a", "Lreq = FEd / (fvw,d · a) + 2 · a", { FEd: [n.F * 1000, "N"], "fvw,d": fvw, a: n.a }, Lreq, "mm"),
+      ],
       main: ["Resistência dos cordões", u(FR, "kN", 1)],
       rows: [
         ["Resistência de cálculo ao corte fvw,d", u(fvw, "MPa", 1)],

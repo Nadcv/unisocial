@@ -40,10 +40,15 @@ import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
 import { graphCalc } from "./graphing.ts";
 import { REFRIG_TOOL_CALCS } from "./refrigTools.ts";
+import { circuitSim } from "./circuitSim.ts";
+import { pcbDesign } from "./pcbDesign.ts";
+import { femCalc } from "./femPlate.ts";
+import { fabCost } from "./fabCost.ts";
+import { exercisesCalc } from "./exercises.ts";
 import { oscilloscope } from "./scope.ts";
 import { graphWidget, scopeWidget, type Widget } from "./widgets.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -172,7 +177,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     }
     if (calc.std) out.append(h("div", { class: "calc-stdnote" }, "Norma: " + stdName(std)));
     // com cursores ao vivo, a figura vem logo a seguir (para se ver a mudar)
-    const figFirst = !!calc.sliders?.length && !!r.figure;
+    const figFirst = (!!calc.sliders?.length || !!calc.figTop) && !!r.figure;
     if (figFirst) {
       const fig = h("div", { class: "calc-fig" });
       fig.innerHTML = r.figure!;
@@ -212,6 +217,13 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       out.append(
         h("div", { class: "calc-tscroll" }, h("table", { class: "datatable calc-ref" }, h("thead", {}, h("tr", {}, ...t.head.map((x) => h("th", {}, x)))), h("tbody", {}, ...t.rows.map((row, i) => h("tr", i === t.mark ? { class: "mark" } : {}, ...row.map((x) => h("td", {}, x))))))),
       );
+    }
+    if (r.files?.length) {
+      const fb = h("div", { class: "calc-files" }, h("span", {}, "Ficheiros:"));
+      for (const fl of r.files) fb.append(h("button", { class: "btn", onclick: () => download(fl.name, fl.text, fl.mime ?? "text/plain") }, fl.name));
+      if (r.files.length > 1)
+        fb.append(h("button", { class: "btn primary", onclick: () => r.files!.forEach((fl, i) => setTimeout(() => download(fl.name, fl.text, fl.mime ?? "text/plain"), i * 250)) }, "Descarregar todos"));
+      out.append(fb);
     }
     if (r.figure && !calc.widget && !figFirst) {
       const fig = h("div", { class: "calc-fig" });

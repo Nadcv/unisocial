@@ -2232,3 +2232,5 @@ textarea {
 .calc-live { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; background: #f3f6fa; border: 1px solid #dde3ea; }
 .calc-live .gw-slider span { min-width: 120px; color: #444; font-size: 12px; }
 .calc-live .gw-slider input { width: 150px; }
+.calc-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.calc-files > span { color: #555; font-size: 12px; }

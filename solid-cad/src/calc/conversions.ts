@@ -5,6 +5,7 @@
 import type { Calc } from "./types.ts";
 import { f, fx, sci, u } from "./kit.ts";
 import { UNITS, convert } from "./maths.ts";
+import { note } from "./steps.ts";
 import { awgArea, awgDia, awgName } from "./wiring.ts";
 
 const SQ2 = Math.SQRT2, SQ3 = Math.sqrt(3);
@@ -47,7 +48,20 @@ const qtyCalcs: Calc[] = QTY.map(([cat, name, kw]) => {
     calc(n, s) {
       const from = list.find(([id]) => id === s.from) ? s.from : list[0][0];
       const rows = list.map(([id, l]) => [l, g(convert(cat, n.v, from, id))]);
+      const fu = list.find(([id]) => id === from)!;
+      const base = list.find(([, , k]) => k === 1) ?? list[0];
+      const steps = cat === "temp"
+        ? [
+            note("Passar a kelvin", "T(K) = T(°C) + 273,15 ; T(K) = (T(°F) − 32) · 5/9 + 273,15 ; T(K) = T(°R) · 5/9", `${g(n.v)} ${fu[1]} = ${g(convert(cat, n.v, from, "K"))} K`),
+            note("Passar de kelvin às outras escalas", "T(°C) = T(K) − 273,15 ; T(°F) = (T(K) − 273,15) · 9/5 + 32 ; T(°R) = T(K) · 9/5", list.map(([id, l]) => `${g(convert(cat, n.v, from, id))} ${l}`).join(" ; ")),
+          ]
+        : [
+            note("Regra", `Cada unidade vale um fator da unidade de base (${base[1]}): valor na base = valor × fator da unidade de partida; valor noutra unidade = valor na base ÷ fator dessa unidade.`),
+            note("Para a unidade de base", `1 ${fu[1]} = ${g(fu[2])} ${base[1]}`, `${g(n.v)} × ${g(fu[2])} = ${g(n.v * fu[2])} ${base[1]}`),
+            ...list.filter(([id]) => id !== from && id !== base[0]).slice(0, 6).map(([id, l, k]) => note(`Para ${l}`, `1 ${l} = ${g(k)} ${base[1]}`, `${g(n.v * fu[2])} ÷ ${g(k)} = ${g(convert(cat, n.v, from, id))} ${l}`)),
+          ];
       return {
+        steps,
         main: ["Valor de partida", `${g(n.v)} ${list.find(([id]) => id === from)?.[1]}`],
         tables: [{ head: ["Unidade", "Valor"], rows, mark: list.findIndex(([id]) => id === from) }],
       };

@@ -2,6 +2,7 @@
 // cilindros hidráulicos / pneumáticos. Valores de referência para pré-dimensionamento.
 
 import { type Calc, type Level, f, num, str } from "./types.ts";
+import { st } from "./steps.ts";
 
 /** Secção resistente à tração As (mm²), rosca métrica grossa ISO 898-1. */
 export const BOLT_AS: Record<string, number> = { M3: 5.03, M4: 8.78, M5: 14.2, M6: 20.1, M8: 36.6, M10: 58, M12: 84.3, M14: 115, M16: 157, M20: 245, M24: 353, M30: 561 };
@@ -39,7 +40,13 @@ const bolt: Calc = {
   ],
   run(v) {
     const r = boltTorque(str(v, "size"), str(v, "cls"), num(v, "k"), num(v, "use"));
+    const d = Number(str(v, "size").slice(1));
+    const steps = [
+      st("Força de pré-carga", "Aperta-se até uma fração do limite elástico (Rp0,2) na secção resistente da rosca: F = (uso/100) · Rp · As", "F = uso · Rp · As", { uso: [num(v, "use") / 100, ""], Rp: [r.rp, "MPa"], As: [r.As, "mm²"] }, r.F / 1000, "kN"),
+      st("Binário de aperto", "Fórmula curta (VDI 2230 simplificada): T = K · F · d, com K = coeficiente de aperto (atrito na rosca e debaixo da cabeça)", "T = K · F · d", { K: num(v, "k"), F: [r.F, "N"], d: [d / 1000, "m"] }, r.T, "N·m"),
+    ];
     return {
+      steps,
       main: ["Binário de aperto", `${f(r.T, 1)} N·m`],
       rows: [
         ["Secção resistente As", `${f(r.As, 1)} mm²`],
@@ -183,7 +190,17 @@ const belt: Calc = {
     const speed = (Math.PI * d1 * n1) / 60000;
     const Lb = 2 * C + (Math.PI * (d1 + d2)) / 2 + (d2 - d1) ** 2 / (4 * Math.max(1, C));
     const wrap = 180 - (57 * (d2 - d1)) / Math.max(1, C);
+    const steps = [
+      st("Relação de transmissão", "A correia tem a mesma velocidade nas duas polias: d₁·n₁ = d₂·n₂ ⇒ i = d₂/d₁", "i = d₂ / d₁", { "d₂": [d2, "mm"], "d₁": [d1, "mm"] }, i),
+      st("Velocidade de saída", "n₂ = n₁ / i", "n₂ = n₁ / i", { "n₁": [n1, "rpm"], i }, n2, "rpm"),
+      st("Binário no motor", "T = 9550 · P / n (P em kW, n em rpm)", "T₁ = 9550 · P / n₁", { P: [P, "kW"], "n₁": [n1, "rpm"] }, T1, "N·m"),
+      st("Binário na saída", "T₂ = T₁ · i · η", "T₂ = T₁ · i · η", { "T₁": [T1, "N·m"], i, "η": num(v, "eta") / 100 }, T2, "N·m"),
+      st("Velocidade da correia", "v = π · d₁ · n₁ / 60 000", "v = π · d₁ · n₁ / 60000", { "d₁": [d1, "mm"], "n₁": [n1, "rpm"] }, speed, "m/s"),
+      st("Comprimento da correia", "L = 2C + π(d₁ + d₂)/2 + (d₂ − d₁)²/(4C)", "L = 2 · C + π · (d₁ + d₂) / 2 + (d₂ − d₁)² / (4 · C)", { C: [C, "mm"], "d₁": d1, "d₂": d2 }, Lb, "mm"),
+      st("Ângulo de abraçamento", "β ≈ 180° − 57° · (d₂ − d₁) / C", "β = 180 − 57 · (d₂ − d₁) / C", { "d₂": d2, "d₁": d1, C }, Math.abs(wrap), "°"),
+    ];
     return {
+      steps,
       main: ["Velocidade de saída", `${f(n2, 0)} rpm`],
       rows: [
         ["Relação de transmissão", `1 : ${f(i, 2)}`],
