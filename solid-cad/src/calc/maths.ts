@@ -5,7 +5,8 @@
 import { type Cx, abs as cabs, add, arg as carg, div, mul, polar, showPolar, showRect, sub } from "./complex.ts";
 import { compile, parseAssignments } from "./expr.ts";
 import { chk, drawing, dtext, f, fx, plot, sample, sci, u } from "./kit.ts";
-import type { Calc, Field } from "./types.ts";
+import type { Calc, Field, Step } from "./types.ts";
+import { exprSteps, nf, note, st } from "./steps.ts";
 
 const G = "Matemática";
 const txt = (key: string, label: string, def: string, help?: string, rows?: number): Field => ({ key, label, def, text: rows ? "area" : "line", rows, help });
@@ -39,7 +40,14 @@ const exprCalc: Calc = fx({
     try {
       const sc = parseAssignments(s.vars);
       const r = compile(s.e)(sc);
+      let steps: Step[] = [];
+      try {
+        steps = exprSteps(s.e, sc).steps;
+      } catch {
+        /* sem passos: a expressão usa algo que o resolvedor passo a passo não conhece */
+      }
       return {
+        steps,
         main: ["Resultado", num(r, 8)],
         rows: [["Notação científica", sci(r, 6)], ...Object.entries(sc).map(([k, v]) => [k, num(v, 8)] as [string, string])],
         notes: ["Separe argumentos com \";\" (ex.: max(2; 5)) para não confundir com a vírgula decimal."],
@@ -204,8 +212,43 @@ const polyCalc: Calc = fx({
       const [a, b, cc] = c;
       rows.push(["Discriminante Δ = b² − 4ac", num(b * b - 4 * a * cc)], ["Vértice", `(${num(-b / (2 * a))} ; ${num(P(-b / (2 * a)))})`]);
     }
+    const steps: Step[] = [];
+    if (deg === 1) {
+      const [a, b] = c;
+      steps.push(note("Equação do 1.º grau", "a·x + b = 0 ⇒ isolar x: passar b para o outro membro (troca de sinal) e dividir por a", `${nf(a)}·x + ${nf(b)} = 0`), st("Solução", "x = −b / a", "x = −b / a", { a, b }, -b / a));
+    } else if (deg === 2) {
+      const [a, b, cc] = c, D = b * b - 4 * a * cc;
+      steps.push(
+        note("Equação do 2.º grau", "Forma a·x² + b·x + c = 0; resolve-se com a fórmula resolvente x = (−b ± √Δ) / (2a)", `a = ${nf(a)}, b = ${nf(b)}, c = ${nf(cc)}`),
+        st("Discriminante", "Δ = b² − 4ac decide o número de raízes: Δ > 0 duas reais, Δ = 0 uma dupla, Δ < 0 duas complexas conjugadas", "Δ = b² − 4 · a · c", { a, b, c: cc }, D),
+      );
+      if (D >= 0) {
+        steps.push(
+          st("Raiz de Δ", "√Δ", "√Δ = √Δ", { "Δ": D }, Math.sqrt(D)),
+          st("1.ª raiz (sinal +)", "Fórmula resolvente", "x1 = (−b + √Δ) / (2 · a)", { b, "√Δ": Math.sqrt(D), a }, (-b + Math.sqrt(D)) / (2 * a)),
+          st("2.ª raiz (sinal −)", "Fórmula resolvente", "x2 = (−b − √Δ) / (2 · a)", { b, "√Δ": Math.sqrt(D), a }, (-b - Math.sqrt(D)) / (2 * a)),
+        );
+      } else {
+        steps.push(
+          st("Parte real", "Com Δ < 0: x = −b/(2a) ± i·√(−Δ)/(2a) (i² = −1)", "Re = −b / (2 · a)", { b, a }, -b / (2 * a)),
+          st("Parte imaginária", "√(−Δ) / (2a)", "Im = √(−Δ) / (2 · a)", { "Δ": D, a }, Math.sqrt(-D) / Math.abs(2 * a)),
+        );
+      }
+      steps.push(
+        st("Vértice", "A parábola é simétrica em torno de x = −b/(2a)", "xv = −b / (2 · a)", { b, a }, -b / (2 * a)),
+        st("Verificação (relações de Girard)", "Soma das raízes = −b/a; produto = c/a", "x1 + x2 = −b / a", { b, a }, -b / a),
+      );
+    } else {
+      steps.push(
+        note("Grau ≥ 3", "Sem fórmula simples de usar: as raízes encontram-se numericamente (método de Durand–Kerner, todas as raízes complexas em simultâneo, iterando zᵢ ← zᵢ − P(zᵢ) / (a·∏(zᵢ − zⱼ)))."),
+        note("Teorema fundamental da álgebra", `Um polinómio de grau ${deg} tem exatamente ${deg} raízes (contando as complexas e as repetidas).`),
+        ...re.slice(0, 4).map((x, i) => st(`Verificação da raiz ${i + 1}`, "Regra de Horner: P(x) = (…((a0·x + a1)·x + a2)…)·x + an; numa raiz P(x) = 0", "P(x)", { x }, P(x))),
+        st("Relação de Girard", "Soma de todas as raízes = −a1 / a0", "Σx = −a1 / a0", { a1: c[1], a0: c[0] }, -c[1] / c[0]),
+      );
+    }
     rows.push(["Soma das raízes / produto", `${num(-c[1] / c[0])} / ${num(((deg % 2 ? -1 : 1) * c[deg]) / c[0])}`]);
     return {
+      steps,
       main: ["Raízes reais", re.length ? re.map((x) => num(x, 5)).join(" ; ") : "nenhuma"],
       rows,
       figure: plot([{ pts: sample(P, lo - m, hi + m, 300), label: "P(x)" }], { xlab: "x", marks: re.map((x) => [x, 0, num(x, 3)]) }),
@@ -244,6 +287,50 @@ export function gaussJordan(A: number[][], b?: number[]): { det: number; inv: nu
   return { det: ok ? det : 0, rank, inv: ok ? M.map((r) => r.slice(n, 2 * n)) : null, x: ok && b ? M.map((r) => r[2 * n]) : null };
 }
 
+/** Passos da eliminação de Gauss–Jordan (operações elementares sobre as linhas). */
+export function gaussSteps(A: number[][], b?: number[]): Step[] {
+  const n = A.length;
+  const M = A.map((r, i) => [...r, ...(b ? [b[i]] : [])]);
+  const show = () => M.map((r) => `[ ${r.slice(0, n).map((x) => nf(x, 4)).join("  ")}${b ? `  |  ${nf(r[n], 4)}` : ""} ]`).join("\n");
+  const steps: Step[] = [
+    note("Método", "Eliminação de Gauss–Jordan: operações elementares sobre as linhas (trocar linhas, multiplicar uma linha por um número ≠ 0, somar a uma linha um múltiplo de outra) não mudam a solução. Objetivo: transformar A na matriz identidade."),
+    { title: "Matriz inicial [A | b]", formula: show() },
+  ];
+  let det = 1;
+  for (let c = 0, r = 0; c < n && steps.length < 40; c++) {
+    let p = r;
+    for (let i = r + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i;
+    if (Math.abs(M[p]?.[c] ?? 0) < 1e-12) {
+      det = 0;
+      steps.push(note(`Coluna ${c + 1}`, "Sem pivô diferente de zero: a matriz é singular (det = 0)."));
+      continue;
+    }
+    if (p !== r) {
+      [M[p], M[r]] = [M[r], M[p]];
+      det = -det;
+      steps.push({ title: `Troca L${r + 1} ↔ L${p + 1}`, rule: "Pivotagem parcial: usa-se como pivô o maior valor da coluna (menos erros de arredondamento). Trocar duas linhas muda o sinal do determinante.", formula: show() });
+    }
+    const pv = M[r][c];
+    det *= pv;
+    if (Math.abs(pv - 1) > 1e-12) {
+      M[r] = M[r].map((x) => x / pv);
+      steps.push({ title: `L${r + 1} ← L${r + 1} ÷ ${nf(pv, 4)}`, rule: "Dividir a linha do pivô pelo pivô, para o pivô ficar igual a 1 (o determinante fica multiplicado pelo pivô).", formula: show() });
+    }
+    const ops: string[] = [];
+    for (let i = 0; i < n; i++)
+      if (i !== r && Math.abs(M[i][c]) > 1e-15) {
+        const k = M[i][c];
+        M[i] = M[i].map((x, j) => x - k * M[r][j]);
+        ops.push(`L${i + 1} ← L${i + 1} − (${nf(k, 4)})·L${r + 1}`);
+      }
+    if (ops.length) steps.push({ title: ops.join(" ; "), rule: `Anular os outros valores da coluna ${c + 1}: a cada linha subtrai-se a linha do pivô multiplicada pelo valor a anular.`, formula: show() });
+    r++;
+  }
+  steps.push(note("Determinante", "det A = produto dos pivôs, com o sinal trocado por cada troca de linhas", nf(det, 8)));
+  if (b && det !== 0) steps.push(note("Solução", "Com A transformada na identidade, a última coluna é a solução", M.map((r, i) => `x${i + 1} = ${nf(r[n], 8)}`).join(" ; ")));
+  return steps;
+}
+
 const matrixCalc: Calc = fx({
   id: "math_matrix",
   area: "math",
@@ -264,10 +351,12 @@ const matrixCalc: Calc = fx({
     const n = A.length;
     if (!n || A.some((r) => r.length !== n)) return { checks: [["error", `A matriz tem de ser quadrada (${n} linhas, mas há linhas com ${A.map((r) => r.length).join("/")} colunas).`]] };
     const r = gaussJordan(A, hasB ? b : undefined);
+    const steps = gaussSteps(A, hasB ? b : undefined);
     const rows: [string, string][] = [["Determinante", num(r.det, 8)], ["Característica", `${r.rank} de ${n}`]];
     if (r.x) r.x.forEach((v, i) => rows.push([`x${i + 1}`, num(v, 8)]));
     if (r.inv) r.inv.forEach((row, i) => rows.push([i ? "" : "Inversa A⁻¹", row.map((v) => num(v, 5)).join("   ")]));
     return {
+      steps,
       main: r.x ? ["Solução", r.x.map((v) => num(v, 5)).join(" ; ")] : ["Determinante", num(r.det, 6)],
       rows,
       checks: r.rank < n ? [["warn", "Matriz singular: o sistema é impossível ou indeterminado (sem solução única)."]] : [],
@@ -411,6 +500,37 @@ const triCalc: Calc = fx({
     const t = sol[0];
     const per = t.a + t.b + t.c, sp = per / 2;
     const area = Math.sqrt(Math.max(0, sp * (sp - t.a) * (sp - t.b) * (sp - t.c)));
+    const COS = "Lei dos cossenos: a² = b² + c² − 2·b·c·cos A";
+    const SIN = "Lei dos senos: a / sen A = b / sen B = c / sen C";
+    const SUM = "Soma dos ângulos internos de um triângulo = 180°";
+    const steps: Step[] =
+      s.mode === "SSS"
+        ? [
+            st("Ângulo A", COS + " ⇒ cos A = (b² + c² − a²) / (2bc)", "A = arccos((b² + c² − a²) / (2 · b · c))", { a: t.a, b: t.b, c: t.c }, `${nf(t.A)}°`),
+            st("Ângulo B", COS.replace("a² = b² + c² − 2·b·c·cos A", "b² = a² + c² − 2·a·c·cos B"), "B = arccos((a² + c² − b²) / (2 · a · c))", { a: t.a, b: t.b, c: t.c }, `${nf(t.B)}°`),
+            st("Ângulo C", SUM, "C = 180 − A − B", { A: t.A, B: t.B }, `${nf(t.C)}°`),
+          ]
+        : s.mode === "SAS"
+          ? [
+              st("Lado c", COS.replace("a² = b² + c² − 2·b·c·cos A", "c² = a² + b² − 2·a·b·cos C"), "c = √(a² + b² − 2 · a · b · cos C)", { a: t.a, b: t.b, C: t.C }, t.c),
+              st("Ângulo A", COS + " ⇒ cos A = (b² + c² − a²) / (2bc)", "A = arccos((b² + c² − a²) / (2 · b · c))", { a: t.a, b: t.b, c: t.c }, `${nf(t.A)}°`),
+              st("Ângulo B", SUM, "B = 180 − A − C", { A: t.A, C: t.C }, `${nf(t.B)}°`),
+            ]
+          : s.mode === "ASA"
+            ? [
+                st("Ângulo C", SUM, "C = 180 − A − B", { A: t.A, B: t.B }, `${nf(t.C)}°`),
+                st("Lado a", SIN + " ⇒ a = c · sen A / sen C", "a = c · sen A / sen C", { c: t.c, A: t.A, C: t.C }, t.a),
+                st("Lado b", SIN + " ⇒ b = c · sen B / sen C", "b = c · sen B / sen C", { c: t.c, B: t.B, C: t.C }, t.b),
+              ]
+            : [
+                st("Ângulo B", SIN + " ⇒ sen B = b · sen A / a (caso ambíguo: B ou 180° − B)", "B = arcsen(b · sen A / a)", { a: t.a, b: t.b, A: t.A }, `${nf(t.B)}°`),
+                st("Ângulo C", SUM, "C = 180 − A − B", { A: t.A, B: t.B }, `${nf(t.C)}°`),
+                st("Lado c", SIN, "c = a · sen C / sen A", { a: t.a, C: t.C, A: t.A }, t.c),
+              ];
+    steps.push(
+      st("Semiperímetro", "s = (a + b + c) / 2", "s = (a + b + c) / 2", { a: t.a, b: t.b, c: t.c }, sp),
+      st("Área", "Fórmula de Heron: A = √(s·(s − a)·(s − b)·(s − c))", "Área = √(s · (s − a) · (s − b) · (s − c))", { s: sp, a: t.a, b: t.b, c: t.c }, area),
+    );
     const Cx = t.b * Math.cos(t.A * D2R), Cy = t.b * Math.sin(t.A * D2R);
     const fig = drawing(
       [
@@ -425,6 +545,7 @@ const triCalc: Calc = fx({
       [Math.min(0, Cx) - per * 0.08, -per * 0.08, Math.max(t.c, Cx) + per * 0.08, Cy + per * 0.06],
     );
     return {
+      steps,
       main: ["Área", num(area)],
       rows: [
         ["Lados a / b / c", `${num(t.a)} / ${num(t.b)} / ${num(t.c)}`],

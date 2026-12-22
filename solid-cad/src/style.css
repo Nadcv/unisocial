@@ -2219,3 +2219,13 @@ textarea {
 .sw-run.on { background: #2ea44f; color: #fff; }
 .sw-run:not(.on) { background: #d1495b; color: #fff; }
 .sw-meas { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* passos do cálculo */
+.calc-steps { margin: 10px 0; border: 1px solid var(--line, #d0d7de); border-radius: 6px; padding: 6px 10px; background: #fbfcfd; }
+.calc-steps summary { cursor: pointer; font-weight: 600; color: #1f6feb; }
+.calc-steps ol { margin: 8px 0 2px; padding-left: 22px; }
+.calc-steps li { margin-bottom: 8px; }
+.cs-rule { color: #555; font-style: italic; font-size: 12.5px; }
+.cs-math { white-space: pre-wrap; font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 15px; }
+.cs-sub { color: #333; }
+.cs-res { font-weight: 700; }

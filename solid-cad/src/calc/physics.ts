@@ -4,6 +4,7 @@
 
 import { chk, drawing, dtext, f, fx, plot, sample, sci, u } from "./kit.ts";
 import type { Calc } from "./types.ts";
+import { note, st } from "./steps.ts";
 
 export const PHYS = { g: 9.80665, G: 6.6743e-11, c: 299792458, h: 6.62607015e-34, e: 1.602176634e-19, k: 1.380649e-23, NA: 6.02214076e23, R: 8.314462618, eps0: 8.8541878128e-12, mu0: 1.25663706212e-6, me: 9.1093837015e-31, sigma: 5.670374419e-8 };
 const D2R = Math.PI / 180;
@@ -31,6 +32,14 @@ const projectile: Calc = fx({
     const vyI = vy - n.g * T;
     const thOpt = n.h0 > 0 ? Math.atan(n.v0 / Math.sqrt(n.v0 ** 2 + 2 * n.g * n.h0)) / D2R : 45;
     return {
+      steps: [
+        note("Princípio", "Sem resistência do ar, o movimento separa-se em dois: horizontal uniforme (vx constante) e vertical uniformemente acelerado (aceleração −g)."),
+        st("Componente horizontal", "Decomposição do vetor velocidade: vx = v0 · cos θ", "vx = v0 · cos θ", { v0: [n.v0, "m/s"], "θ": [n.th, "°"] }, vx, "m/s"),
+        st("Componente vertical", "vy = v0 · sen θ", "vy = v0 · sen θ", { v0: [n.v0, "m/s"], "θ": [n.th, "°"] }, vy, "m/s"),
+        st("Tempo de voo", "y(t) = h0 + vy·t − g·t²/2 = 0 ⇒ equação do 2.º grau em t (fórmula resolvente, raiz positiva)", "T = (vy + √(vy² + 2 · g · h0)) / g", { vy, g: n.g, h0: n.h0 }, T, "s"),
+        st("Alcance", "Movimento uniforme na horizontal: x = vx · t", "R = vx · T", { vx, T }, R, "m"),
+        st("Altura máxima", "No topo vy = 0; Torricelli: v² = v0² − 2·g·Δy ⇒ Δy = vy²/(2g)", "H = h0 + vy² / (2 · g)", { h0: n.h0, vy, g: n.g }, H, "m"),
+      ],
       main: ["Alcance", u(R, "m", 2)],
       rows: [
         ["Altura máxima", u(H, "m", 2)],
@@ -64,6 +73,13 @@ const kinematics: Calc = fx({
     const dr = v0 * n.tr, db = n.a < 0 ? (v0 * v0) / (2 * -n.a) : NaN;
     const T = Number.isFinite(tStop) ? tStop : n.t * 2;
     return {
+      steps: [
+        st("Conversão de unidades", "1 m/s = 3,6 km/h ⇒ dividir por 3,6", "v0 = v0[km/h] / 3,6", { "v0[km/h]": n.v0 }, v0, "m/s"),
+        st("Velocidade no instante t", "MRUA: v = v0 + a·t", "v = v0 + a · t", { v0, a: n.a, t: n.t }, v, "m/s"),
+        st("Distância em t", "MRUA: x = v0·t + ½·a·t²", "x = v0 · t + a · t² / 2", { v0, a: n.a, t: n.t }, x, "m"),
+        st("Distância de reação", "Durante o tempo de reação a velocidade é constante: d = v0 · tr", "dr = v0 · tr", { v0, tr: n.tr }, dr, "m"),
+        ...(Number.isFinite(db) ? [st("Distância de travagem", "Equação de Torricelli: v² = v0² + 2·a·d com v = 0 ⇒ d = v0² / (2·|a|)", "db = v0² / (2 · |a|)", { v0, "|a|": Math.abs(n.a) }, db, "m")] : []),
+      ],
       main: [`Velocidade em t = ${f(n.t, 1)} s`, `${u(v * 3.6, "km/h", 1)} (${u(v, "m/s", 2)})`],
       rows: [
         ["Distância percorrida em t", u(x, "m", 2)],
@@ -150,6 +166,12 @@ const energy: Calc = fx({
     const Ep = n.m * PHYS.g * n.h, Ek = 0.5 * n.m * n.v ** 2;
     const P = (Ep + Ek) / n.t, Pm = P / (n.eta / 100);
     return {
+      steps: [
+        st("Energia potencial", "Ep = m · g · h", "Ep = m · g · h", { m: [n.m, "kg"], g: [PHYS.g, "m/s²"], h: [n.h, "m"] }, Ep, "J"),
+        st("Energia cinética", "Ec = ½ · m · v²", "Ec = m · v² / 2", { m: [n.m, "kg"], v: [n.v, "m/s"] }, Ek, "J"),
+        st("Potência útil média", "Teorema trabalho-energia: W = ΔEp + ΔEc; potência = trabalho / tempo", "P = (Ep + Ec) / t", { Ep: [Ep, "J"], Ec: [Ek, "J"], t: [n.t, "s"] }, P, "W"),
+        st("Potência do motor", "Rendimento: P_motor = P_útil / η", "Pm = P / η", { P: [P, "W"], "η": n.eta / 100 }, Pm, "W"),
+      ],
       main: ["Potência do motor", u(Pm / 1000, "kW", 2)],
       rows: [
         ["Energia potencial m·g·h", `${u(Ep / 1000, "kJ", 2)} (${u(Ep / 3.6e6, "kWh", 4)})`],
@@ -419,7 +441,14 @@ const gas: Calc = fx({
     else if (s.proc === "iso_P") (T2 = (T * V2) / V), (W = P * (V2 - V));
     else if (s.proc === "iso_V") (V2 = V), (T2 = n.T2 + 273.15), (P2 = (P * T2) / T), (W = 0);
     else (P2 = P * (V / V2) ** n.gam), (T2 = T * (V / V2) ** (n.gam - 1)), (W = (P * V - P2 * V2) / (n.gam - 1));
+    const law = { iso_T: ["Lei de Boyle-Mariotte (T constante): P1·V1 = P2·V2", "P2 = P1 · V1 / V2", { P1: P, V1: V, V2 }, P2, "Pa"], iso_P: ["Lei de Charles (P constante): V1/T1 = V2/T2", "T2 = T1 · V2 / V1", { T1: T, V1: V, V2 }, T2, "K"], iso_V: ["Lei de Gay-Lussac (V constante): P1/T1 = P2/T2", "P2 = P1 · T2 / T1", { P1: P, T1: T, T2 }, P2, "Pa"], adi: ["Adiabática reversível: P·V^γ = constante", "P2 = P1 · (V1 / V2)^γ", { P1: P, V1: V, V2, "γ": n.gam }, P2, "Pa"] }[s.proc as "adi"] as [string, string, Record<string, number>, number, string];
     return {
+      steps: [
+        st("Unidades SI", "Temperatura absoluta: T[K] = T[°C] + 273,15; 1 L = 10⁻³ m³; 1 kPa = 1000 Pa", "T = θ + 273,15", { "θ": n.T }, T, "K"),
+        st("Quantidade de gás", "Equação dos gases perfeitos: P·V = n·R·T ⇒ n = P·V / (R·T), R = 8,314 J/(mol·K)", "n = P · V / (R · T)", { P: [P, "Pa"], V: [V, "m³"], R: PHYS.R, T: [T, "K"] }, mol, "mol"),
+        st("Estado final", law[0], law[1], law[2], law[3], law[4]),
+        st("Trabalho do gás", { iso_T: "Isotérmica: W = P1·V1·ln(V2/V1)", iso_P: "Isobárica: W = P·(V2 − V1)", iso_V: "Isocórica: sem variação de volume ⇒ W = 0", adi: "Adiabática: W = (P1·V1 − P2·V2) / (γ − 1)" }[s.proc as "adi"], "W =", {}, W, "J"),
+      ],
       main: ["Quantidade de gás", `${u(mol, "mol", 4)} (${u((mol * n.M) / 1000, "kg", 4)})`],
       rows: [
         ["Massa volúmica inicial", u((P * n.M) / 1000 / (PHYS.R * T), "kg/m³", 4)],
@@ -453,6 +482,12 @@ const lens: Calc = fx({
     const m = -di / n.d, hi = m * n.ho;
     const sr = (n.n1 / n.n2) * Math.sin(n.i * D2R);
     const crit = n.n1 > n.n2 ? Math.asin(n.n2 / n.n1) / D2R : NaN;
+    const steps = [
+      st("Distância da imagem", "Equação dos focos (lentes delgadas): 1/f = 1/do + 1/di ⇒ 1/di = 1/f − 1/do", "di = 1 / (1/f − 1/do)", { f: [n.fo, "cm"], do: [n.d, "cm"] }, di, "cm"),
+      st("Ampliação", "m = −di / do (negativa = imagem invertida)", "m = −di / do", { di, do: n.d }, m),
+      st("Altura da imagem", "hi = m · ho", "hi = m · ho", { m, ho: [n.ho, "cm"] }, hi, "cm"),
+      st("Refração", "Lei de Snell-Descartes: n1·sen i = n2·sen r", "sen r = n1 · sen i / n2", { n1: n.n1, n2: n.n2, i: [n.i, "°"] }, sr),
+    ];
     const X = Math.max(n.d, Math.abs(di), Math.abs(n.fo)) * 1.2;
     const H = Math.max(n.ho, Math.abs(hi) || 0, X * 0.3) * 1.4;
     const fs = X / 22;
@@ -475,6 +510,7 @@ const lens: Calc = fx({
       if (di < 0) items.push(`<polyline points="0,${n.ho} ${di},${hi} 0,0" fill="none" stroke="#999" stroke-width="${lw}" stroke-dasharray="${lw * 3} ${lw * 3}"/>`);
     }
     return {
+      steps,
       main: ["Distância da imagem", Number.isFinite(di) ? u(di, "cm", 2) : "imagem no infinito"],
       rows: [
         ["Ampliação", f(m, 3)],

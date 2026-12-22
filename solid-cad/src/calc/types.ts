@@ -34,6 +34,19 @@ export interface Result {
   figure?: string;
   /** tabelas de consulta (cabeçalho e linhas) */
   tables?: RefTable[];
+  /** passos do cálculo: regra usada, fórmula, substituição dos valores e resultado */
+  steps?: Step[];
+}
+export interface Step {
+  title: string;
+  /** regra ou lei usada (texto) */
+  rule?: string;
+  /** fórmula com símbolos */
+  formula?: string;
+  /** fórmula com os valores substituídos */
+  subst?: string;
+  /** resultado do passo */
+  result?: string;
 }
 export interface RefTable {
   title?: string;

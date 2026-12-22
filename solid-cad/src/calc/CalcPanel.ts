@@ -147,6 +147,31 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     if (r.main) out.append(h("div", { class: "rf-big" }, h("span", {}, r.main[0]), h("b", {}, r.main[1])));
     out.append(h("table", { class: "datatable calc-table" }, h("tbody", {}, ...r.rows.map(([k, x]) => h("tr", {}, h("td", {}, k), h("td", {}, h("b", {}, x)))))));
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
+    if (r.steps?.length) {
+      // passos do cálculo: regra, fórmula, substituição e resultado (fica aberto ou fechado como o deixar)
+      const det = h("details", { class: "calc-steps" }) as HTMLDetailsElement;
+      det.open = (store as any)._stepsOpen !== false;
+      det.addEventListener("toggle", () => (((store as any)._stepsOpen = det.open), save(store)));
+      det.append(
+        h("summary", {}, `Passos do cálculo e regras usadas (${r.steps.length})`),
+        h(
+          "ol",
+          {},
+          ...r.steps.map((st) =>
+            h(
+              "li",
+              {},
+              h("b", {}, st.title),
+              ...(st.rule ? [h("div", { class: "cs-rule" }, st.rule)] : []),
+              ...(st.formula ? [h("div", { class: "cs-math" }, st.formula)] : []),
+              ...(st.subst ? [h("div", { class: "cs-math cs-sub" }, st.subst)] : []),
+              ...(st.result ? [h("div", { class: "cs-math cs-res" }, st.result)] : []),
+            ),
+          ),
+        ),
+      );
+      out.append(det);
+    }
     for (const n of r.notes ?? []) out.append(h("p", { class: "muted" }, n));
     for (const t of r.tables ?? []) {
       if (t.title) out.append(h("h4", { class: "calc-ttitle" }, t.title));
@@ -395,6 +420,7 @@ function calcHtml(c: Calc, v: Vals, h1 = "h1", h2 = "h2"): string {
     (r.main ? `<p style="font-size:16px">${esc(r.main[0])}: <b>${esc(r.main[1])}</b></p>` : "") +
     kv(r.rows) +
     (r.checks.length ? `<ul>${r.checks.map(([l, t]) => `<li>${l === "ok" ? "✔" : l === "warn" ? "⚠" : "✖"} ${esc(t)}</li>`).join("")}</ul>` : "") +
+    (r.steps?.length ? `<h3>Passos do cálculo e regras usadas</h3><ol style="font-size:11.5px">${r.steps.map((st) => `<li style="margin-bottom:2mm"><b>${esc(st.title)}</b>${st.rule ? `<div style="color:#555;font-style:italic">${esc(st.rule)}</div>` : ""}${st.formula ? `<div style="white-space:pre-wrap;font-family:'Cambria Math','Times New Roman',serif">${esc(st.formula)}</div>` : ""}${st.subst ? `<div style="font-family:'Cambria Math','Times New Roman',serif">${esc(st.subst)}</div>` : ""}${st.result ? `<div style="font-family:'Cambria Math','Times New Roman',serif"><b>${esc(st.result)}</b></div>` : ""}</li>`).join("")}</ol>` : "") +
     (r.notes ?? []).map((n) => `<p style="color:#666;font-size:11px">${esc(n)}</p>`).join("") +
     (r.tables ?? []).map((t) => (t.title ? `<h3>${esc(t.title)}</h3>` : "") + `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;font-size:11px"><tr>${t.head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr>${t.rows.map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`).join("") +
     (r.figure ? `<div style="max-width:150mm;margin:4mm 0">${r.figure}</div>` : "")

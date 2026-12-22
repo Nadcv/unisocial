@@ -3,6 +3,7 @@
 // mínimo no fim da linha, compensação do fator de potência, motores, energia e terra.
 
 import { type Calc, type Result, type Vals, f, nextUp, num, str } from "./types.ts";
+import { nf, note, st } from "./steps.ts";
 
 export const SECTIONS = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240];
 export const BREAKERS = [6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400];
@@ -174,6 +175,27 @@ const lineCalc: Calc = {
         ["Critério que decidiu", r.limitedBy],
       ],
       checks: [],
+      steps: (() => {
+        const li: LineInput = { phases: phases as 1 | 3, U, Ib, cos, L: num(v, "L"), mat: str(v, "mat") as "cu", ins: str(v, "ins") as "pvc", method: str(v, "method") as "C", ta: num(v, "ta"), group: Math.max(1, num(v, "group")), dUmax: num(v, "dUmax"), curve: (str(v, "curve") || "C") as "C", zup: num(v, "zup") };
+        const base = izOf({ ...li, ta: 30, group: 1, ins: "pvc", mat: "cu" }, r.S);
+        const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+        const rho = RHO[li.mat];
+        return [
+          str(v, "mode") === "I"
+            ? note("Corrente de serviço", "Dada diretamente", `Ib = ${f(Ib, 1)} A`)
+            : phases === 3
+              ? st("Corrente de serviço", "Potência trifásica: P = √3 · U · I · cos φ ⇒ I = P / (√3 · U · cos φ)", "Ib = P / (√3 · U · cos φ)", { P: [num(v, "P") * 1000, "W"], U: [U, "V"], "cos φ": cos }, Ib, "A")
+              : st("Corrente de serviço", "Potência monofásica: P = U · I · cos φ ⇒ I = P / (U · cos φ)", "Ib = P / (U · cos φ)", { P: [num(v, "P") * 1000, "W"], U: [U, "V"], "cos φ": cos }, Ib, "A"),
+          note("Disjuntor", "Calibre normalizado imediatamente acima da corrente de serviço: In ≥ Ib", `In = ${r.In} A`),
+          st("Corrente admissível do cabo", "Iz = Iz₀ · kt · kg (tabela IEC 60364-5-52 para a secção e o modo de instalação, corrigida pela temperatura ambiente, isolamento, agrupamento e material)", "Iz = Iz₀ · k", { "Iz₀": [base, "A"], k: r.Iz / base }, r.Iz, "A"),
+          note("Condição de proteção contra sobrecargas", "Regra: Ib ≤ In ≤ Iz", `${f(Ib, 1)} A ≤ ${r.In} A ≤ ${f(r.Iz, 1)} A ${Ib <= r.In && r.In <= r.Iz + 1e-9 ? "✔" : "✖"}`),
+          st("Queda de tensão", `ΔU = k · L · Ib · (ρ · cos φ / S + X · sen φ), com k = ${phases === 3 ? "√3 (trifásico)" : "2 (ida e volta, monofásico)"}, ρ = ${nf(rho)} Ω·mm²/m e X = 0,08 mΩ/m`, "ΔU = k · L · Ib · (ρ · cos φ / S + X · sen φ)", { k: phases === 3 ? Math.sqrt(3) : 2, L: [li.L, "m"], Ib: [Ib, "A"], "ρ": rho, "cos φ": cos, S: [r.S, "mm²"], X: 0.00008, "sen φ": sin }, r.dU, "V"),
+          st("Queda de tensão em %", "Percentagem da tensão nominal", "ΔU% = ΔU / U · 100", { "ΔU": [r.dU, "V"], U: [U, "V"] }, r.dUpct, "%"),
+          st("Curto-circuito mínimo no fim da linha", "Defeito fase-neutro: Icc = 0,95 · U0 / (Zmontante + 2 · L · ρcc / S), com ρcc = 1,5 · ρ20 (condutor quente)", "Icc = 0,95 · 230 / (Z + 2 · L · ρcc / S)", { Z: [li.zup, "Ω"], L: [li.L, "m"], "ρcc": RHO_CC[li.mat], S: [r.S, "mm²"] }, r.icc, "A"),
+          st("Disparo magnético", `Curva ${li.curve}: o disjuntor dispara instantaneamente a ${CURVE_K[li.curve]} × In`, "Im = k · In", { k: CURVE_K[li.curve], In: [r.In, "A"] }, r.trip, "A"),
+          note("Critério que decidiu a secção", "Escolhe-se a menor secção que cumpre as três condições (aquecimento, queda de tensão e disparo no curto-circuito mínimo)", `${f(r.S, r.S < 10 ? 1 : 0)} mm² — ${r.limitedBy}`),
+        ];
+      })(),
       notes: ["Valores de referência IEC 60364-5-52 para cobre (alumínio ≈ 0,78 ×; XLPE ≈ 1,25 ×). Confirme com as tabelas do fabricante do cabo e as RTIEBT."],
     };
     if (!r.ok) res.checks.push(["error", "Nenhuma secção até 240 mm² cumpre as três condições: reduza o comprimento, divida o circuito ou use uma proteção com disparo mais baixo."]);
@@ -205,6 +227,13 @@ const pfCalc: Calc = {
     const Cy = Cd * 3;
     const Ired = (1 - c1 / c2) * 100;
     return {
+      steps: [
+        st("Ângulo e tangente atual", "Triângulo das potências: tan φ = Q / P, com φ = arccos(cos φ)", "tan φ1 = tan(arccos(cos φ1))", { "cos φ1": c1 }, t(c1)),
+        st("Tangente pretendida", "Idem para o cos φ pretendido", "tan φ2 = tan(arccos(cos φ2))", { "cos φ2": c2 }, t(c2)),
+        st("Potência da bateria", "A bateria fornece a diferença de potência reativa: Qc = P · (tan φ1 − tan φ2)", "Qc = P · (tan φ1 − tan φ2)", { P: [P, "kW"], "tan φ1": t(c1), "tan φ2": t(c2) }, Q, "kvar"),
+        st("Capacidade por fase (triângulo)", "Q = 3 · U² · ω · C (cada condensador sob a tensão composta), ω = 2π·f", "C = Qc / (3 · 2π · f · U²)", { Qc: [Q * 1000, "var"], f: [fr, "Hz"], U: [U, "V"] }, Cd, "µF"),
+        st("Redução da corrente", "Com a mesma potência ativa, I é inversamente proporcional ao cos φ", "ΔI = (1 − cos φ1 / cos φ2) · 100", { "cos φ1": c1, "cos φ2": c2 }, Ired, "%"),
+      ],
       main: ["Bateria de condensadores", `${f(Q, 1)} kvar`],
       rows: [
         ["Potência reativa antes", `${f(P * t(c1), 1)} kvar`],
@@ -237,8 +266,15 @@ const motorCalc: Calc = {
     const In = lineCurrent(P * 1000, U, 3, cos, eta);
     const k = { dol: 7, yd: 2.3, soft: 3.5, vfd: 1.2 }[str(v, "start") as "dol"] ?? 7;
     const T = (9550 * P) / Math.max(1, n);
+    const steps = [
+      st("Potência absorvida", "Rendimento: η = P_útil / P_absorvida ⇒ Pa = P / η", "Pa = P / η", { P: [P, "kW"], "η": eta }, P / eta, "kW"),
+      st("Corrente nominal", "Potência trifásica: Pa = √3 · U · I · cos φ ⇒ I = P / (√3 · U · cos φ · η)", "In = P / (√3 · U · cos φ · η)", { P: [P * 1000, "W"], U: [U, "V"], "cos φ": cos, "η": eta }, In, "A"),
+      st("Corrente de arranque", "Razão típica Ia/In do tipo de arranque", "Ia = k · In", { k, In: [In, "A"] }, In * k, "A"),
+      st("Binário nominal", "P = T · ω, com ω = 2π·n/60 ⇒ T = 60 000 · P / (2π · n) ≈ 9550 · P[kW] / n[rpm]", "T = 9550 · P / n", { P: [P, "kW"], n: [n, "rpm"] }, T, "N·m"),
+    ];
     const Tstart = str(v, "start") === "yd" ? "≈ 1/3 do binário de arranque direto" : str(v, "start") === "vfd" ? "até 1,5 × nominal" : str(v, "start") === "soft" ? "reduzido (rampa)" : "≈ 2 a 3 × nominal";
     return {
+      steps,
       main: ["Corrente nominal", `${f(In, 1)} A`],
       rows: [
         ["Potência absorvida", `${f(P / eta, 2)} kW`],
@@ -271,6 +307,11 @@ const energyCalc: Calc = {
     const day = num(v, "P") * num(v, "h"), year = day * num(v, "d");
     const p = num(v, "price");
     return {
+      steps: [
+        st("Energia por dia", "Energia = potência × tempo (kW × h = kWh)", "E_dia = P · h", { P: [num(v, "P"), "kW"], h: [num(v, "h"), "h"] }, day, "kWh"),
+        st("Energia por ano", "Soma de todos os dias de funcionamento", "E_ano = E_dia · d", { E_dia: [day, "kWh"], d: num(v, "d") }, year, "kWh"),
+        st("Custo anual", "Custo = energia × preço unitário", "C = E_ano · preço", { E_ano: [year, "kWh"], "preço": [p, "€/kWh"] }, year * p, "€"),
+      ],
       main: ["Custo anual", `${f(year * p, 0)} €`],
       rows: [
         ["Energia por dia", `${f(day, 1)} kWh`],
@@ -311,6 +352,11 @@ const earthCalc: Calc = {
     const Rn = n === 1 ? R1 : (R1 / n) * 1.2;
     const need = Math.ceil((R1 * 1.2) / Ra);
     return {
+      steps: [
+        st("Resistência de terra máxima", "Regime TT: a tensão de contacto não pode passar de UL quando o diferencial dispara ⇒ RA · IΔn ≤ UL", "RA = UL / IΔn", { UL: [num(v, "UL"), "V"], "IΔn": [num(v, "idn"), "A"] }, Ra, "Ω"),
+        st("Uma vareta", "Fórmula aproximada de uma vareta vertical: R ≈ ρ / L", "R1 = ρ / L", { "ρ": [rho, "Ω·m"], L: [L, "m"] }, R1, "Ω"),
+        ...(n > 1 ? [st("Varetas em paralelo", "Paralelo de n resistências iguais (R/n), mais 20 % pela influência mútua entre varetas", "Rn = R1 / n · 1,2", { R1: [R1, "Ω"], n }, Rn, "Ω")] : []),
+      ],
       main: ["Resistência de terra máxima", `${f(Ra, 0)} Ω`],
       rows: [
         ["Uma vareta (≈ ρ / L)", `${f(R1, 0)} Ω`],
