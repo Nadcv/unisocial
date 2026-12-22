@@ -5,6 +5,7 @@
 
 import type { Calc, RefTable } from "./types.ts";
 import { chk, drawing, dtext, f, fx, u } from "./kit.ts";
+import { note, st } from "./steps.ts";
 import { STD_INFO, isAwg, stdOf } from "./standards.ts";
 
 const SQ3 = Math.sqrt(3);
@@ -49,7 +50,20 @@ const motorQ = (want: Q): Calc =>
       const full = { ...v, [want]: r } as Record<Q, number>;
       const Pin = full.P / (full.eta / 100);
       const S = (kOf(s.sys) * full.U * full.I) / 1000;
+      const kk = kOf(s.sys), kn = s.sys === "tri" ? "√3" : "1";
+      const F: Record<Q, [string, string]> = {
+        I: ["I = P / (k · U · cos φ · η)", "A"], P: ["P = k · U · I · cos φ · η", "kW"], U: ["U = P / (k · I · cos φ · η)", "V"],
+        cos: ["cos φ = P / (k · U · I · η)", ""], eta: ["η = P / (k · U · I · cos φ)", ""],
+      };
+      const vv: Record<string, number | [number, string]> = { k: kk, P: [full.P * 1000, "W"], U: [full.U, "V"], I: [full.I, "A"], "cos φ": full.cos, "η": full.eta / 100 };
+      delete vv[want === "cos" ? "cos φ" : want === "eta" ? "η" : want];
       return {
+        steps: [
+          note("Relação de base", `Potência útil (no veio) do motor: P = k · U · I · cos φ · η, com k = ${kn} (${s.sys === "tri" ? "trifásico, U composta" : "monofásico"})`),
+          st(QN[want][2], "Resolve-se a relação em ordem à grandeza pedida", F[want][0], vv, want === "P" ? r : want === "eta" ? r / 100 : r, want === "eta" ? "" : F[want][1]),
+          st("Potência absorvida da rede", "Pabs = P / η", "Pabs = P / η", { P: [full.P, "kW"], "η": full.eta / 100 }, Pin, "kW"),
+          st("Potência aparente", "S = k · U · I", "S = k · U · I", { k: kk, U: [full.U, "V"], I: [full.I, "A"] }, S, "kVA"),
+        ],
         main: [QN[want][2], u(r, QN[want][1], want === "cos" ? 3 : want === "I" ? 2 : want === "U" ? 0 : 2)],
         rows: [
           ["Potência absorvida", u(Pin, "kW", 2)],
@@ -175,6 +189,10 @@ const speed: Calc = fx({
   calc(n) {
     const ns = (120 * n.fr) / n.poles;
     return {
+      steps: [
+        st("Velocidade de sincronismo", "O campo girante roda a ns = 60 · f / pares de polos = 120 · f / polos", "ns = 120 · f / polos", { f: [n.fr, "Hz"], polos: n.poles }, ns, "rpm"),
+        st("Velocidade real", "O rotor escorrega em relação ao campo: n = ns · (1 − s)", "n = ns · (1 − s)", { ns: [ns, "rpm"], s: n.s / 100 }, ns * (1 - n.s / 100), "rpm"),
+      ],
       main: ["Velocidade real", u(ns * (1 - n.s / 100), "rpm", 0)],
       rows: [["Velocidade de sincronismo ns = 120 f / polos", u(ns, "rpm", 0)], ["Pares de polos", f(n.poles / 2, 0)]],
       tables: [{ title: `Velocidades de sincronismo a ${f(n.fr, 0)} Hz`, head: ["Polos", "Sincronismo (rpm)", "Típica em carga (rpm)"], rows: [2, 4, 6, 8, 10, 12].map((p) => [String(p), f((120 * n.fr) / p, 0), f(((120 * n.fr) / p) * (1 - (p <= 2 ? 0.03 : 0.04)), 0)]) }],
@@ -201,6 +219,12 @@ const slip: Calc = fx({
     const s = (ns - n.n) / ns;
     const sm = n.nm > 0 ? (ns - n.nm) / ns : 0;
     return {
+      steps: [
+        st("Pares de polos", "Arredonda-se 60 · f / n ao inteiro (a velocidade nominal fica um pouco abaixo da de sincronismo)", "p = 60 · f / n", { f: [n.fr, "Hz"], n: [n.n, "rpm"] }, p),
+        st("Velocidade de sincronismo", "ns = 60 · f / p", "ns = 60 · f / p", { f: [n.fr, "Hz"], p }, ns, "rpm"),
+        st("Escorregamento", "s = (ns − n) / ns", "s = (ns − n) / ns", { ns: [ns, "rpm"], n: [n.n, "rpm"] }, 100 * s, "%"),
+        st("Frequência das correntes do rotor", "fr = s · f", "fr = s · f", { s, f: [n.fr, "Hz"] }, s * n.fr, "Hz"),
+      ],
       main: ["Escorregamento nominal", u(100 * s, "%", 2)],
       rows: [
         ["Velocidade de sincronismo", u(ns, "rpm", 0)],
@@ -232,6 +256,12 @@ const torque: Calc = fx({
     const T = s.mode === "P" ? n.T : (9550 * n.P) / Math.max(1, n.n);
     const P = s.mode === "P" ? (n.T * n.n) / 9550 : n.P;
     return {
+      steps: [
+        note("Relação de base", "P = T · ω, com ω = 2π · n / 60 ⇒ T (N·m) = 60 000 · P (kW) / (2π · n) = 9550 · P / n"),
+        s.mode === "P" ? st("Potência", "P = T · n / 9550", "P = T · n / 9550", { T: [n.T, "N·m"], n: [n.n, "rpm"] }, P, "kW") : st("Binário nominal", "T = 9550 · P / n", "T = 9550 · P / n", { P: [n.P, "kW"], n: [n.n, "rpm"] }, T, "N·m"),
+        st("Binário máximo", "Tmáx = T · (Tmáx/Tn)", "Tmáx = T · k", { T: [T, "N·m"], k: n.kmax }, T * n.kmax, "N·m"),
+        st("Binário de arranque", "Tarr = T · (Tarr/Tn)", "Tarr = T · k", { T: [T, "N·m"], k: n.kst }, T * n.kst, "N·m"),
+      ],
       main: [s.mode === "P" ? "Potência" : "Binário nominal", s.mode === "P" ? u(P, "kW", 2) : u(T, "N·m", 1)],
       rows: [["Binário nominal", u(T, "N·m", 1)], ["Binário máximo", u(T * n.kmax, "N·m", 1)], ["Binário de arranque", u(T * n.kst, "N·m", 1)], ["Potência em cv", u((P * 1000) / 735.5, "cv", 2)], ["Binário em kgf·m", u(T / 9.80665, "kgf·m", 2)]],
       notes: ["T (N·m) = 9550 · P (kW) / n (rpm)."],

@@ -122,6 +122,14 @@ const incline: Calc = fx({
       `<line x1="${x}" y1="${y}" x2="${x + dx}" y2="${y + dy}" stroke="${c}" stroke-width="0.12" marker-end="url(#ah)"/>` + dtext(x + dx * 1.15, y + dy * 1.15, t, 0.55, "middle", c);
     const s = 3 / Math.max(W, n.F, 1);
     return {
+      steps: [
+        st("Peso", "P = m · g", "P = m · g", { m: [n.m, "kg"], g: [PHYS.g, "m/s²"] }, W, "N"),
+        st("Reação normal", "Perpendicular ao plano: N = P · cos θ", "N = P · cos(θ)", { P: [W, "N"], "θ": [n.th, "°"] }, N, "N"),
+        st("Componente do peso ao longo do plano", "P∥ = P · sin θ", "P∥ = P · sin(θ)", { P: [W, "N"], "θ": [n.th, "°"] }, Wp, "N"),
+        st("Atrito estático máximo", "Fa,máx = μs · N", "Fa,máx = μs · N", { "μs": n.mus, N: [N, "N"] }, n.mus * N, "N"),
+        note("Decisão", "Se |F − P∥| ≤ μs·N o corpo fica parado; senão move-se e o atrito passa a cinético μk·N, contra o movimento", state),
+        st("Aceleração", "2.ª lei de Newton ao longo do plano: m · a = F − P∥ ∓ μk · N", "a = (F − P∥ ∓ μk · N) / m", { F: [n.F, "N"], "P∥": [Wp, "N"], "μk·N": [n.muk * N, "N"], m: [n.m, "kg"] }, a, "m/s²"),
+      ],
       main: ["Aceleração", u(a, "m/s²", 3)],
       rows: [
         ["Estado", state],
@@ -205,6 +213,13 @@ const collision: Calc = fx({
     const K0 = 0.5 * n.m1 * n.v1 ** 2 + 0.5 * n.m2 * n.v2 ** 2, K1 = 0.5 * n.m1 * u1 ** 2 + 0.5 * n.m2 * u2 ** 2;
     const J = n.m1 * (u1 - n.v1);
     return {
+      steps: [
+        st("Momento linear total", "Conserva-se na colisão: p = m1·v1 + m2·v2", "p = m1 · v1 + m2 · v2", { m1: [n.m1, "kg"], v1: [n.v1, "m/s"], m2: [n.m2, "kg"], v2: [n.v2, "m/s"] }, p, "kg·m/s"),
+        note("Coeficiente de restituição", "e = −(u2 − u1)/(v2 − v1): e = 1 elástica, e = 0 perfeitamente inelástica"),
+        st("Velocidade final do corpo 1", "Das duas equações: u1 = (p + m2 · e · (v2 − v1)) / (m1 + m2)", "u1 = (p + m2 · e · (v2 − v1)) / (m1 + m2)", { p, m2: n.m2, e: n.e, v2: n.v2, v1: n.v1, m1: n.m1 }, u1, "m/s"),
+        st("Velocidade final do corpo 2", "u2 = (p + m1 · e · (v1 − v2)) / (m1 + m2)", "u2 = (p + m1 · e · (v1 − v2)) / (m1 + m2)", { p, m1: n.m1, e: n.e, v1: n.v1, v2: n.v2, m2: n.m2 }, u2, "m/s"),
+        st("Energia cinética perdida", "ΔEc = Ec,antes − Ec,depois", "ΔEc = Ec0 − Ec1", { Ec0: [K0, "J"], Ec1: [K1, "J"] }, K0 - K1, "J"),
+      ],
       main: ["Velocidades finais", `${u(u1, "m/s", 3)} · ${u(u2, "m/s", 3)}`],
       rows: [
         ["Momento linear total", u(p, "kg·m/s", 3)],
@@ -244,6 +259,11 @@ const orbit: Calc = fx({
     const Tday = s.body === "earth" ? 86164.1 : NaN;
     const rgeo = Number.isFinite(Tday) ? Math.cbrt((GM * Tday * Tday) / (4 * Math.PI ** 2)) : NaN;
     return {
+      steps: [
+        st("Raio da órbita", "r = raio do astro + altitude", "r = R + h", { R: [R, "m"], h: [n.alt * 1000, "m"] }, r, "m"),
+        st("Velocidade orbital", "A gravidade faz de força centrípeta: G·M·m/r² = m·v²/r ⇒ v = √(G·M/r)", "v = √(G · M / r)", { G: [PHYS.G, "N·m²/kg²"], M: [M, "kg"], r: [r, "m"] }, v / 1000, "km/s"),
+        st("Período", "T = 2π · r / v", "T = 2 · π · r / v", { r: [r, "m"], v: [v, "m/s"] }, T / 60, "min"),
+      ],
       main: ["Velocidade orbital", u(v / 1000, "km/s", 3)],
       rows: [
         ["Período", `${u(T / 60, "min", 1)} (${u(T / 3600, "h", 3)})`],
@@ -285,6 +305,11 @@ const shm: Calc = fx({
     };
     const T = 1 / fn;
     return {
+      steps: [
+        s.type === "pend" ? st("Pulsação natural (pêndulo)", "Pequenas oscilações: ωn = √(g / L)", "ωn = √(g / L)", { g: [PHYS.g, "m/s²"], L: [n.L, "m"] }, wn, "rad/s") : st("Pulsação natural (massa-mola)", "ωn = √(k / m)", "ωn = √(k / m)", { k: [n.k, "N/m"], m: [n.m, "kg"] }, wn, "rad/s"),
+        st("Frequência e período", "f = ωn / (2π) ; T = 1/f", "f = ωn / (2 · π)", { "ωn": wn }, fn, "Hz"),
+        ...(z > 0 && z < 1 ? [st("Pulsação amortecida", "ωd = ωn · √(1 − ζ²)", "ωd = ωn · √(1 − ζ²)", { "ωn": wn, "ζ": z }, wd, "rad/s")] : []),
+      ],
       main: ["Frequência natural", u(fn, "Hz", 3)],
       rows: [
         ["Período", u(T, "s", 4)],
@@ -323,6 +348,12 @@ const doppler: Calc = fx({
     const fa = (n.f0 * (c + vo)) / (c - vs), fr = (n.f0 * (c - vo)) / (c + vs);
     const Lp = n.Lw - 10 * Math.log10(4 * Math.PI * n.r ** 2);
     return {
+      steps: [
+        st("Velocidade do som no ar", "c = 331,3 · √(1 + T/273,15)", "c = 331,3 · √(1 + T / 273,15)", { T: [n.T, "°C"] }, c, "m/s"),
+        st("Doppler (a aproximar-se)", "f' = f0 · (c + vo) / (c − vs)", "f' = f0 · (c + vo) / (c − vs)", { f0: [n.f0, "Hz"], c, vo: [vo, "m/s"], vs: [vs, "m/s"] }, fa, "Hz"),
+        st("Doppler (a afastar-se)", "f' = f0 · (c − vo) / (c + vs)", "f' = f0 · (c − vo) / (c + vs)", { f0: [n.f0, "Hz"], c, vo, vs }, fr, "Hz"),
+        st("Nível de pressão sonora a r", "Propagação esférica: Lp = Lw − 10·log10(4π·r²)", "Lp = Lw − 10 · log10(4 · π · r²)", { Lw: [n.Lw, "dB"], r: [n.r, "m"] }, Lp, "dB"),
+      ],
       main: ["Frequência ao aproximar-se", u(fa, "Hz", 1)],
       rows: [
         ["Frequência ao afastar-se", u(fr, "Hz", 1)],
@@ -366,6 +397,11 @@ const heat: Calc = fx({
     const t = Q / (n.P * 1000 * (n.eta / 100));
     const linear = s.mat === "water" || s.mat === "oil" || s.mat === "air" ? NaN : a * n.L0 * (n.T2 - n.T1);
     return {
+      steps: [
+        extra.length ? note("Calor com mudança de fase", "Q = m·c·ΔT (até à mudança) + m·L (calor latente) + m·c'·ΔT (depois)", `Q = ${f(Q / 1e6, 3)} MJ`) : st("Calor sensível", "Q = m · c · ΔT", "Q = m · c · (T2 − T1)", { m: [n.m, "kg"], c: [c, "J/(kg·K)"], T2: [n.T2, "°C"], T1: [n.T1, "°C"] }, Q / 1e6, "MJ"),
+        st("Tempo de aquecimento", "t = Q / (P · η)", "t = Q / (P · η)", { Q: [Q, "J"], P: [n.P * 1000, "W"], "η": n.eta / 100 }, t / 60, "min"),
+        ...(Number.isFinite(linear) ? [st("Dilatação linear", "ΔL = α · L0 · ΔT", "ΔL = α · L0 · ΔT", { "α": [a, "1/K"], L0: n.L0, "ΔT": [n.T2 - n.T1, "K"] }, linear, "")] : []),
+      ],
       main: ["Calor necessário", `${u(Q / 1e6, "MJ", 3)} (${u(Q / 3.6e6, "kWh", 2)})`],
       rows: [
         ...extra,
@@ -403,6 +439,12 @@ const conduction: Calc = fx({
     pts.push([0, T]);
     L.forEach(([d], i) => ((x += d), (T -= q * Rs[i]), pts.push([x, T])));
     return {
+      steps: [
+        note("Resistência de cada camada", "R = espessura / λ (m²K/W)", Rs.map((r, i) => `R${i + 1} = ${f(L[i][0] / 1000, 3)} / ${f(L[i][1], 3)} = ${f(r, 3)}`).join(" ; ")),
+        st("Resistência total", "Em série somam-se, com as resistências superficiais interior e exterior", "Rt = Rsi + ΣR + Rse", { Rsi: n.Rsi, "ΣR": Rs.reduce((a, b) => a + b, 0), Rse: n.Rse }, Rt, "m²K/W"),
+        st("Coeficiente de transmissão", "U = 1 / Rt", "U = 1 / Rt", { Rt }, U, "W/m²K"),
+        st("Fluxo de calor", "q = U · (Ti − Te)", "q = U · (Ti − Te)", { U, Ti: [n.Ti, "°C"], Te: [n.Te, "°C"] }, q, "W/m²"),
+      ],
       main: ["Coeficiente U", u(U, "W/m²K", 3)],
       rows: [
         ["Resistência total", u(Rt, "m²K/W", 3)],
@@ -550,6 +592,10 @@ const coulomb: Calc = fx({
     const F = (k * q1 * q2) / r ** 2;
     const C = (PHYS.eps0 * n.er * n.A * 1e-4) / (n.d / 1000);
     return {
+      steps: [
+        st("Lei de Coulomb", "F = k · q1 · q2 / r², k = 1/(4π·ε0) ≈ 8,99 × 10⁹ N·m²/C²", "F = k · q1 · q2 / r²", { k, q1: [q1, "C"], q2: [q2, "C"], r: [r, "m"] }, F, "N"),
+        st("Condensador plano", "C = ε0 · εr · A / d", "C = ε0 · εr · A / d", { "ε0": [PHYS.eps0, "F/m"], "εr": n.er, A: [n.A * 1e-4, "m²"], d: [n.d / 1000, "m"] }, C * 1e12, "pF"),
+      ],
       main: ["Força entre as cargas", `${u(Math.abs(F), "N", 3)} (${F < 0 ? "atração" : "repulsão"})`],
       rows: [
         ["Campo da carga 1 a r", n6((k * Math.abs(q1)) / r ** 2, "V/m")],
@@ -587,6 +633,11 @@ const magnet: Calc = fx({
     const Fp = (PHYS.mu0 * n.I * n.I2) / (2 * Math.PI * n.r);
     const emf = (n.turns * n.Ab * 1e-4 * n.dB) / (n.dt / 1000);
     return {
+      steps: [
+        st("Campo de um condutor retilíneo", "Lei de Ampère: B = μ0 · I / (2π · r)", "B = μ0 · I / (2 · π · r)", { "μ0": [PHYS.mu0, "H/m"], I: [n.I, "A"], r: [n.r, "m"] }, B * 1e6, "µT"),
+        st("Força entre dois condutores paralelos", "F/L = μ0 · I1 · I2 / (2π · r)", "F/L = μ0 · I1 · I2 / (2 · π · r)", { "μ0": PHYS.mu0, I1: n.I, I2: n.I2, r: n.r }, Fp, "N/m"),
+        st("Força eletromotriz induzida", "Lei de Faraday: e = N · ΔΦ/Δt = N · A · ΔB / Δt", "e = N · A · ΔB / Δt", { N: n.turns, A: [n.Ab * 1e-4, "m²"], "ΔB": [n.dB, "T"], "Δt": [n.dt / 1000, "s"] }, emf, "V"),
+      ],
       main: ["Campo a r do condutor", `${sci(B * 1e6, 4)} µT`],
       rows: [
         ["Força entre condutores paralelos (por metro)", `${u(Fp, "N/m", 3)} (${n.I * n.I2 > 0 ? "atração" : "repulsão"})`],
@@ -619,6 +670,11 @@ const relativity: Calc = fx({
     const g = 1 / Math.sqrt(1 - b * b);
     const E0 = n.m * PHYS.c ** 2;
     return {
+      steps: [
+        st("Fator de Lorentz", "γ = 1 / √(1 − β²), β = v/c", "γ = 1 / √(1 − β²)", { "β": b }, g),
+        st("Energia em repouso", "E0 = m · c²", "E0 = m · c²", { m: [n.m, "kg"], c: [PHYS.c, "m/s"] }, E0, "J"),
+        st("Energia total", "E = γ · m · c²", "E = γ · E0", { "γ": g, E0: [E0, "J"] }, g * E0, "J"),
+      ],
       main: ["Fator de Lorentz γ", f(g, 6)],
       rows: [
         ["Velocidade", u((b * PHYS.c) / 1000, "km/s", 0)],
@@ -652,6 +708,12 @@ const photon: Calc = fx({
     const K = EeV - n.W;
     const p = Math.sqrt(2 * PHYS.me * PHYS.e * n.V);
     return {
+      steps: [
+        st("Energia do fotão", "Planck: E = h · c / λ", "E = h · c / λ", { h: [PHYS.h, "J·s"], c: [PHYS.c, "m/s"], "λ": [lam, "m"] }, EeV, "eV"),
+        st("Efeito fotoelétrico", "Einstein: Ec,máx = E − W (função de trabalho)", "Ec = E − W", { E: [EeV, "eV"], W: [n.W, "eV"] }, K, "eV"),
+        st("Momento do eletrão acelerado", "Ec = e·V = p²/(2m) ⇒ p = √(2 · m · e · V)", "p = √(2 · me · e · V)", { me: [PHYS.me, "kg"], e: [PHYS.e, "C"], V: [n.V, "V"] }, p, "kg·m/s"),
+        st("Comprimento de onda de de Broglie", "λ = h / p", "λ = h / p", { h: PHYS.h, p }, (PHYS.h / p) * 1e12, "pm"),
+      ],
       main: ["Energia do fotão", u(EeV, "eV", 3)],
       rows: [
         ["Frequência", `${sci(PHYS.c / lam, 4)} Hz`],
@@ -689,6 +751,12 @@ const decay: Calc = fx({
     const act = lam * N0 * frac;
     const age = (-Math.log(n.frac / 100) / Math.log(2)) * T;
     return {
+      steps: [
+        st("Fração restante", "N/N0 = (1/2)^(t / T½)", "N / N0 = 0,5^(t / T½)", { t: [n.t, "anos"], "T½": [T, "anos"] }, frac * 100, "%"),
+        st("Constante de decaimento", "λ = ln 2 / T½", "λ = ln(2) / T½", { "T½": [T * 365.25 * 86400, "s"] }, lam, "1/s"),
+        st("Atividade", "A = λ · N, N = N0 · fração, N0 = (m/M) · NA", "A = λ · N0 · fração", { "λ": lam, N0, "fração": frac }, act, "Bq"),
+        st("Idade (datação)", "t = −ln(fração) / ln 2 · T½", "t = −ln(fração) / ln(2) · T½", { "fração": n.frac / 100, "T½": [T, "anos"] }, age, "anos"),
+      ],
       main: ["Fração restante", u(frac * 100, "%", 3)],
       rows: [
         ["Massa restante", u(n.m0 * frac, "g", 6)],
@@ -729,6 +797,12 @@ const bernoulli: Calc = fx({
     const p2 = n.p1 * 1000 + n.rho * PHYS.g * (n.z1 - n.z2 - n.hf) + 0.5 * n.rho * (v1 ** 2 - v2 ** 2);
     const vt = Math.sqrt(2 * PHYS.g * n.h);
     return {
+      steps: [
+        st("Velocidade na secção 1", "Continuidade: Q = A · v ⇒ v = Q / A, A = π·d²/4", "v1 = Q / A1", { Q: [Q, "m³/s"], A1: [A1, "m²"] }, v1, "m/s"),
+        st("Velocidade na secção 2", "v2 = Q / A2", "v2 = Q / A2", { Q: [Q, "m³/s"], A2: [A2, "m²"] }, v2, "m/s"),
+        st("Pressão na secção 2", "Bernoulli com perdas: p1 + ρgz1 + ½ρv1² = p2 + ρgz2 + ½ρv2² + ρg·hf", "p2 = p1 + ρ · g · (z1 − z2 − hf) + ρ · (v1² − v2²) / 2", { p1: [n.p1 * 1000, "Pa"], "ρ": [n.rho, "kg/m³"], g: PHYS.g, z1: n.z1, z2: n.z2, hf: n.hf, v1, v2 }, p2 / 1000, "kPa"),
+        st("Torricelli", "Saída livre de um reservatório: v = √(2 · g · h)", "v = √(2 · g · h)", { g: PHYS.g, h: [n.h, "m"] }, vt, "m/s"),
+      ],
       main: ["Pressão na secção 2", u(p2 / 1000, "kPa", 2)],
       rows: [
         ["Velocidades v₁ / v₂", `${u(v1, "m/s", 3)} / ${u(v2, "m/s", 3)}`],
@@ -760,6 +834,12 @@ const buoyancy: Calc = fx({
     const W = n.V * n.rc * PHYS.g, E = n.V * n.rf * PHYS.g;
     const F = 0.5 * n.rf * PHYS.g * n.H ** 2 * n.b;
     return {
+      steps: [
+        st("Peso do corpo", "P = V · ρc · g", "P = V · ρc · g", { V: [n.V, "m³"], "ρc": [n.rc, "kg/m³"], g: PHYS.g }, W, "N"),
+        st("Impulsão", "Arquimedes: I = V · ρf · g (peso do fluido deslocado)", "I = V · ρf · g", { V: [n.V, "m³"], "ρf": [n.rf, "kg/m³"], g: PHYS.g }, E, "N"),
+        n.rc < n.rf ? st("Fração submersa", "Equilíbrio a flutuar: ρc · V = ρf · Vsub", "Vsub / V = ρc / ρf", { "ρc": n.rc, "ρf": n.rf }, (n.rc / n.rf) * 100, "%") : st("Peso aparente", "Pa = P − I", "Pa = P − I", { P: W, I: E }, W - E, "N"),
+        st("Força hidrostática numa parede", "F = ½ · ρ · g · H² · b", "F = ρ · g · H² · b / 2", { "ρ": n.rf, g: PHYS.g, H: [n.H, "m"], b: [n.b, "m"] }, F, "N"),
+      ],
       main: [n.rc < n.rf ? "Flutua — fração submersa" : "Afunda — peso aparente", n.rc < n.rf ? u((n.rc / n.rf) * 100, "%", 1) : u(W - E, "N", 0)],
       rows: [
         ["Peso", u(W, "N", 0)],

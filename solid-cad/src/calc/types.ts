@@ -58,7 +58,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant";
 
 export interface Calc {
   id: string;
@@ -95,6 +95,7 @@ export const AREAS: [Area, string][] = [
   ["mech", "Mecânica"],
   ["cana", "Canalização"],
   ["phys", "Física"],
+  ["quant", "Física quântica"],
   ["chem", "Química"],
   ["math", "Matemática"],
   ["comp", "Informática"],

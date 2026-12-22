@@ -2234,3 +2234,5 @@ textarea {
 .calc-live .gw-slider input { width: 150px; }
 .calc-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .calc-files > span { color: #555; font-size: 12px; }
+.q-fig { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; overflow-x: auto; }
+.q-fig svg.q-circ { width: auto; max-width: 100%; }

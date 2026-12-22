@@ -17,6 +17,8 @@ export interface FxSpec {
   keywords?: string;
   std?: boolean;
   library?: string;
+  sliders?: [string, number, number, number][];
+  figTop?: boolean;
   inputs: (In | Field)[];
   calc: (n: Record<string, number>, s: Record<string, string>, v: Vals) => Partial<Result> & { main?: [string, string] };
 }
@@ -35,6 +37,8 @@ export function fx(sp: FxSpec): Calc {
     keywords: sp.keywords,
     std: sp.std,
     library: sp.library,
+    sliders: sp.sliders,
+    figTop: sp.figTop,
     fields,
     run(v) {
       const n: Record<string, number> = {};
