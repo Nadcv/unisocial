@@ -2623,9 +2623,13 @@
       <label class="campo-label" for="qgModelo">Modelo do grupo</label>
       <input type="text" id="qgModelo" placeholder="preenchido automaticamente pela etiqueta, ou escreva à mão" />
     </div>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px">
+      <input type="checkbox" id="qgParaStock" style="width:auto" />
+      Este grupo também é de stock (ainda sem nº de série definido)
+    </label>
     <div class="campo">
       <label class="campo-label" for="qgNumeroSerie">Número de série do grupo</label>
-      <input type="text" id="qgNumeroSerie" placeholder="ex.: 5149 ou STOCK (se ainda não tiver nº de série)" />
+      <input type="text" id="qgNumeroSerie" placeholder="ex.: 5149" />
     </div>
     <div class="linha-botoes">
       <button type="button" class="botao botao-largo" id="botaoLerQRQualidade">📷 Ler código QR</button>
@@ -9472,6 +9476,14 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     abrirLeitorQR(function (texto) { $('qgNumeroSerie').value = texto; });
   });
 
+  $('qgParaStock').addEventListener('change', function () {
+    var stock = this.checked;
+    $('qgNumeroSerie').disabled = stock;
+    $('botaoLerQRQualidade').disabled = stock;
+    if (stock) $('qgNumeroSerie').value = 'STOCK';
+    else if ($('qgNumeroSerie').value === 'STOCK') $('qgNumeroSerie').value = '';
+  });
+
   function valorRadioQg(nome) {
     var el = document.querySelector('input[name="' + nome + '"]:checked');
     return el ? el.value : '';
@@ -9479,6 +9491,9 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
 
   function limparFormularioQualidade() {
     $('qgModelo').value = '';
+    $('qgParaStock').checked = false;
+    $('qgNumeroSerie').disabled = false;
+    $('botaoLerQRQualidade').disabled = false;
     $('qgNumeroSerie').value = '';
     document.querySelectorAll('input[name="qgAmolgadelas"], input[name="qgParafusos"]').forEach(function (r) { r.checked = false; });
     $('qgObservacoes').value = '';
@@ -9507,7 +9522,7 @@ window.lerEtiquetaParaCamposGlobal = function (b64, alvo, mapa, mostrarEstado) {
     var bt = $('botaoGuardarQualidadeGrupo');
     bt.disabled = true;
     mostrarEstadoQualidade('A guardar...', 'info');
-    var payload = { acao: 'registarQualidadeGrupo', modelo: modelo, serie: serie, amolgadelas: amolgadelas, parafusos: parafusos,
+    var payload = { acao: 'registarQualidadeGrupo', modelo: modelo, serie: serie, stock: $('qgParaStock').checked, amolgadelas: amolgadelas, parafusos: parafusos,
       observacoes: $('qgObservacoes').value.trim(), fotos: qgFotos, fotoEtiqueta: qgEtiquetaFoto, email: email };
     if (window.pinAppAtual && window.pinAppAtual()) payload.pin = window.pinAppAtual();
     payload.idEnvio = payload.idEnvio || novoIdEnvioGlobal();

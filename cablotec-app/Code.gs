@@ -7167,7 +7167,8 @@ function listarRNC_() {
  * sem precisar de nenhuma Sheet nova.
  */
 function registarQualidadeGrupo_(d) {
-  var serie = normalizarSerial_(d.serie);
+  var stock = !!d.stock;
+  var serie = stock ? 'STOCK' : normalizarSerial_(d.serie);
   var amolgadelas = String(d.amolgadelas || '').trim();
   var parafusos = String(d.parafusos || '').trim();
   if (!serie) return { status: 'erro', msg: 'Indique o número de série do grupo.' };
@@ -7196,7 +7197,7 @@ function registarQualidadeGrupo_(d) {
     if (bEtq) etiquetaId = pastaFotos.createFile(bEtq).getId();
   }
 
-  var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie, modelo: String(d.modelo || '').trim(),
+  var reg = { numero: numero, criadoEm: agora, por: quem ? quem.nome : '', serie: serie, stock: stock, modelo: String(d.modelo || '').trim(),
     amolgadelas: amolgadelas, parafusos: parafusos, observacoes: String(d.observacoes || '').slice(0, 1000), fotosIds: fotosIds, etiquetaId: etiquetaId };
   guardarRegistoQualidadeGrupo_(reg);
 
@@ -7221,9 +7222,15 @@ function enviarEmailQualidadeGrupo_(reg, emails, fotosBlobs) {
         ['Registado por', reg.por], ['Data', reg.criadoEm], ['Observações', reg.observacoes]],
       assinatura: 'Qualidade'
     });
+    var anexos = (fotosBlobs || []).slice();
+    try {
+      var fotosBase64 = (fotosBlobs || []).map(function (b) { return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); });
+      var hr = htmlQualidadeGrupo_(reg, fotosBase64);
+      anexos.push(HtmlService.createHtmlOutput(hr).getAs(MimeType.PDF).setName(reg.numero + '.pdf'));
+    } catch (eP) { console.error('PDF Qualidade Grupo: ' + eP.message); }
     MailApp.sendEmail({ to: destino.join(','), subject: EMPRESA + ' - Qualidade ' + reg.numero + ' - ' + reg.serie,
       body: reg.numero + ' – verificação de qualidade do grupo ' + reg.serie + ' com não conformidade.',
-      htmlBody: m.html, inlineImages: m.inlineImages, name: EMPRESA + ' – Qualidade', attachments: fotosBlobs });
+      htmlBody: m.html, inlineImages: m.inlineImages, name: EMPRESA + ' – Qualidade', attachments: anexos });
     return { ok: true, destino: destino };
   } catch (e) { console.error('E-mail Qualidade Grupo: ' + e.message); return { ok: false, destino: destino, erro: e.message }; }
 }
