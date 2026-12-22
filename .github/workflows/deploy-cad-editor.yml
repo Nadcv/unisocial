@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'cad-editor/**'
+      - 'solid-cad/**'
       - '.github/workflows/deploy-cad-editor.yml'
   workflow_dispatch:
 
@@ -26,13 +27,26 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: cad-editor/package-lock.json
+          cache-dependency-path: |
+            cad-editor/package-lock.json
+            solid-cad/package-lock.json
       - name: Install dependencies
         working-directory: cad-editor
         run: npm ci
       - name: Build
         working-directory: cad-editor
         run: npx vite build --base=./
+      # SolidCAD (modelação 3D paramétrica) servido em /solidcad/, acessível sem conta
+      - name: Install SolidCAD dependencies
+        working-directory: solid-cad
+        run: npm ci
+      - name: Build SolidCAD
+        working-directory: solid-cad
+        run: npx vite build --base=./
+      - name: Put SolidCAD in the site
+        run: |
+          mkdir -p cad-editor/dist/solidcad
+          cp -r solid-cad/dist/. cad-editor/dist/solidcad/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
