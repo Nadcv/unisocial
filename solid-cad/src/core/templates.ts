@@ -6,6 +6,7 @@ import type { Project, RefrigDesign } from "./types.ts";
 import { refrigerationExample } from "./exampleRefrigeration.ts";
 import { unitPipingProject } from "./exampleUnitPiping.ts";
 import { panelPlateProject } from "./examplePanelPlate.ts";
+import { electronicsBoardExample } from "./exampleElectronics.ts";
 import { centralExample, electricalExample, refrigerationExample as refrigerationSchematic } from "../schematic/examples.ts";
 
 export interface ProjectTemplate {
@@ -84,6 +85,15 @@ export const TEMPLATES: ProjectTemplate[] = [
       el.name = `${pr.name} — esquema elétrico`;
       pr.docs.push(sch, el);
       return pr;
+    },
+  },
+  {
+    id: "elec_board",
+    name: "Placa eletrónica montada — fonte 5 V, 555 e relé (3D)",
+    desc: "Placa de circuito impresso com os componentes eletrónicos genéricos com o aspeto dos reais: resistências com as bandas de cores do valor, condensadores eletrolíticos (faixa do negativo, cruz de segurança, valor escrito), cerâmicos e de filme, díodos com a faixa do cátodo, LED, regulador TO-220, NE555 em soquete, trimmer, botão, cristal, besouro, bobina, porta-fusível, relé, bornes e barra de pinos. Cada componente é editável (valor, cores, encapsulamento).",
+    build: () => {
+      const r = electronicsBoardExample();
+      return { version: 1, name: r.asm.name, docs: [...r.docs, r.asm, r.drawing], activeId: r.asm.id };
     },
   },
   {

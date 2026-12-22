@@ -5,6 +5,7 @@
 import type { Component, PartDoc, Tube, Vec3 } from "../core/types.ts";
 import type { T3 } from "./catalog.ts";
 import { panelPlateExample } from "../core/examplePanelPlate.ts";
+import { electronicsBoardExample } from "../core/exampleElectronics.ts";
 import { fold } from "./catalog.ts";
 
 const t3 = (pt: string, en: string, es: string): T3 => ({ pt, en, es });
@@ -43,6 +44,22 @@ export const KITS: Kit[] = [
       const r = panelPlateExample("Placa de comando da unidade", { wires });
       const used = new Set(r.asm.components.map((c) => c.partId));
       return { parts: r.docs.filter((d): d is PartDoc => d.kind === "part" && used.has(d.id)), components: r.asm.components, tubes: r.asm.tubes ?? [] };
+    },
+  },
+  {
+    id: "kit_electronics_board",
+    name: t3("Placa eletrónica montada — fonte 5 V, 555 e relé", "Assembled electronics board — 5 V supply, 555 and relay", "Placa electrónica montada — fuente 5 V, 555 y relé"),
+    desc: t3(
+      "Placa de circuito impresso com borne de entrada, fusível, ponte de díodos, condensadores eletrolíticos e cerâmicos, regulador TO-220, LED com resistência, NE555 em soquete, trimmer, botão, cristal, besouro, bobina, relé com díodo de roda livre, borne de saída e barra de pinos. Todos os componentes da biblioteca Eletrónica, editáveis.",
+      "PCB with input terminal, fuse, diode bridge, electrolytic and ceramic capacitors, TO-220 regulator, LED with resistor, NE555 in a socket, trimmer, button, crystal, buzzer, inductor, relay with flyback diode, output terminal and pin header.",
+      "Placa con borna, fusible, puente de diodos, condensadores, regulador, LED, NE555, trimmer, pulsador, cristal, zumbador, bobina, relé y tira de pines.",
+    ),
+    keywords: "placa eletronica circuito impresso pcb montada fonte 5v 555 rele componentes resistencias condensadores kit electronics board",
+    wiresOption: false,
+    minX: -60,
+    build: () => {
+      const r = electronicsBoardExample();
+      return { parts: r.docs, components: r.asm.components, tubes: [] };
     },
   },
 ];

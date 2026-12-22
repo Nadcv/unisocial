@@ -43,3 +43,21 @@ test("os cálculos principais mostram passos coerentes com o resultado", () => {
   const m = run("math_matrix", {});
   assert.ok(m.steps!.at(-1)!.result!.includes("x1 = 2"));
 });
+
+test("novos cálculos de eletrónica com passos", () => {
+  const by = (id: string) => ALL_CALCS_FOR_TEST.find((c) => c.id === id)!;
+  const run = (id: string, v: Record<string, string | number> = {}) => {
+    const c = by(id);
+    return c.run({ ...Object.fromEntries(c.fields.map((f) => [f.key, f.def])), ...v });
+  };
+  assert.equal(run("cap_code", { code: "104J" }).rows[1][1], "100,0000");
+  assert.ok(run("cap_code", { code: "4n7" }).main![1].startsWith("4,7 nF"));
+  assert.ok(run("r_series_par", { list: "100 100" }).main![1].startsWith("50"));
+  for (const id of ["cap_code", "r_series_par", "bjt_switch", "zener", "adj_reg"]) {
+    const r = run(id);
+    assert.ok((r.steps?.length ?? 0) >= 3, id);
+    for (const s of r.steps!) assert.ok(!/NaN|undefined/.test(JSON.stringify(s)), `${id}: ${JSON.stringify(s)}`);
+  }
+  // 317: 240 Ω e 9 V → R2 ≈ 1488 Ω → E24 1,5 kΩ
+  assert.equal(run("adj_reg").main![1].replace(/\s/g, ""), "1,5kΩ");
+});

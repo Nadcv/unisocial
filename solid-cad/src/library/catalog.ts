@@ -2,6 +2,7 @@
 // A geometria correspondente está em kernel/library.ts (corre no Web Worker); as ligações
 // são definidas aqui para a interface as conhecer sem esperar pelo kernel.
 
+import { LIBRARY_ELEC } from "./catalogElec.ts";
 import { sheet, sheetParamsOf } from "../sheet/sheet.ts";
 import type { Port, Vec3 } from "../core/types.ts";
 import { TUBE_SIZES, tubeSize } from "../piping/catalog.ts";
@@ -38,7 +39,7 @@ export interface LibPort extends Port {
   stub: number;
 }
 
-export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom" | "heating" | "insulation" | "threaded" | "pneumatic" | "create";
+export type CategoryId = "units" | "compressors" | "condensers" | "evaporators" | "fans" | "vessels" | "line" | "valves" | "controls" | "fittings" | "structure" | "mechanical" | "electrical" | "hydraulic" | "hvac" | "plumbing" | "telecom" | "heating" | "insulation" | "threaded" | "pneumatic" | "electronics" | "create";
 
 export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "units", name: t3("Grupos condensadores", "Condensing units", "Unidades condensadoras") },
@@ -63,6 +64,7 @@ export const CATEGORIES: { id: CategoryId; name: T3 }[] = [
   { id: "structure", name: t3("Estrutura", "Structure", "Estructura") },
   { id: "mechanical", name: t3("Mecânica (fixação e perfis)", "Mechanical (fasteners and profiles)", "Mecánica (fijación y perfiles)") },
   { id: "electrical", name: t3("Elétrica", "Electrical", "Eléctrica") },
+  { id: "electronics", name: t3("Eletrónica (componentes)", "Electronics (components)", "Electrónica (componentes)") },
 ];
 
 export interface LibDef {
@@ -2517,6 +2519,7 @@ export const LIBRARY: LibDef[] = [
   ...LIBRARY2,
   ...LIBRARY_PNEU,
   ...LIBRARY_MORE,
+  ...LIBRARY_ELEC,
 ];
 
 export const libDef = (id: string) => LIBRARY.find((d) => d.id === id);

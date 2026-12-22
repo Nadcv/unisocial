@@ -282,4 +282,159 @@ const timer555: Calc = {
   },
 };
 
-export const ELECTRONIC_CALCS: Calc[] = [ohm, led, divider, colors, rc, regulator, timer555];
+// ------------------------------------------------------------ mais cálculos de eletrónica (com passos)
+
+/** código de 3 algarismos (ex.: 104) → pF; aceita também 4n7, 2u2, 100n, 0.1u */
+export function capCode(code: string): number {
+  const c = code.trim().toLowerCase().replace(",", ".").replace(/[jkm]$/i, "");
+  const m = /^(\d*\.?\d*)([pnuµ])(\d*)$/.exec(c);
+  if (m) {
+    const k = { p: 1, n: 1e3, u: 1e6, µ: 1e6 }[m[2] as "p"];
+    return Number(`${m[1] || "0"}${m[3] ? "." + m[3] : ""}`) * k;
+  }
+  if (/^\d{3}$/.test(c)) return Number(c.slice(0, 2)) * 10 ** Number(c[2]);
+  return Number(c);
+}
+
+const capCodeCalc: Calc = {
+  id: "cap_code",
+  area: "elet",
+  name: "Código de condensadores (104, 4n7, 2u2)",
+  desc: "Converte o código impresso num condensador cerâmico ou de filme (3 algarismos ou com letra) em pF, nF e µF, e diz a tolerância pela letra.",
+  keywords: "codigo condensador capacitor 104 103 4n7 pf nf uf ceramico filme leitura tolerancia j k m",
+  fields: [{ key: "code", label: "Código impresso", def: "104J", text: "line" }],
+  run(v) {
+    const raw = String(v.code ?? ""), pF = capCode(raw);
+    const tolL = /([jkm])$/i.exec(raw.trim())?.[1]?.toUpperCase();
+    const tol = tolL ? ({ J: "± 5 %", K: "± 10 %", M: "± 20 %" } as Record<string, string>)[tolL] : "—";
+    const three = /^\d{3}[jkm]?$/i.test(raw.trim());
+    return {
+      steps: three
+        ? [note("Regra", "Código de 3 algarismos: os 2 primeiros são os algarismos significativos e o 3.º é o número de zeros a acrescentar; o resultado vem em picofarad (pF)."), st("Capacidade", "C = (2 primeiros algarismos) × 10^(3.º algarismo) pF", "C = ab · 10^n", { ab: Number(raw.trim().slice(0, 2)), n: Number(raw.trim()[2]) }, pF, "pF"), st("Em nanofarad", "1 nF = 1000 pF", "C = C[pF] / 1000", { "C[pF]": pF }, pF / 1000, "nF")]
+        : [note("Regra", "Código com letra: a letra marca a vírgula e o multiplicador (p = pico, n = nano, u/µ = micro). Ex.: 4n7 = 4,7 nF."), st("Em picofarad", "1 nF = 1000 pF, 1 µF = 10⁶ pF", "C = C", { C: pF }, pF, "pF")],
+      main: ["Capacidade", pF >= 1e6 ? si(pF * 1e-12, "F") : pF >= 1000 ? `${f(pF / 1000, 3).replace(/,?0+$/, "")} nF` : `${f(pF, 2).replace(/,?0+$/, "")} pF`],
+      rows: [["pF", f(pF, 1)], ["nF", f(pF / 1000, 4)], ["µF", f(pF / 1e6, 6)], ["Tolerância (letra)", tol]],
+      checks: Number.isFinite(pF) && pF > 0 ? [] : [["error", "Código não reconhecido (ex.: 104, 222K, 4n7, 2u2)."]],
+    };
+  },
+};
+
+const seriesPar: Calc = {
+  id: "r_series_par",
+  area: "elet",
+  name: "Resistências em série e em paralelo",
+  desc: "Resistência equivalente de várias resistências em série e em paralelo (também serve para condensadores e bobinas, com as regras trocadas nos condensadores).",
+  keywords: "resistencias serie paralelo equivalente associacao req condensadores bobinas",
+  fields: [{ key: "list", label: "Valores (Ω), separados por espaço", def: "100 220 470", text: "line" }],
+  run(v) {
+    const xs = String(v.list ?? "").replace(/(\d),(\d)/g, "$1.$2").split(/[\s;]+/).map(Number).filter((x) => x > 0);
+    if (!xs.length) return { rows: [], checks: [["error", "Indique pelo menos um valor."]] };
+    const S = xs.reduce((a, b) => a + b, 0), G = xs.reduce((a, b) => a + 1 / b, 0), P = 1 / G;
+    const names = xs.map((_, i) => `R${i + 1}`);
+    const vars = Object.fromEntries(xs.map((x, i) => [names[i], [x, "Ω"] as [number, string]]));
+    return {
+      steps: [
+        st("Série", "Em série a corrente é a mesma e as tensões somam-se ⇒ as resistências somam-se: Rs = R1 + R2 + …", `Rs = ${names.join(" + ")}`, vars, S, "Ω"),
+        st("Paralelo — condutâncias", "Em paralelo a tensão é a mesma e as correntes somam-se ⇒ somam-se os inversos: 1/Rp = 1/R1 + 1/R2 + …", `1/Rp = ${names.map((n) => `1/${n}`).join(" + ")}`, vars, G, "S"),
+        st("Paralelo", "Rp é o inverso da soma (fica sempre menor do que a menor resistência)", "Rp = 1 / G", { G: [G, "S"] }, P, "Ω"),
+      ],
+      main: ["Paralelo", si(P, "Ω")],
+      rows: [["Série", si(S, "Ω")], ["Paralelo", si(P, "Ω")], ["N.º de resistências", String(xs.length)]],
+      checks: [],
+    };
+  },
+};
+
+const bjtSwitch: Calc = {
+  id: "bjt_switch",
+  area: "elet",
+  name: "Transístor como interruptor (resistência de base)",
+  desc: "Resistência de base para saturar um transístor NPN que comanda uma carga (relé, LED, motor pequeno) a partir de uma saída lógica.",
+  keywords: "transistor interruptor resistencia de base saturacao npn bjt rele arduino saida logica hfe beta",
+  fields: [
+    { key: "vcc", label: "Alimentação da carga", unit: "V", def: 12 },
+    { key: "il", label: "Corrente da carga", unit: "mA", def: 80 },
+    { key: "vin", label: "Tensão de comando (saída lógica)", unit: "V", def: 5 },
+    { key: "hfe", label: "Ganho mínimo hFE", def: 100 },
+    { key: "k", label: "Fator de saturação forçada", def: 5, help: "Corrente de base 3 a 10 vezes maior do que a mínima garante a saturação." },
+  ],
+  run(v) {
+    const il = num(v, "il") / 1000, vin = num(v, "vin"), hfe = Math.max(1, num(v, "hfe")), k = Math.max(1, num(v, "k"));
+    const ibmin = il / hfe, ib = ibmin * k, rb = (vin - 0.7) / ib, rbStd = eValue(rb, E12);
+    const ibReal = (vin - 0.7) / rbStd;
+    return {
+      steps: [
+        st("Corrente de base mínima", "No transístor ativo Ic = hFE · Ib ⇒ Ib = Ic / hFE", "Ib_min = Ic / hFE", { Ic: [il, "A"], hFE: hfe }, ibmin * 1000, "mA"),
+        st("Corrente de base com margem", "Saturação forçada: dá-se k vezes a corrente mínima (hFE baixa com a temperatura e de peça para peça)", "Ib = k · Ib_min", { k, Ib_min: [ibmin * 1000, "mA"] }, ib * 1000, "mA"),
+        st("Resistência de base", "Malha de entrada (Kirchhoff): Vin = Rb · Ib + Vbe, com Vbe ≈ 0,7 V", "Rb = (Vin − 0,7) / Ib", { Vin: [vin, "V"], Ib: [ib, "A"] }, rb, "Ω"),
+        note("Valor normalizado", "Série E12, valor mais próximo (a margem k cobre a diferença)", si(rbStd, "Ω")),
+        st("Potência no transístor saturado", "P = Vce(sat) · Ic, com Vce(sat) ≈ 0,2 V", "P = 0,2 · Ic", { Ic: [il, "A"] }, 0.2 * il * 1000, "mW"),
+      ],
+      main: ["Resistência de base", si(rbStd, "Ω")],
+      rows: [["Valor calculado", si(rb, "Ω")], ["Corrente de base real", `${f(ibReal * 1000, 2)} mA`], ["Potência no transístor", `${f(0.2 * il * 1000, 0)} mW`]],
+      checks: [ibReal > 0.025 ? ["warn", "Mais de 25 mA de base: muitas saídas lógicas não aguentam — use um transístor Darlington ou um MOSFET."] : ["ok", "Corrente de base aceitável para uma saída lógica."]],
+      notes: ["Com relé ou outra carga indutiva, ponha um díodo em antiparalelo com a bobina (roda livre)."],
+    };
+  },
+};
+
+const zenerCalc: Calc = {
+  id: "zener",
+  area: "elet",
+  name: "Regulador com díodo zener",
+  desc: "Resistência série e potências de um regulador simples com zener, para a carga máxima e a entrada mínima.",
+  keywords: "zener regulador tensao diodo resistencia serie potencia estabilizador referencia",
+  fields: [
+    { key: "vin", label: "Tensão de entrada mínima", unit: "V", def: 12 },
+    { key: "vmax", label: "Tensão de entrada máxima", unit: "V", def: 14 },
+    { key: "vz", label: "Tensão do zener", unit: "V", def: 5.1 },
+    { key: "il", label: "Corrente da carga", unit: "mA", def: 20 },
+    { key: "izmin", label: "Corrente mínima do zener", unit: "mA", def: 5 },
+  ],
+  run(v) {
+    const vin = num(v, "vin"), vmax = num(v, "vmax"), vz = num(v, "vz"), il = num(v, "il") / 1000, izm = num(v, "izmin") / 1000;
+    const R = (vin - vz) / (il + izm), Rs = eValue(R, E12);
+    const izMax = (vmax - vz) / Rs, pz = vz * izMax, pr = (vmax - vz) ** 2 / Rs;
+    return {
+      steps: [
+        st("Resistência série", "Na pior condição (entrada mínima, carga máxima) a resistência tem de deixar passar a carga + a corrente mínima do zener: R = (Vin − Vz) / (IL + Iz_min)", "R = (Vin − Vz) / (IL + Iz)", { Vin: [vin, "V"], Vz: [vz, "V"], IL: [il, "A"], Iz: [izm, "A"] }, R, "Ω"),
+        note("Valor normalizado", "Série E12, valor mais próximo", si(Rs, "Ω")),
+        st("Corrente máxima no zener", "Pior caso para o zener: entrada máxima e carga desligada ⇒ toda a corrente passa no zener", "Iz_max = (Vmax − Vz) / R", { Vmax: [vmax, "V"], Vz: [vz, "V"], R: [Rs, "Ω"] }, izMax * 1000, "mA"),
+        st("Potência no zener", "P = Vz · Iz", "Pz = Vz · Iz_max", { Vz: [vz, "V"], Iz_max: [izMax, "A"] }, pz, "W"),
+        st("Potência na resistência", "Lei de Joule: P = V² / R", "PR = (Vmax − Vz)² / R", { Vmax: vmax, Vz: vz, R: Rs }, pr, "W"),
+      ],
+      main: ["Resistência série", `${si(Rs, "Ω")} · zener ≥ ${f(pz * 2, 2)} W`],
+      rows: [["Valor calculado", si(R, "Ω")], ["Corrente máxima no zener", `${f(izMax * 1000, 1)} mA`], ["Potência no zener", si(pz, "W")], ["Potência na resistência", si(pr, "W")]],
+      checks: vin <= vz + 1 ? [["error", "A entrada tem de ser pelo menos 1 a 2 V acima da tensão do zener."]] : [],
+    };
+  },
+};
+
+const lm317: Calc = {
+  id: "adj_reg",
+  area: "elet",
+  name: "Regulador ajustável (referência de 1,25 V)",
+  desc: "Resistências do divisor de um regulador linear ajustável de 3 terminais (referência de 1,25 V entre a saída e o ajuste) para a tensão pretendida.",
+  keywords: "regulador ajustavel 317 tensao de saida r1 r2 1,25 v referencia fonte variavel",
+  fields: [
+    { key: "vout", label: "Tensão de saída pretendida", unit: "V", def: 9 },
+    { key: "r1", label: "R1 (saída → ajuste)", unit: "Ω", def: 240 },
+  ],
+  run(v) {
+    const vo = num(v, "vout"), r1 = num(v, "r1");
+    const r2 = r1 * (vo / 1.25 - 1), r2s = eValue(r2, E24), real = 1.25 * (1 + r2s / r1) + 50e-6 * r2s;
+    return {
+      steps: [
+        note("Princípio", "O regulador mantém 1,25 V entre a saída e o terminal de ajuste: essa tensão em R1 fixa uma corrente que também passa em R2."),
+        st("Equação da saída", "Vout = 1,25 · (1 + R2/R1) (+ Iadj·R2, ≈ 50 µA, desprezável) ⇒ R2 = R1 · (Vout / 1,25 − 1)", "R2 = R1 · (Vout / 1,25 − 1)", { R1: [r1, "Ω"], Vout: [vo, "V"] }, r2, "Ω"),
+        note("Valor normalizado", "Série E24, valor mais próximo", si(r2s, "Ω")),
+        st("Tensão real", "Com o valor normalizado e a corrente do ajuste", "Vout = 1,25 · (1 + R2 / R1) + 0,00005 · R2", { R1: r1, R2: r2s }, real, "V"),
+      ],
+      main: ["R2", si(r2s, "Ω")],
+      rows: [["R2 calculada", si(r2, "Ω")], ["Tensão real", si(real, "V")], ["Entrada mínima", `${f(vo + 3, 1)} V (queda ≥ 3 V)`]],
+      checks: vo < 1.25 ? [["error", "A saída não pode ser menor do que 1,25 V."]] : [],
+    };
+  },
+};
+
+export const ELECTRONIC_CALCS: Calc[] = [ohm, led, divider, colors, rc, regulator, timer555, capCodeCalc, seriesPar, bjtSwitch, zenerCalc, lm317];
