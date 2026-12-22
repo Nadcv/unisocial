@@ -6282,6 +6282,10 @@
       Promise.all(ficheiros.map(function (f) { return comprimirImagemGlobal(f, undefined, undefined, textoMarcaAgua); })).then(function (base64s) {
         if (FOTO_TESTE_UNICA[chave]) cgFotos[chave] = base64s.slice(-1);   // 1 foto por teste: a nova substitui
         else base64s.forEach(function (b64) { cgFotos[chave].push(b64); });
+        if (chave === 'fotosQualidadeGrupo' && base64s.length && window.lerEtiquetaParaCamposGlobal) {
+          window.lerEtiquetaParaCamposGlobal(base64s[0], 'grupo condensador',
+            { modelo: 'cg-compGrupoCondensadorModelo', serie: 'cg-compGrupoCondensadorSerie' }, mostrarEstadoChecklistGrupos);
+        }
         renderizarPreviewsChecklist(chave, idPreviews);
         esconderEstadoChecklistGrupos();
         ev.target.value = '';
