@@ -60,6 +60,8 @@ export interface Calc {
   std?: boolean;
   /** guarda os valores em fichas com nome (chave do campo que dá o nome) */
   library?: string;
+  /** ferramenta interativa desenhada pelo painel (calculadora gráfica, osciloscópio) */
+  widget?: "graph" | "scope";
 }
 
 export const AREAS: [Area, string][] = [

@@ -38,8 +38,11 @@ import { PLANT_CALCS } from "./plants.ts";
 import { RESIDENTIAL_CALCS } from "./residential.ts";
 import { RESIDENTIAL2_CALCS } from "./residential2.ts";
 import { SERVICE_CALCS } from "./service.ts";
+import { graphCalc } from "./graphing.ts";
+import { oscilloscope } from "./scope.ts";
+import { graphWidget, scopeWidget, type Widget } from "./widgets.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS] as Calc[]).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -116,9 +119,23 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     save(store);
   };
 
+  // ferramenta interativa (calculadora gráfica, osciloscópio): fica viva entre atualizações
+  let wid: { id: string; w: Widget } | null = null;
+  const setVal = (k: string, x: string | number) => {
+    store[calc.id] = { ...(store[calc.id] ?? {}), [k]: x };
+    save(store);
+    renderForm();
+    result();
+  };
   const result = () => {
     const v = vals(calc);
     out.innerHTML = "";
+    if (wid && wid.id !== calc.id) (wid.w.destroy(), (wid = null));
+    if (calc.widget) {
+      if (!wid) wid = { id: calc.id, w: calc.widget === "graph" ? graphWidget(v, setVal) : scopeWidget(v, setVal) };
+      else wid.w.update(v);
+      out.append(wid.w.el);
+    }
     let r;
     try {
       r = calc.run(v);
@@ -137,7 +154,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
         h("div", { class: "calc-tscroll" }, h("table", { class: "datatable calc-ref" }, h("thead", {}, h("tr", {}, ...t.head.map((x) => h("th", {}, x)))), h("tbody", {}, ...t.rows.map((row, i) => h("tr", i === t.mark ? { class: "mark" } : {}, ...row.map((x) => h("td", {}, x))))))),
       );
     }
-    if (r.figure) {
+    if (r.figure && !calc.widget) {
       const fig = h("div", { class: "calc-fig" });
       fig.innerHTML = r.figure;
       out.append(fig);
