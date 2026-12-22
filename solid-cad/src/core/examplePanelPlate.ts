@@ -74,10 +74,16 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   // calhas ranhuradas (PVC cinzento, com tampa) na placa: em baixo e em cima da calha DIN, e por baixo do
   // controlador na sub-placa; só na versão sem fios (os fios desenhados passam por fora)
   const DUCT_Z = PLATE_T, DXA = -165, DXB = X1 - 10;
+  type Duct = { x0: number; x1: number; yc: number; W: number; H: number; z0: number };
+  const DB: Duct = { x0: DXA, x1: DXB, yc: 70, W: 40, H: 60, z0: DUCT_Z };
+  const DT: Duct = { x0: DXA, x1: DXB, yc: 222, W: 30, H: 40, z0: DUCT_Z };
+  const DS: Duct = { x0: SUB_X - (SUB_P.L - 40) / 2, x1: SUB_X + (SUB_P.L - 40) / 2, yc: 70, W: 20, H: 40, z0: PLATE_T + SUB_LIP + SUB_T };
+  // na caixa em L os fios vão dentro das calhas: sem tampa, para se verem
+  const DCOV = opts.box ? "no" : "yes";
   if (opts.wires === false) {
-    add("duct_bot", "wire_duct", "Calha ranhurada 40×60 (em baixo)", [(DXA + DXB) / 2, 75, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: 40, H: 60, cover: "yes" }, "#a9adb1");
-    add("duct_top", "wire_duct", "Calha ranhurada 30×40 (em cima)", [(DXA + DXB) / 2, 217, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: 30, H: 40, cover: "yes" }, "#a9adb1");
-    add("duct_sup", "wire_duct", "Calha ranhurada 25×40 (sub-placa, por baixo do controlador)", [SUB_X, 73, PLATE_T + SUB_LIP + SUB_T], [0, 0, 0], { L: SUB_P.L - 40, W: 25, H: 40, cover: "yes" }, "#a9adb1");
+    add("duct_bot", "wire_duct", "Calha ranhurada 40×60 (em baixo)", [(DXA + DXB) / 2, DB.yc, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: DB.W, H: DB.H, cover: DCOV }, "#a9adb1");
+    add("duct_top", "wire_duct", "Calha ranhurada 30×40 (em cima)", [(DXA + DXB) / 2, DT.yc, DUCT_Z], [0, 0, 0], { L: DXB - DXA, W: DT.W, H: DT.H, cover: DCOV }, "#a9adb1");
+    add("duct_sup", "wire_duct", "Calha ranhurada 20×40 (sub-placa, por baixo do controlador)", [SUB_X, DS.yc, DS.z0], [0, 0, 0], { L: DS.x1 - DS.x0, W: DS.W, H: DS.H, cover: DCOV }, "#a9adb1");
   }
 
   // aparelhos (da esquerda para a direita), com as etiquetas do esquema
@@ -177,6 +183,76 @@ export function panelPlateExample(name = "Placa de comando da unidade", opts: { 
   }
   // terra: X6.4 (verde/amarelo) à placa
   wire("wire_gy", "X6.4 → terra da placa", entry(X6, 3, -1), [X6.x(3) + 14, PY0 + 12, PLATE_T + 1.5], [[X6.x(3), 100, 36], [X6.x(3) + 14, PY0 + 30, 12]]);
+
+  // ---------------------------------------------------------------- fios dentro das calhas ranhuradas
+  // (caixa em L, versão "sem fios soltos"): cada fio sai do borne, entra na calha por uma ranhura, corre lá
+  // dentro numa faixa própria e sai pela ranhura mais próxima do outro borne. Os do controlador passam da
+  // calha da sub-placa para a de baixo da placa de potência pelo canto do L.
+  if (opts.box && opts.wires === false) {
+    let nd = 0;
+    const lane = new Map<Duct, number>();
+    const dRot: Vec3 = [XB - BOX_P.W / 2 + 40 - SUB_X, BOX_Y + BOX_P.H / 2 - (SUB_Y0 + SUB_P.W / 2), BOX_Z + BOX_P.t - PLATE_T];
+    const T = (p: Vec3): Vec3 => {
+      const q: Vec3 = [p[0] + dRot[0], p[1] + dRot[1], p[2] + dRot[2]];
+      return [XB - (q[2] - ZB), q[1], ZB + (q[0] - XB)];
+    };
+    /** ranhura mais próxima de x (centros das ranhuras como no construtor da calha) */
+    const slot = (D: Duct, x: number) => {
+      const L = D.x1 - D.x0, pitch = D.W >= 40 ? 12 : 10, n = Math.floor((L - 8) / pitch), c = (D.x0 + D.x1) / 2;
+      const i = Math.max(0, Math.min(n - 1, Math.round((x - c + ((n - 1) * pitch) / 2) / pitch)));
+      return c - ((n - 1) * pitch) / 2 + i * pitch;
+    };
+    /** faixa (y, z) dentro da calha, uma por fio */
+    const laneOf = (D: Duct) => {
+      const k = lane.get(D) ?? 0;
+      lane.set(D, k + 1);
+      const ny = D.W >= 40 ? 3 : 2, nz = Math.max(2, Math.floor((D.H - 16) / 6));
+      const y = D.yc + ((k % ny) - (ny - 1) / 2) * (D.W - 10) / Math.max(1, ny - 1) * 0.9;
+      const z = D.z0 + 6 + ((Math.floor(k / ny) % nz) + 0.5) * ((D.H - 12) / nz);
+      return { y, z };
+    };
+    /** entrada/saída pela ranhura do lado dos aparelhos: borda da calha e um ponto fora dela */
+    const port = (D: Duct, x: number, from: Vec3) => {
+      const up = from[1] > D.yc, edge = D.yc + (up ? 1 : -1) * D.W / 2, xs = slot(D, x);
+      const zIn = Math.max(D.z0 + 18, Math.min(D.z0 + D.H - 5, from[2]));
+      return { xs, out: [xs, edge + (up ? 7 : -7), zIn] as Vec3 };
+    };
+    const push = (line: string, nm: string, pts: Vec3[], size = "1x1.5") => {
+      const c = cableSize(size)!;
+      const t: Tube = { id: `wd${++nd}`, kind: "cable", name: nm, size, od: c.od, wall: c.od / 2, bendRadius: 5, minStraight: 2, start: { point: pts[0] }, end: { point: pts[pts.length - 1] }, points: pts.slice(1, -1), lead: 1, insulation: 0, line };
+      asm.tubes!.push(t);
+    };
+    /** fio entre dois bornes do mesmo lado da mesma calha */
+    const run = (D: Duct, line: string, nm: string, a: Vec3, b: Vec3, size?: string) => {
+      const pa = port(D, a[0], a), pb = port(D, b[0], b), l = laneOf(D);
+      let xb = pb.xs;
+      const pitch = D.W >= 40 ? 12 : 10;
+      if (Math.abs(xb - pa.xs) < 2 * pitch) xb = pa.xs + (b[0] >= a[0] ? 2 : -2) * pitch;
+      const ob: Vec3 = [xb, pb.out[1], pb.out[2]];
+      push(line, nm, [a, pa.out, [pa.xs, l.y, l.z], [xb, l.y, l.z], ob, b], size);
+    };
+    const BOTd = RAIL_Y - 55;
+    const viaCorner = (line: string, nm: string, a: Vec3, b: Vec3) => {
+      // controlador (sub-placa, antes de rodar) → calha da sub-placa → canto do L → calha de baixo → borne
+      const pa = port(DS, a[0], a), ls = laneOf(DS), lb = laneOf(DB), pb = port(DB, b[0], b);
+      const sub = [a, pa.out, [pa.xs, ls.y, ls.z], [DS.x1 + 14, ls.y, ls.z]].map((p) => T(p as Vec3));
+      const e = sub[sub.length - 1];
+      push(line, nm, [...sub, [e[0] + 6, lb.y, DB.z0 + 30], [DB.x0 - 14, lb.y, lb.z], [pb.xs, lb.y, lb.z], pb.out, b]);
+    };
+    colours.forEach((ln, i) => viaCorner(ln, `UC4 → X7.${i + 1}`, [-425 + CX + i * 13.5, BOTd, RAIL_Z + SUB + 15], entry(X7, i, -1)));
+    ["wire_brown", "wire_blue"].forEach((ln, i) => viaCorner(ln, `EVD1 → X7.${15 + i}`, [-220 + CX + i * 10, BOTd, RAIL_Z + SUB + 15], entry(X7, 14 + i, -1)));
+    ["wire_brown", "wire_blue"].forEach((ln, i) => run(DB, ln, `PS1 ${i ? "N" : "L"} → X1.${i + 1}`, [-147 + i * 18, RAIL_Y - 45, RAIL_Z + 34], entry(X1s, i, -1)));
+    ["wire_red", "wire_blue"].forEach((ln, i) => run(DT, ln, `PS1 ${i ? "−" : "+"} 24 V → F5.${i + 1}`, [-147 + i * 18, RAIL_Y + 45, RAIL_Z + 34], entry(F5, i, 1)));
+    for (let i = 0; i < 3; i++) run(DT, i === 1 ? "wire_blue" : "wire_brown", `X1.${3 + i} → Q3 (${["1", "3", "5"][i]})`, entry(X1s, 2 + i, 1), [-20.5 + i * 13, RAIL_Y + 45, RAIL_Z + 22], "1x2.5");
+    for (let i = 0; i < 3; i++) run(DB, "wire_brown", `KM3 (${["2", "4", "6"][i]}) → X5.${i + 1}`, [-73.5 + i * 10.5, RAIL_Y - 42.5, RAIL_Z + 19], entry(X5, i, -1), "1x2.5");
+    run(DB, "wire_blue", "KM3 A2 → X7.20 (neutro de comando)", [-37, RAIL_Y - 42.5, RAIL_Z + 19], entry(X7, 19, -1));
+    for (let i = 0; i < 3; i++) run(DT, i === 1 ? "wire_blue" : "wire_brown", `K20 → X6.${i + 1}`, [19.5 + (i % 2) * 9, RAIL_Y + 45 - 7, RAIL_Z + 58], entry(X6, i, 1));
+    {
+      // terra: X6.4 pela calha de baixo até ao fim e daí ao perno da placa
+      const a = entry(X6, 3, -1), pa = port(DB, a[0], a), l = laneOf(DB);
+      push("wire_gy", "X6.4 → terra da placa", [a, pa.out, [pa.xs, l.y, l.z], [DB.x1 + 4, l.y, l.z], [X1 - 5, PY0 + 12, PLATE_T + 1.5]]);
+    }
+  }
 
   const drawing: DrawingDoc = {
     id: "drw_panel_plate",

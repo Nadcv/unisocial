@@ -29,7 +29,7 @@ test("modelos de projeto: montagem com tubos válidos, esquemas e cálculo frigo
       continue;
     }
     if (t.id === "panel_plate_3d") {
-      assert.ok(asm.components.length >= 14 && (asm.tubes ?? []).length === 0);
+      assert.ok(asm.components.length >= 14 && (asm.tubes ?? []).length >= 30);
       continue;
     }
     assert.equal(p.docs.filter((d) => d.kind === "schematic").length, 2);

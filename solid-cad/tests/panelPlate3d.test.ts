@@ -84,6 +84,11 @@ test("caixa do quadro em chapa dobrada: a placa encaixa dentro e há desenhos da
   assert.equal(prm("p_cx_box").ext, 180);
   assert.equal(prm("p_cx_box").entry, "plate");
   assert.equal(prm("p_pe_evd1").count, 1);
+  // fios dentro das calhas: todos os do quadro, incluindo os do controlador pelo canto do L
+  const tw = r.asm.tubes ?? [];
+  assert.ok(tw.length >= 30, String(tw.length));
+  assert.ok(tw.some((t) => t.name.startsWith("UC4 → X7") && t.points.some((p) => p[0] < -200 && p[2] < -40)), "UC4 pela calha da sub-placa");
+  assert.equal(prm("p_duct_bot").cover, "no");
   for (const id of ["duct_bot", "duct_top", "duct_sup"]) assert.ok(r.asm.components.some((c) => c.id === id), id);
   assert.deepEqual(r.asm.components.find((c) => c.id === "duct_sup")!.transform.rotation, [0, -90, 0]);
   assert.notEqual(prm("p_cx_box2").entry, "plate");
