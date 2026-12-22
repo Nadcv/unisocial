@@ -60,7 +60,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site";
 
 export interface Calc {
   id: string;
@@ -95,6 +95,9 @@ export const AREAS: [Area, string][] = [
   ["tele", "Telecomunicações"],
   ["elet", "Eletrónica"],
   ["mech", "Mecânica"],
+  ["hvac", "AVAC e edifícios"],
+  ["struct", "Estruturas"],
+  ["auto", "Automação (autómatos)"],
   ["cana", "Canalização"],
   ["phys", "Física"],
   ["quant", "Física quântica"],
@@ -103,6 +106,7 @@ export const AREAS: [Area, string][] = [
   ["comp", "Informática"],
   ["petro", "Petróleo e gás"],
   ["form", "Formulário elétrico"],
+  ["site", "Gestão de obra"],
   ["ref", "Recursos e tabelas"],
   ["conv", "Conversões"],
   ["pin", "Fichas e ligações"],
