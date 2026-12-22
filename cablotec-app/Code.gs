@@ -4791,6 +4791,7 @@ var PAGINAS_CHECKLIST_GRUPOS_ = {
   verificacaoEstruturas: 3,
   assinaturaPagina3: 3,
   grupoCondensador: 4,
+  fotosQualidadeGrupo: 4,
   assinaturaPagina4: 4,
   testeEletricoOk: 5,
   testeEletrico: 5,
@@ -4889,6 +4890,8 @@ var CG_PAGINA4_ITENS_PDF_ = [
   { chave: 'isolamentoTubosCobre', rotulo: 'Isolamento dos tubos de cobre e outros componentes' },
   { chave: 'fixacaoComponentes', rotulo: 'Fixação adequada de todos os componentes (verificação de apertos)', nota: 'Atenção ao aperto da bobina de Cool/Dry' },
   { chave: 'ausenciaDanosCondensador', rotulo: 'Ausência de danos físicos no Condensador (ou outros componentes)' },
+  { chave: 'ausenciaAmolgadelas', rotulo: 'Qualidade - ausência de amolgadelas ou defeitos na chapa/estrutura' },
+  { chave: 'parafusosCompletos', rotulo: 'Verificação de parafusos - ausência de parafusos em falta' },
   { chave: 'limpezaGeral', rotulo: 'Limpeza geral' }
 ];
 var CG_PAGINA7_ITENS_PDF_ = [
@@ -4911,6 +4914,7 @@ var GRUPOS_BLOCOS_PDF_ = [
   { tipo: 'oknanok', chave: 'verificacaoEstruturas', itens: CG_PAGINA3_ITENS2_PDF_ },
   { tipo: 'assinatura', chave: 'assinaturaPagina3', rotulo: 'Assinatura do Responsável' },
   { tipo: 'oknanok', chave: 'grupoCondensador', itens: CG_PAGINA4_ITENS_PDF_ },
+  { tipo: 'fotos', chave: 'fotosQualidadeGrupo', rotulo: 'Fotos - Qualidade (amolgadelas / parafusos em falta)' },
   { tipo: 'assinatura', chave: 'assinaturaPagina4', rotulo: 'Assinatura do Responsável' },
   { tipo: 'radio_okna', chave: 'testeEletricoOk', rotulo: 'Teste Eléctrico' },
   { tipo: 'texto', chave: 'testeEletrico', rotulo: 'Gás' },
@@ -6694,6 +6698,9 @@ var TRADUCOES_PDF_EN_ = {
   'Fixação adequada de todos os componentes (verificação de apertos)': 'Proper fastening of all components (tightness check)',
   'Atenção ao aperto da bobina de Cool/Dry': 'Pay attention to the tightening of the Cool/Dry coil',
   'Ausência de danos físicos no Condensador (ou outros componentes)': 'No physical damage to the condenser (or other components)',
+  'Qualidade - ausência de amolgadelas ou defeitos na chapa/estrutura': 'Quality - no dents or defects in the panel/structure',
+  'Verificação de parafusos - ausência de parafusos em falta': 'Screw check - no missing screws',
+  'Fotos - Qualidade (amolgadelas / parafusos em falta)': 'Photos - Quality (dents / missing screws)',
   'Limpeza geral': 'General cleaning',
   'Teste Eléctrico': 'Electrical test', 'Gás': 'Gas', 'Teste de pressão': 'Pressure test', 'Teste de vácuo': 'Vacuum test',
   'Conforme IT128': 'According to IT128', 'Conforme IT127': 'According to IT127',

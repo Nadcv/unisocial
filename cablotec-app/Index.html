@@ -1949,6 +1949,14 @@
 
         <div id="cg-pagina4-itens"></div>
 
+        <div style="height:10px"></div>
+        <label class="campo-label">Fotos Qualidade <span class="ajuda" style="display:inline">(amolgadelas / parafusos em falta)</span></label>
+        <div class="botoes-foto">
+          <label class="botao-foto">📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="cg-fotosQualidadeGrupoCamera" /></label>
+          <label class="botao-foto">🖼️ Galeria<input type="file" accept="image/*" multiple id="cg-fotosQualidadeGrupoGaleria" /></label>
+        </div>
+        <div class="previews" id="cg-fotosQualidadeGrupoPreviews"></div>
+
         <label class="campo-label">Assinatura do Responsável</label>
         <div class="assinatura-wrap">
           <canvas id="cg-assinatura4"></canvas>
@@ -5998,6 +6006,8 @@
     { chave: 'isolamentoTubosCobre', rotulo: 'Isolamento dos tubos de cobre e outros componentes' },
     { chave: 'fixacaoComponentes', rotulo: 'Fixação adequada de todos os componentes (verificação de apertos)', nota: 'Atenção ao aperto da bobina de Cool/Dry' },
     { chave: 'ausenciaDanosCondensador', rotulo: 'Ausência de danos físicos no Condensador (ou outros componentes)' },
+    { chave: 'ausenciaAmolgadelas', rotulo: 'Qualidade - ausência de amolgadelas ou defeitos na chapa/estrutura' },
+    { chave: 'parafusosCompletos', rotulo: 'Verificação de parafusos - ausência de parafusos em falta' },
     { chave: 'limpezaGeral', rotulo: 'Limpeza geral' }
   ];
   var CG_PAGINA7_ITENS = [
@@ -6166,7 +6176,7 @@
     container.appendChild(el);
     notas.forEach(function (n) { container.appendChild(n); });
   };
-  var cgFotos = { fotosEtiquetas: [], fotosControlador: [], fotosTesteEletrico: [], fotosTestePressao: [], fotosTesteVacuo: [] };
+  var cgFotos = { fotosEtiquetas: [], fotosControlador: [], fotosQualidadeGrupo: [], fotosTesteEletrico: [], fotosTestePressao: [], fotosTesteVacuo: [] };
   var ROTULOS_SLOT_TESTE_CG = { fotosTesteEletrico: 'Teste Eléctrico', fotosTestePressao: 'Teste de Pressão', fotosTesteVacuo: 'Teste de Vácuo' };
 
   // Quadros de fotos com nome fixo (como no formulário original): cada quadro recebe uma foto.
@@ -6285,6 +6295,8 @@
 
   renderizarSlotsCg('fotosEtiquetas', 'cg-fotosEtiquetasPreviews');
   renderizarSlotsCg('fotosControlador', 'cg-fotosControladorPreviews');
+  ligarUploadFotos('fotosQualidadeGrupo', 'cg-fotosQualidadeGrupoCamera', 'cg-fotosQualidadeGrupoGaleria', 'cg-fotosQualidadeGrupoPreviews');
+  renderizarPreviewsChecklist('fotosQualidadeGrupo', 'cg-fotosQualidadeGrupoPreviews');
   renderizarPreviewsChecklist('fotosTesteEletrico', 'cg-fotosTesteEletricoPreviews');
   renderizarPreviewsChecklist('fotosTestePressao', 'cg-fotosTestePressaoPreviews');
   renderizarPreviewsChecklist('fotosTesteVacuo', 'cg-fotosTesteVacuoPreviews');
@@ -6353,6 +6365,15 @@
     if (numero === 8 && !obterAssinaturaDataUrl('cg-assinaturaSupervisor')) {
       mostrarEstadoChecklistGrupos('Assinatura do Supervisor em falta antes de enviar.', 'erro');
       return false;
+    }
+
+    if (numero === 4) {
+      var minimoCgQualidade = minimoFotosGrupos('fotosQualidadeGrupo');
+      var contagemCgQualidade = cgFotos.fotosQualidadeGrupo.length + (cgFotosExistentes.fotosQualidadeGrupo || 0);
+      if (contagemCgQualidade < minimoCgQualidade) {
+        mostrarEstadoChecklistGrupos('Tire ou escolha pelo menos ' + minimoCgQualidade + ' foto(s) de qualidade (amolgadelas/parafusos).', 'erro');
+        return false;
+      }
     }
 
     if (numero === 6) {
@@ -6435,11 +6456,13 @@
     document.getElementById('cg-producaoPorEmpresa').hidden = true;
     cgFotos.fotosEtiquetas = []; cgSlots.fotosEtiquetas = [null, null, null]; renderizarSlotsCg('fotosEtiquetas', 'cg-fotosEtiquetasPreviews');
     cgFotos.fotosControlador = []; cgSlots.fotosControlador = [null]; renderizarSlotsCg('fotosControlador', 'cg-fotosControladorPreviews');
+    cgFotos.fotosQualidadeGrupo = [];
     cgFotos.fotosTesteEletrico = [];
     cgFotos.fotosTestePressao = [];
     cgFotos.fotosTesteVacuo = [];
     renderizarPreviewsChecklist('fotosEtiquetas', 'cg-fotosEtiquetasPreviews');
     renderizarPreviewsChecklist('fotosControlador', 'cg-fotosControladorPreviews');
+    renderizarPreviewsChecklist('fotosQualidadeGrupo', 'cg-fotosQualidadeGrupoPreviews');
     renderizarPreviewsChecklist('fotosTesteEletrico', 'cg-fotosTesteEletricoPreviews');
     renderizarPreviewsChecklist('fotosTestePressao', 'cg-fotosTestePressaoPreviews');
     renderizarPreviewsChecklist('fotosTesteVacuo', 'cg-fotosTesteVacuoPreviews');
@@ -6460,6 +6483,7 @@
       verificacaoEstruturas: valoresItens(CG_PAGINA3_ITENS.concat(CG_PAGINA3_ITENS2)),
       assinaturaPagina3: obterAssinaturaDataUrl('cg-assinatura3'),
       grupoCondensador: valoresItens(CG_PAGINA4_ITENS),
+      fotosQualidadeGrupo: cgFotos.fotosQualidadeGrupo,
       assinaturaPagina4: obterAssinaturaDataUrl('cg-assinatura4'),
       testeEletricoOk: valorRadio('cg-testeEletricoOk'),
       testeEletrico: valorSelectComOutro('cg-testeEletrico'),
@@ -6526,6 +6550,7 @@
           }
           cgFotos.fotosEtiquetas = []; cgSlots.fotosEtiquetas = [null, null, null]; renderizarSlotsCg('fotosEtiquetas', 'cg-fotosEtiquetasPreviews');
           cgFotos.fotosControlador = []; cgSlots.fotosControlador = [null]; renderizarSlotsCg('fotosControlador', 'cg-fotosControladorPreviews');
+          cgFotos.fotosQualidadeGrupo = [];
           cgFotos.fotosTesteEletrico = [];
           cgFotos.fotosTestePressao = [];
           cgFotos.fotosTesteVacuo = [];
@@ -6707,6 +6732,7 @@
 
     assinalarFotosExistentesCg('fotosEtiquetas', 'cg-fotosEtiquetasPreviews', c.fotosEtiquetas);
     assinalarFotosExistentesCg('fotosControlador', 'cg-fotosControladorPreviews', c.fotosControlador);
+    assinalarFotosExistentesCg('fotosQualidadeGrupo', 'cg-fotosQualidadeGrupoPreviews', c.fotosQualidadeGrupo);
     assinalarFotosExistentesCg('fotosTesteEletrico', 'cg-fotosTesteEletricoPreviews', c.fotosTesteEletrico);
     assinalarFotosExistentesCg('fotosTestePressao', 'cg-fotosTestePressaoPreviews', c.fotosTestePressao);
     assinalarFotosExistentesCg('fotosTesteVacuo', 'cg-fotosTesteVacuoPreviews', c.fotosTesteVacuo);
