@@ -9,6 +9,7 @@ import type { XRef } from "./xref.ts";
 import { roomsSVG } from "./plan.ts";
 import { wireCaption } from "./cables.ts";
 import { kindOfSym, termColor } from "./terminals.ts";
+import { REAL_ART, realDefs, realPipeSVG, realTee, isRealPipe } from "./symbolsReal.ts";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = `font-family="Arial, sans-serif"`;
@@ -45,6 +46,8 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
   const [W, H] = SHEETS[d.sheet];
   const sel = o.sel ?? new Set<string>();
   const out: string[] = [];
+  const real = !!d.real;
+  if (real) out.push(realDefs());
   out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
   if (o.interactive) {
     out.push(`<defs><pattern id="schgrid" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.18" fill="#c5ccd3"/></pattern></defs>`);
@@ -75,7 +78,8 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const s = sel.has(w.id);
     const pts = w.pts.map((p) => p.join(",")).join(" ");
     if (o.interactive) out.push(`<polyline data-wire="${w.id}" points="${pts}" fill="none" stroke="transparent" stroke-width="3" style="cursor:pointer"/>`);
-    out.push(`<polyline points="${pts}" fill="none" stroke="${s ? SEL : st.color}" stroke-width="${s ? st.width + 0.3 : st.width}"${st.dash ? ` stroke-dasharray="${st.dash}"` : ""} stroke-linejoin="round" pointer-events="none"/>`);
+    if (real && isRealPipe(w.style)) out.push(realPipeSVG(w, st, s));
+    else out.push(`<polyline points="${pts}" fill="none" stroke="${s ? SEL : st.color}" stroke-width="${s ? st.width + 0.3 : st.width}"${st.dash ? ` stroke-dasharray="${st.dash}"` : ""} stroke-linejoin="round" pointer-events="none"/>`);
     const cap = wireCaption(w);
     if (cap) {
       // etiqueta no meio do troço mais comprido
@@ -94,7 +98,11 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
       );
     }
   }
-  for (const p of junctions(d)) out.push(`<circle cx="${p[0]}" cy="${p[1]}" r="0.9" fill="#000" pointer-events="none"/>`);
+  const wireAt = (p: [number, number]) => d.wires.find((w) => w.pts.some((q) => Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6))?.style;
+  for (const p of junctions(d)) {
+    const ws = real ? wireAt(p as [number, number]) : undefined;
+    out.push(ws && isRealPipe(ws) ? realTee(p[0], p[1], ws) : `<circle cx="${p[0]}" cy="${p[1]}" r="0.9" fill="#000" pointer-events="none"/>`);
+  }
 
   // símbolos
   for (const s of d.symbols) {
@@ -104,13 +112,17 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
     const color = isSel ? SEL : "#000";
     const [x0, y0, x1, y1] = symBox(s, def);
     if (o.interactive) out.push(`<rect data-sym="${s.id}" x="${x0 - 1}" y="${y0 - 1}" width="${x1 - x0 + 2}" height="${y1 - y0 + 2}" fill="${isSel ? "rgba(26,115,232,0.08)" : "transparent"}" stroke="${isSel ? SEL : "none"}" stroke-width="0.2" stroke-dasharray="1 0.8" style="cursor:move"/>`);
-    let svg = uprightTexts(def.svg, s);
-    const tk = kindOfSym(s.sym);
+    const art = real ? REAL_ART[s.sym] : undefined;
+    if (art) {
+      out.push(`<g transform="${symTransform(s)}" stroke-width="0.22" stroke-linejoin="round" pointer-events="none"${isSel ? ` opacity="0.85"` : ""}>${uprightTexts(art, s)}</g>`);
+    }
+    let svg = art ? "" : uprightTexts(def.svg, s);
+    const tk = art ? undefined : kindOfSym(s.sym);
     if (tk) {
       const [cid, , hex] = termColor(tk, s.color);
       if (cid !== "grey") svg = svg.replace(/<circle ([^>]*?)\/>/g, (m, at: string) => (/fill=/.test(at) ? m : `<circle fill="${cid === "ge" ? "#7cc576" : hex}" ${at}/>`));
     }
-    out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${svg}</g>`);
+    if (svg) out.push(`<g transform="${symTransform(s)}" color="${color}" stroke="currentColor" stroke-width="0.35" fill="none" stroke-linecap="round" pointer-events="none">${svg}</g>`);
     // identificação, descrição e referência (sempre direitas)
     const tx = x1 + 1.5;
     const lines = s.noText ? [] : [def.hideTag ? "" : s.tag, s.label, s.value].filter((t): t is string => !!t && !!t.trim());
@@ -151,7 +163,9 @@ export function schematicSVG(d: SchematicDoc, o: RenderOpts = {}): string {
   }
   if (o.ghost) {
     const def = symbolDef(o.ghost.sym);
-    if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${uprightTexts(def.svg, o.ghost)}</g>`);
+    const gart = real ? REAL_ART[o.ghost.sym] : undefined;
+    if (def && gart) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" stroke-width="0.22" opacity="0.6" pointer-events="none">${uprightTexts(gart, o.ghost)}</g>`);
+    else if (def) out.push(`<g transform="${symTransform({ id: "", tag: "", ...o.ghost })}" color="#1a73e8" stroke="currentColor" stroke-width="0.35" fill="none" opacity="0.6" pointer-events="none">${uprightTexts(def.svg, o.ghost)}</g>`);
   }
   out.push(overlaySVG(o));
   if (o.hoverPin) out.push(`<circle cx="${o.hoverPin[0]}" cy="${o.hoverPin[1]}" r="1.6" fill="none" stroke="#e07000" stroke-width="0.5" pointer-events="none"/>`);

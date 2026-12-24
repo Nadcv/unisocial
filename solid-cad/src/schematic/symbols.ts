@@ -10,6 +10,7 @@ import { HEAT_SYMBOLS } from "./symbolsHeat.ts";
 import { CORE_COLORS, WIRING_SYMBOLS } from "./symbolsWiring.ts";
 import { REFRIG_SYMBOLS } from "./symbolsRefrig.ts";
 import { PNEU_SYMBOLS } from "./symbolsPneu.ts";
+import { HYDRO_SYMBOLS } from "./symbolsHydro.ts";
 
 export interface SymPin {
   id: string;
@@ -729,6 +730,7 @@ export const SYMBOLS: SymbolDef[] = [
   ...WIRING_SYMBOLS,
   ...REFRIG_SYMBOLS,
   ...PNEU_SYMBOLS,
+  ...HYDRO_SYMBOLS,
 ];
 
 export const symbolDef = (id: string) => SYMBOLS.find((s) => s.id === id);

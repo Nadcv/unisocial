@@ -803,6 +803,8 @@ export interface SchematicDoc {
   panel?: SchPanel;
   /** folha gerada a partir de outro esquema (disposição da calha, lista de material) — atualiza-se sozinha */
   derived?: { from: string; kind: "rail" | "bom"; page?: number; sig?: string; frozen?: boolean };
+  /** desenho real: peças com o aspeto verdadeiro e tubos com volume, em vez dos símbolos normalizados */
+  real?: boolean;
   title: {
     author: string;
     company: string;

@@ -36,6 +36,8 @@ import { KIND_SYM, TERM_COLORS, TERM_KINDS, kindOfSym, termColor } from "./termi
 import { CONN_NAMES, DEFAULT_STRIP, FERRULE_COLORS, RAILS, TERM_SIZES, buildStrips, stripSvg, stripsMaterial } from "./terminals.ts";
 import { ALL_CABLES, CABLE_FAMILIES, cableInfo, cableSchedule, cableText as cableLabel, cableTotals, cableType, checkCable, methodName, numberCables, numberWires, wireEnds } from "./cables.ts";
 import { readSvg } from "./svgImport.ts";
+import { REAL_ART, realDefs } from "./symbolsReal.ts";
+import { HYDRO_EXAMPLES } from "./examplesHydro.ts";
 import { schematicExamples } from "./examples.ts";
 import { crossRefs, pageOf, projectBom, schematicSheets, terminalList } from "./xref.ts";
 import { bomRows, type DocGetter } from "../piping/assemblyItems.ts";
@@ -1133,6 +1135,7 @@ export class SchematicMode implements Mode {
         label: "Folha",
         groups: [
           [b("newDoc", "Nova folha", () => this.newSheet(), false, "Acrescenta uma folha a seguir a esta (as referências cruzadas e a numeração abrangem todas as folhas)"), b("bendTable", this.doc.bom ? "Retirar lista da folha" : "Lista na folha", () => this.toggleBom())],
+          [b("eye", this.doc.real ? "Desenho de símbolos" : "Desenho real", () => this.toggleReal(), !!this.doc.real, "Troca os símbolos normalizados por peças com o aspeto verdadeiro e as ligações por tubos com volume, cor do material e sentido de escoamento (aquecimento, canalização, frio e óleo-hidráulica)")],
           [b("library", "Exemplos", () => this.examplesDialog(), false, "Esquemas prontos para adaptar"), b("note", "Memória descritiva", () => this.memoriaDialog(), false, "Texto base da memória descritiva e justificativa, a partir de todas as folhas")],
           [b("fit", "Ajustar folha (F)", () => this.fitSheet()), b("export", "Exportar SVG", () => this.exportSVG()), b("pdf", "Imprimir / PDF", () => this.print()), b("pdf", "Imprimir todas as folhas", () => this.printAll())],
         ],
@@ -1373,6 +1376,12 @@ export class SchematicMode implements Mode {
   private renumberAll() {
     this.update((d) => renumber(d));
     toast("Identificações renumeradas.");
+  }
+
+  private toggleReal() {
+    this.update((d) => (d.real = !d.real));
+    this.ctx.refreshRibbon();
+    this.renderLeft();
   }
 
   private toggleBom() {
@@ -1768,7 +1777,7 @@ export class SchematicMode implements Mode {
             h(
               "button",
               { class: "sch-sym" + (this.placeSym === def.id ? " active" : ""), title: `${def.name} (${def.prefix})`, onclick: () => this.startPlace(def.id) },
-              symbolPreview(def),
+              symbolPreview(def, !!this.doc.real),
               h("span", {}, def.name),
             ),
           );
@@ -2620,7 +2629,7 @@ export class SchematicMode implements Mode {
   }
 
   private examplesDialog() {
-    const ex = schematicExamples();
+    const ex = [...HYDRO_EXAMPLES(), ...schematicExamples()];
     const body = h(
       "div",
       { class: "chooser" },
@@ -2821,14 +2830,15 @@ export class SchematicMode implements Mode {
 }
 
 /** Miniatura do símbolo para a paleta. */
-export function symbolPreview(def: SymbolDef): SVGSVGElement {
+export function symbolPreview(def: SymbolDef, real = false): SVGSVGElement {
   const [x0, y0, x1, y1] = def.box;
   const pad = 2;
   const s = document.createElementNS(SVGNS, "svg");
   s.setAttribute("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
   s.setAttribute("width", "44");
   s.setAttribute("height", "34");
-  s.innerHTML = `<g stroke="currentColor" stroke-width="0.6" fill="none" stroke-linecap="round">${def.svg}</g>`;
+  const art = real ? REAL_ART[def.id] : undefined;
+  s.innerHTML = art ? `${realDefs()}<g stroke-width="0.22">${art}</g>` : `<g stroke="currentColor" stroke-width="0.6" fill="none" stroke-linecap="round">${def.svg}</g>`;
   return s;
 }
 
