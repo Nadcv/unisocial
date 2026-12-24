@@ -32,6 +32,7 @@ const solid = (d: string, fill = "#7fa7d9") => `<path d="${d}" fill="${fill}" st
 
 export const ICONS = {
   dot: `<circle cx="12" cy="12" r="3"/>`,
+  fea: `<path d="M4 18l4-9 4 5 3-7 5 11z" fill="#9fd0a0"/><path d="M4 18l4-9 4 5 3-7 5 11" fill="none"/><path d="M3 20h18"/><circle cx="15" cy="7" r="1.6" fill="#e74c3c" stroke="none"/>`,
   part: `${solid("M4 8l8-4 8 4v8l-8 4-8-4z", "#a9c4e4")}<path d="M4 8l8 4 8-4M12 12v8"/>`,
   assembly: `${solid("M3 10l6-3 6 3v6l-6 3-6-3z", "#a9c4e4")}${solid("M11 6l5-2.5 5 2.5v5l-5 2.5-5-2.5z", "#f0c46a")}`,
   schematic: `<rect x="3" y="3" width="18" height="18" rx="1" fill="#fff"/><path d="M6 8h4M14 8h4M10 6v4h4V6zM8 8v8h3M16 8v8h-3M11 14v4h2v-4z"/>`,

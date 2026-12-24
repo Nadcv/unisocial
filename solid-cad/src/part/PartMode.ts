@@ -36,6 +36,7 @@ import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 import { openCnc, openNesting } from "../cnc/CncPanel.ts";
 import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
+import { FeaPanel } from "../fea/FeaPanel.ts";
 
 type Sel =
   | { kind: "feature"; id: string }
@@ -127,6 +128,7 @@ export class PartMode implements Mode {
   private hud: HTMLElement | null = null;
   private confirm: HTMLElement | null = null;
   private measureBox: HTMLElement | null = null;
+  private fea: FeaPanel | null = null;
   private sectionBox: HTMLElement | null = null;
   private renaming: string | null = null;
   private previewTimer = 0;
@@ -200,6 +202,8 @@ export class PartMode implements Mode {
     this.hud?.remove();
     this.confirm?.remove();
     this.measureBox?.remove();
+    this.fea?.close();
+    this.fea = null;
     this.sectionBox?.remove();
     this.ctx.vp.setSection(false);
     this.ctx.vp.setHover(null);
@@ -284,6 +288,7 @@ export class PartMode implements Mode {
       this.mesh = r.mesh;
       this.ctx.vp.setBody("part", r.mesh, { color: this.part.material.color });
       this.ctx.vp.setBody("preview", pr?.mesh ?? null, { color: "#ffc531", opacity: 0.5 });
+      this.fea?.meshChanged();
       this.applySelection();
       const errs = Object.keys(r.errors).length;
       const dt = Math.round(performance.now() - t0);
@@ -816,6 +821,7 @@ export class PartMode implements Mode {
       label: "Avaliar",
       groups: [
         [b("mass", "Propriedades de massa", () => this.massProps()), b("measure", "Medir", () => this.toggleMeasure(), { active: this.measure }), b("section", "Vista em corte", () => this.toggleSection(), { active: !!this.sectionBox })],
+        [b("fea", "Simulação", () => this.toggleFea(), { active: !!this.fea, title: "Simulação 3D por elementos finitos: tensões e deformação (estrutural) ou temperaturas (térmica) sobre a peça, com condições nas faces escolhidas" })],
         [b("material", "Material", () => this.materialDialog())],
         [b("drawing", "Criar desenho", () => (this.ctx as any).drawingFor?.(this.partId)), b("assembly", "Criar montagem", () => (this.ctx as any).assemblyFor?.(this.partId))],
       ],
@@ -2078,6 +2084,27 @@ export class PartMode implements Mode {
         },
       },
     ]);
+  }
+
+  private toggleFea() {
+    if (this.fea) {
+      this.fea.close();
+      this.fea = null;
+    } else {
+      if (!this.mesh) return toast("A peça está vazia: modele a peça primeiro.", "error");
+      if (this.measure) this.toggleMeasure();
+      this.fea = new FeaPanel({
+        vp: this.ctx.vp,
+        center: this.ctx.center,
+        mesh: () => this.mesh,
+        selectedFaces: () => this.sel.filter((s) => s.kind === "face").map((s) => (s as { face: number }).face),
+        partColor: () => this.part.material.color,
+        materialName: () => this.part.material.name ?? "",
+        onClose: () => this.toggleFea(),
+      });
+      this.ctx.hint("Simulação: clique nas faces da peça (Ctrl para várias) e use «Usar seleção» em cada condição.");
+    }
+    this.ctx.refreshRibbon();
   }
 
   private toggleMeasure() {

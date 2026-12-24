@@ -74,6 +74,8 @@ interface Body {
   /** vértices de cada face (para colorir) */
   faceVerts: Map<number, number[]>;
   opacity: number;
+  /** cores próprias por vértice (mapa de resultados da simulação) */
+  field?: Float32Array | null;
 }
 
 const COL_HOVER = new THREE.Color("#ff9e2c");
@@ -446,6 +448,15 @@ export class Viewport3D {
     this.requestRender();
   }
 
+  /** cores por vértice (r, g, b em 0..1) sobre a cor da peça; null repõe */
+  setBodyField(key: string, colors: Float32Array | null) {
+    const b = this.bodies.get(key);
+    if (!b) return;
+    b.field = colors;
+    this.recolor(b);
+    this.requestRender();
+  }
+
   setBodyMatrix(key: string, m: THREE.Matrix4) {
     const b = this.bodies.get(key);
     if (!b) return;
@@ -555,6 +566,7 @@ export class Viewport3D {
       arr[i + 1] = base.g;
       arr[i + 2] = base.b;
     }
+    if (b.field && b.field.length === arr.length) arr.set(b.field);
     const paintFace = (f: number, c: THREE.Color) => {
       for (const v of b.faceVerts.get(f) ?? []) {
         arr[v * 3] = c.r;
@@ -562,7 +574,7 @@ export class Viewport3D {
         arr[v * 3 + 2] = c.b;
       }
     };
-    if (b.data.faceTint && this.displayMode !== "hiddenRemoved")
+    if (b.data.faceTint && this.displayMode !== "hiddenRemoved" && !b.field)
       b.data.faceTint.forEach((c, f) => {
         if (c) paintFace(f, new THREE.Color(c));
       });
