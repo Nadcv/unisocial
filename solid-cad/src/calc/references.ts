@@ -48,6 +48,13 @@ export const REF_CASES: RefCase[] = [
   { id: "geo_retain", title: "Coeficiente de Rankine para φ' = 30°", source: "Ka = tan²(45° − 15°) = 1/3", inputs: { phi: 30 }, at: "Coeficiente de impulso ativo Ka", value: 0.333, tol: 0.001 },
   { id: "topo_curve", title: "Curva de raio 100 m com desvio de 90°", source: "T = R·tan 45° = 100 m ; L = π·100/2 = 157,08 m", inputs: { R: 100, D: 90 }, at: "main", idx: 1, value: 157.08, tol: 0.001 },
   { id: "riv_jump", title: "Ressalto com Froude 4,63", source: "Belanger: y2 = 0,35/2·(√(1 + 8·4,626²) − 1) = 2,12 m", inputs: { q: 3, y1: 0.35 }, at: "main", value: 2.121, tol: 0.002 },
+  { id: "thermo_steam", title: "Água saturada a 100 °C", source: "Tabela de vapor: psat(100 °C) = 101,42 kPa", inputs: { by: "T", T: 100 }, at: "main", value: 1.0142, tol: 0.0005 },
+  { id: "thermo_engine", title: "Ciclo Otto com taxa 8", source: "η = 1 − 1/r^(k−1) = 1 − 8^−0,4 = 56,47 %", inputs: { cyc: "otto", r: 8, k: 1.4 }, at: "main", value: 56.47, tol: 0.06 },
+  { id: "thermo_hx", title: "Contracorrente equilibrado com NTU = 1", source: "Cr = 1: ε = NTU/(1+NTU) = 0,5; Q = 0,5·4180·65 = 135,85 kW", inputs: { type: "counter", mh: 1, cph: 4.18, Th: 80, mc: 1, cpc: 4.18, Tc: 15, U: 1000, A: 4.18 }, at: "main", value: 135.85, tol: 0.06 },
+  { id: "mat_corrosion", title: "Cupão de aço com 100 mg perdidos", source: "ASTM G1: CR = 87,6·100/(7,86·10·876) = 0,127 mm/ano", inputs: { mode: "coupon", W: 100, Ac: 10, t: 876, rho: 7.86 }, at: "main", value: 0.1272, tol: 0.0006 },
+  { id: "qual_sample", title: "Proporção desconhecida, ±5 %, 95 %", source: "n = 1,96²·0,25/0,05² = 384,2 → 385", inputs: { mode: "p", conf: "95", E: 5, p: 50, N: 0 }, at: "main", value: 385, tol: 0.5 },
+  { id: "qual_reliab", title: "Exponencial ao fim de uma vida característica", source: "β = 1, t = η: R = e^−1 = 36,79 %", inputs: { beta: 1, eta: 10000, t: 10000, nc: 1, cfg: "ser" }, at: "main", value: 36.79, tol: 0.006 },
+  { id: "env_carbon", title: "Fuga de 10 kg de R404A", source: "CO₂e = 10 × 3922 = 39,22 t", inputs: { el: 0, ng: 0, lpg: 0, dsl: 0, gas: 0, air: 0, wat: 0, waste: 0, ref: "R404A", leak: 10 }, at: "main", value: 39.22, tol: 0.006 },
   { id: "riv_channel", title: "Canal retangular de 3 m, caudal de 6 m³/s", source: "yc = (q²/g)^(1/3) = (2²/9,81)^(1/3) = 0,742 m", inputs: { Q: 6, b: 3, z: 0 }, at: "Altura crítica", value: 0.742, tol: 0.002 },
 ];
 

@@ -73,6 +73,10 @@ import { CIVIL150_CALCS } from "./civil150.ts";
 import { GEO150_CALCS } from "./geo150.ts";
 import { TOPO150_CALCS } from "./topo150.ts";
 import { RIVER150_CALCS } from "./river150.ts";
+import { THERMO152_CALCS } from "./thermo152.ts";
+import { MAT152_CALCS } from "./mat152.ts";
+import { QUAL152_CALCS } from "./qual152.ts";
+import { ENV152_CALCS } from "./env152.ts";
 
 /** cálculos existentes que passam para as áreas novas da 1.149: [área, subtítulo] */
 export const MOVE149: Record<string, [Area, string]> = {
@@ -82,13 +86,15 @@ export const MOVE149: Record<string, [Area, string]> = {
   fire_ria: ["fire", "Meios de extinção"],
   sprinkler: ["fire", "Meios de extinção"],
   sewer_pipe: ["river", "Drenagem"],
+  rankine: ["thermo", "Ciclos"],
+  brayton: ["thermo", "Ciclos"],
 };
 import { pvDesign } from "./pvDesign.ts";
 import { candidates, compareRuns, optimize } from "./optimize.ts";
 import { checkRef, refsFor } from "./references.ts";
 import { EE_ADV_CALCS } from "./eeAdv.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS, ...REFRIG_ADV_CALCS, ...ELEC146_CALCS, ...PT_DOC_CALCS, ...STRUCT_CALCS, ...PLC_CALCS, ...HVAC_CALCS, ...MISC146_CALCS, ...REFRIG147_CALCS, ...AUTO147_CALCS, ...SEISMIC148_CALCS, ...PUMP148_CALCS, ...AUTO148_CALCS, ...REN148_CALCS, ...LIGHT149_CALCS, ...ACOU149_CALCS, ...GAS149_CALCS, ...OHS149_CALCS, ...FIRE149_CALCS, ...CIVIL150_CALCS, ...GEO150_CALCS, ...TOPO150_CALCS, ...RIVER150_CALCS] as Calc[]).map((c) => (REN_MOVE[c.id] ? { ...c, area: "ren" as Area, group: REN_MOVE[c.id] } : MOVE149[c.id] ? { ...c, area: MOVE149[c.id][0], group: MOVE149[c.id][1] } : c)).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS, ...REFRIG_ADV_CALCS, ...ELEC146_CALCS, ...PT_DOC_CALCS, ...STRUCT_CALCS, ...PLC_CALCS, ...HVAC_CALCS, ...MISC146_CALCS, ...REFRIG147_CALCS, ...AUTO147_CALCS, ...SEISMIC148_CALCS, ...PUMP148_CALCS, ...AUTO148_CALCS, ...REN148_CALCS, ...LIGHT149_CALCS, ...ACOU149_CALCS, ...GAS149_CALCS, ...OHS149_CALCS, ...FIRE149_CALCS, ...CIVIL150_CALCS, ...GEO150_CALCS, ...TOPO150_CALCS, ...RIVER150_CALCS, ...THERMO152_CALCS, ...MAT152_CALCS, ...QUAL152_CALCS, ...ENV152_CALCS] as Calc[]).map((c) => (REN_MOVE[c.id] ? { ...c, area: "ren" as Area, group: REN_MOVE[c.id] } : MOVE149[c.id] ? { ...c, area: MOVE149[c.id][0], group: MOVE149[c.id][1] } : c)).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {

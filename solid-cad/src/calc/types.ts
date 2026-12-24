@@ -60,7 +60,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site" | "ren" | "pump" | "light" | "acou" | "gas" | "ohs" | "fire" | "geo" | "topo" | "river";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site" | "ren" | "pump" | "light" | "acou" | "gas" | "ohs" | "fire" | "geo" | "topo" | "river" | "thermo" | "mat" | "qual" | "env";
 
 export interface Calc {
   id: string;
@@ -109,6 +109,10 @@ export const AREAS: [Area, string][] = [
   ["acou", "Acústica e vibrações"],
   ["fire", "Segurança contra incêndio"],
   ["ohs", "Segurança no trabalho"],
+  ["thermo", "Termodinâmica"],
+  ["mat", "Materiais e corrosão"],
+  ["qual", "Qualidade e estatística"],
+  ["env", "Ambiente e água"],
   ["phys", "Física"],
   ["quant", "Física quântica"],
   ["chem", "Química"],
