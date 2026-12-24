@@ -43,6 +43,12 @@ export const REF_CASES: RefCase[] = [
   { id: "ohs_lifting", title: "Levantamento em condições ideais", source: "Constante de carga da equação de levantamento: RWL = 23 kg", inputs: { load: 23, H: 25, V: 75, D: 25, A: 0, freq: 0.2, dur: "1", cpl: "1" }, at: "main", idx: 1, value: 23, tol: 0.05 },
   { id: "fire_smoke", title: "Pluma de 12 m de perímetro com 3 m de altura livre", source: "Hinkley: M = 0,188·12·3^1,5 = 11,72 kg/s", inputs: { P: 12, Y: 3 }, at: "Caudal mássico de fumo", value: 11.72, tol: 0.01 },
   { id: "light_room", title: "500 lx em 96 m² com luminárias de 4000 lm, U = 0,5, MF = 0,8", source: "N = 500·96/(4000·0,5·0,8) = 30", inputs: { task: "office", L: 12, W: 8, phi: 4000, mf: "0.8", U: 0.5 }, at: "Mínimo teórico de luminárias", value: 30, tol: 0 },
+  { id: "steel_profiles", title: "Tubo circular 114,3 × 5", source: "A = π·(114,3² − 104,3²)/4 = 17,17 cm²", inputs: { sec: "CHS114.3x5" }, at: "Área", value: 17.17, tol: 0.01 },
+  { id: "geo_bearing", title: "Fator de capacidade de carga para φ' = 30°", source: "Nq = e^(π·tan 30°)·tan²60° = 18,40", inputs: { mode: "drained", phi: 30 }, at: "Fatores Nq / Nc / Nγ", idx: 0, value: 18.4, tol: 0.01 },
+  { id: "geo_retain", title: "Coeficiente de Rankine para φ' = 30°", source: "Ka = tan²(45° − 15°) = 1/3", inputs: { phi: 30 }, at: "Coeficiente de impulso ativo Ka", value: 0.333, tol: 0.001 },
+  { id: "topo_curve", title: "Curva de raio 100 m com desvio de 90°", source: "T = R·tan 45° = 100 m ; L = π·100/2 = 157,08 m", inputs: { R: 100, D: 90 }, at: "main", idx: 1, value: 157.08, tol: 0.001 },
+  { id: "riv_jump", title: "Ressalto com Froude 4,63", source: "Belanger: y2 = 0,35/2·(√(1 + 8·4,626²) − 1) = 2,12 m", inputs: { q: 3, y1: 0.35 }, at: "main", value: 2.121, tol: 0.002 },
+  { id: "riv_channel", title: "Canal retangular de 3 m, caudal de 6 m³/s", source: "yc = (q²/g)^(1/3) = (2²/9,81)^(1/3) = 0,742 m", inputs: { Q: 6, b: 3, z: 0 }, at: "Altura crítica", value: 0.742, tol: 0.002 },
 ];
 
 /** números de um texto formatado em português (1 234,56 · −3,2) */

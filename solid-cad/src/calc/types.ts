@@ -60,7 +60,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site" | "ren" | "pump" | "light" | "acou" | "gas" | "ohs" | "fire";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site" | "ren" | "pump" | "light" | "acou" | "gas" | "ohs" | "fire" | "geo" | "topo" | "river";
 
 export interface Calc {
   id: string;
@@ -98,6 +98,9 @@ export const AREAS: [Area, string][] = [
   ["mech", "Mecânica"],
   ["hvac", "AVAC e edifícios"],
   ["struct", "Estruturas"],
+  ["geo", "Geotecnia"],
+  ["topo", "Topografia"],
+  ["river", "Hidráulica fluvial"],
   ["auto", "Automação (autómatos)"],
   ["cana", "Canalização"],
   ["pump", "Bombas e fluidos"],
