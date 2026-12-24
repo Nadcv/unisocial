@@ -36,6 +36,13 @@ export const REF_CASES: RefCase[] = [
   { id: "rtd_sensor", title: "Pt100 a 100 °C", source: "IEC 60751: R(100 °C) = 138,51 Ω", inputs: { T: 100, R0: "100", w: "4" }, at: "main", value: 138.505, tol: 0.01 },
   { id: "pid_tune", title: "Ziegler–Nichols PI com K = 2, τ = 60 s, θ = 10 s", source: "Kp = 0,9·τ/(K·θ) = 2,7 ; Ti = 3,33·θ = 33,3 s", inputs: { K: 2, tau: 60, th: 10, m: "zn", t: "PI" }, at: "main", value: 2.7, tol: 0.001 },
   { id: "pv_rowspace", title: "Fila de 2 m a 30° em Lisboa (38,7° N)", source: "α = 27,85° ; d = 2·(cos 30° + sen 30°/tan 27,85°) = 3,62 m", inputs: { L: 2, tilt: 30, lat: 38.7 }, at: "main", value: 3.62, tol: 0.01 },
+  { id: "acou_reverb", title: "Sala de 100 m³ com 16,1 m² de absorção", source: "Sabine: T = 0,161·100/16,1 = 1,00 s", inputs: { V: 100, surf: "Total; 50; 0.322" }, at: "main", value: 1.0, tol: 0.005 },
+  { id: "acou_vibration", title: "Apoios com 4 mm de deflexão estática", source: "fn = 15,76/√4 = 7,88 Hz", inputs: { mode: "defl", dst: 4 }, at: "Frequência natural do sistema", value: 7.88, tol: 0.005 },
+  { id: "ohs_noise", title: "2 h a 91 dB(A) num dia de 8 h", source: "LEX,8h = 91 + 10·log(2/8) = 85,0 dB(A)", inputs: { tasks: "Tarefa; 91; 2" }, at: "main", value: 85.0, tol: 0.05 },
+  { id: "ohs_vibration", title: "Ferramenta de 5 m/s² durante 2 h", source: "A(8) = 5·√(2/8) = 2,5 m/s²", inputs: { mode: "hand", tools: "Ferramenta; 5; 2" }, at: "main", value: 2.5, tol: 0.005 },
+  { id: "ohs_lifting", title: "Levantamento em condições ideais", source: "Constante de carga da equação de levantamento: RWL = 23 kg", inputs: { load: 23, H: 25, V: 75, D: 25, A: 0, freq: 0.2, dur: "1", cpl: "1" }, at: "main", idx: 1, value: 23, tol: 0.05 },
+  { id: "fire_smoke", title: "Pluma de 12 m de perímetro com 3 m de altura livre", source: "Hinkley: M = 0,188·12·3^1,5 = 11,72 kg/s", inputs: { P: 12, Y: 3 }, at: "Caudal mássico de fumo", value: 11.72, tol: 0.01 },
+  { id: "light_room", title: "500 lx em 96 m² com luminárias de 4000 lm, U = 0,5, MF = 0,8", source: "N = 500·96/(4000·0,5·0,8) = 30", inputs: { task: "office", L: 12, W: 8, phi: 4000, mf: "0.8", U: 0.5 }, at: "Mínimo teórico de luminárias", value: 30, tol: 0 },
 ];
 
 /** números de um texto formatado em português (1 234,56 · −3,2) */
