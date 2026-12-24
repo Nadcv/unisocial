@@ -54,7 +54,8 @@ export function timing(traces: { name: string; v: boolean[]; analog?: number[] }
   const W = 620, L = 60, rowH = 22, H = traces.length * rowH + 30;
   const X = (t: number) => L + ((W - L - 10) * t) / T;
   const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family="Arial, sans-serif" font-size="11">`];
-  for (let s = 0; s <= T; s += T > 40 ? 5 : T > 20 ? 2 : 1) out.push(`<line x1="${X(s)}" y1="4" x2="${X(s)}" y2="${H - 22}" stroke="#eee"/><text x="${X(s)}" y="${H - 8}" text-anchor="middle" fill="#666">${s}</text>`);
+  const stp = [1, 2, 5, 10, 15, 20, 30, 60, 120, 240].find((x) => T / x <= 12) ?? Math.ceil(T / 10);
+  for (let s = 0; s <= T + 1e-9; s += stp) out.push(`<line x1="${X(s)}" y1="4" x2="${X(s)}" y2="${H - 22}" stroke="#eee"/><text x="${X(s)}" y="${H - 8}" text-anchor="middle" fill="#666">${s}</text>`);
   traces.forEach((tr, k) => {
     const y0 = 8 + k * rowH, hi = y0 + 2, lo = y0 + rowH - 6;
     const col = /^[IE]/.test(tr.name) && !/^E\d/.test(tr.name) ? "#555" : /^E\d/.test(tr.name) ? "#7b4cc2" : /^[TC]\d/.test(tr.name) ? "#e9a23b" : "#1f6feb";
@@ -192,17 +193,56 @@ const ladder: Calc = fx({
         chk(!undef.length, "Todas as variáveis estão definidas.", `Sem entrada nem bobina: ${undef.join(", ")} (ficam a 0).`, "warn"),
         chk(new Set(rungs.filter((g) => g.kind === "coil").map((g) => g.out)).size === rungs.filter((g) => g.kind === "coil").length, "Cada bobina é escrita uma só vez.", "Há bobinas escritas em mais de um degrau (só vale o último).", "warn"),
       ],
+      files: [{ name: "programa.st", text: ladderToST(s.prog), mime: "text/plain" }],
       figure: `<div><b>Programa em contactos</b>${ladderSvg(rungs)}</div><div><b>Cronograma</b>${timing(order.map((nm) => ({ name: nm, v: r.hist[nm] })), dt, n.T)}</div>`,
       steps: [
         note("Ciclo do autómato", "Em cada ciclo (aqui 50 ms): 1) lê as entradas, 2) executa os degraus de cima para baixo usando os valores já calculados no ciclo, 3) escreve as saídas."),
         note("Auto-retenção", "M1 = (I1 OR M1) AND NOT I2: o botão de arranque I1 liga M1 e o próprio contacto de M1 mantém-no ligado até à paragem I2 (contacto NF)."),
         note("Temporizadores", "TON: a saída liga quando a entrada está a 1 há PT segundos; TOF: desliga PT segundos depois de a entrada cair; TP: impulso de PT segundos na subida da entrada. CTU: conta subidas e liga ao atingir o valor; a segunda condição repõe a zero."),
+        note("Texto estruturado", "O botão «programa.st» descarrega o mesmo programa em texto estruturado (IEC 61131-3), com as declarações das variáveis e dos blocos TON/TOF/TP/CTU, para copiar para o software do autómato."),
         note("Encravamento", "Q2 = … AND NOT Q3 e Q3 = … AND NOT Q2: as duas bobinas nunca ficam ligadas ao mesmo tempo (estrela e triângulo)."),
       ],
       notes: ["Sintaxe: AND/&, OR/|, NOT/!, parênteses; S Q1 = cond e R Q1 = cond para SET/RESET; Tn = TON(cond, segundos); Cn = CTU(cond, valor, reposição)."],
     };
   },
 });
+
+// ------------------------------------------------------------ texto estruturado (IEC 61131-3)
+
+const stExpr = (e: Ex): string => (e.k === "v" ? e.n : e.k === "c" ? (e.v ? "TRUE" : "FALSE") : e.k === "not" ? `NOT ${e.a.k === "v" ? stExpr(e.a) : `(${stExpr(e.a)})`}` : e.l.map((x) => (x.k === "and" || x.k === "or" ? `(${stExpr(x)})` : stExpr(x))).join(e.k === "and" ? " AND " : " OR "));
+
+export function ladderToST(src: string, name = "PROGRAMA"): string {
+  const { rungs } = parseLadder(src);
+  const vars = new Set<string>();
+  const walk = (e: Ex) => { if (e.k === "v") vars.add(e.n); else if (e.k === "not") walk(e.a); else if (e.k !== "c") e.l.forEach(walk); };
+  rungs.forEach((r) => (walk(r.e), r.reset && walk(r.reset)));
+  const outs = new Set(rungs.map((r) => r.out));
+  const fbs = rungs.filter((r) => ["ton", "tof", "tp", "ctu"].includes(r.kind));
+  const ins = [...vars].filter((v) => !outs.has(v)).sort();
+  const bools = [...outs].filter((o) => !fbs.some((r) => r.out === o)).sort();
+  const decl = [
+    `PROGRAM ${name.toUpperCase().replace(/[^A-Z0-9_]/g, "_")}`,
+    "VAR_INPUT",
+    ...ins.map((v) => `  ${v} : BOOL;`),
+    "END_VAR",
+    "VAR",
+    ...bools.map((v) => `  ${v} : BOOL;`),
+    ...fbs.map((r) => `  ${r.out}_FB : ${r.kind.toUpperCase()};${r.kind === "ctu" ? "" : ""}`),
+    ...fbs.map((r) => `  ${r.out} : BOOL;`),
+    "END_VAR",
+    "",
+  ];
+  const body = rungs.map((r: Rung) => {
+    const e = stExpr(r.e);
+    if (r.kind === "coil") return `${r.out} := ${e};`;
+    if (r.kind === "set") return `IF ${e} THEN ${r.out} := TRUE; END_IF;`;
+    if (r.kind === "reset") return `IF ${e} THEN ${r.out} := FALSE; END_IF;`;
+    if (r.kind === "ctu") return `${r.out}_FB(CU := ${e}, R := ${r.reset ? stExpr(r.reset) : "FALSE"}, PV := ${r.pt});\n${r.out} := ${r.out}_FB.Q;`;
+    return `${r.out}_FB(IN := ${e}, PT := T#${Math.round(r.pt * 1000)}MS);\n${r.out} := ${r.out}_FB.Q;`;
+  });
+  return [...decl, ...body, "", "END_PROGRAM", ""].join("\n");
+}
+
 
 // ------------------------------------------------------------ GRAFCET
 

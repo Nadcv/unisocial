@@ -18,7 +18,6 @@ import { DISCIPLINES } from "./schematic/symbols.ts";
 import type { SchDiscipline } from "./core/types.ts";
 import { exampleProject } from "./core/example.ts";
 import { TEMPLATES } from "./core/templates.ts";
-import { openCalcs } from "./calc/CalcPanel.ts";
 import { openUnits } from "./units/UnitsPanel.ts";
 import { openBiz } from "./biz/BizPanel.ts";
 import { openCreate } from "./create/CreatePanel.ts";
@@ -151,7 +150,7 @@ class App implements AppCtx {
       q("redo", "Refazer (Ctrl+Y)", () => s.redo(), !s.canRedo()),
       q("export", "Exportar…", (/* */) => this.exportMenu()),
       h("button", { class: "qbtn lib-btn", title: "Biblioteca de componentes (frigoríficos, mecânicos e elétricos) e modelos 3D da internet", onclick: () => this.library() }, icon("library", 18), h("span", {}, "Biblioteca")),
-      h("button", { class: "qbtn lib-btn", title: "Cálculos de elétrica, telecomunicações, mecânica e eletrónica", onclick: () => openCalcs() }, icon("calc", 18), h("span", {}, "Cálculos")),
+      h("button", { class: "qbtn lib-btn", title: "Cálculos de elétrica, telecomunicações, mecânica e eletrónica", onclick: () => void import("./calc/CalcPanel.ts").then((m) => m.openCalcs()) }, icon("calc", 18), h("span", {}, "Cálculos")),
       h(
         "button",
         {

@@ -9,6 +9,7 @@ import { KIND_NAMES, PROTECTIONS, boardOf, boardTotals, cableText, circuitRows, 
 import { memoriaHtml, type MemoriaInfo } from "../docs/memoria.ts";
 import type { AppCtx, Mode, RibbonItem, RibbonTab } from "../ui/context.ts";
 import { download, h, icon, modal, toast } from "../ui/dom.ts";
+import { schematicToLadder } from "./toLadder.ts";
 import { checkField, group, msg, numField, selectField, textField } from "../ui/forms.ts";
 import { SHEETS, changeSymbols, cleanPts, key, nets, nextTag, orthoRoute, pinsOf, renumber, schBom, snap, symBox, tagRange, wireDistance, onSegment } from "./model.ts";
 import { DISCIPLINES, SYMBOLS, WIRE_STYLES, defaultWireStyle, symbolDef, type SymbolDef } from "./symbols.ts";
@@ -1052,7 +1053,7 @@ export class SchematicMode implements Mode {
             { kind: "el", el: cableBox },
             b("note", "Texto", () => this.setTool("text"), this.tool === "text"),
           ],
-          [b("autoRoute", this.sim ? "Parar simulação" : "Simular", () => this.toggleSim(), !!this.sim, "Simulação do comando: clique nos botões, seletores, pressostatos, termóstatos, disjuntores e relés térmicos; veja as bobinas, lâmpadas e motores")],
+          [b("autoRoute", this.sim ? "Parar simulação" : "Simular", () => this.toggleSim(), !!this.sim, "Simulação do comando: clique nos botões, seletores, pressostatos, termóstatos, disjuntores e relés térmicos; veja as bobinas, lâmpadas e motores"), b("calc", "Autómato", () => this.toPlc(), false, "Gera o programa de autómato (linguagem de contactos e texto estruturado) a partir deste esquema de comando e abre-o no simulador")],
           [
             b("rotate", "Rodar (R)", () => this.rotateSel()),
             b("mirror", "Espelhar (M)", () => this.mirrorSel()),
@@ -2233,6 +2234,24 @@ export class SchematicMode implements Mode {
   private simHeld: SchSymbol | null = null;
   private simTimer = 0;
   private simT0 = 0;
+
+  /** esquema de comando → programa de autómato aberto no simulador */
+  private toPlc() {
+    const r = schematicToLadder(this.doc);
+    if (!r.rungs) return void toast(r.warnings[0] ?? "Não há saídas para programar.", "error");
+    let t = 1;
+    const ins = r.io
+      .filter((x) => x.kind === "entrada")
+      .map((x) => {
+        if (/NA\)/.test(x.desc)) return `${x.name}: ${t}-${(t += 4) - 3.5}`;
+        if (/NF/.test(x.desc)) return `${x.name}: 14-14.5`;
+        if (/fechado = 1|Seletor/.test(x.desc)) return `${x.name}: 0-30`;
+        return `${x.name}: `;
+      })
+      .join("\n");
+    if (r.warnings.length) toast(r.warnings.join(" "), "error");
+    void import("../calc/CalcPanel.ts").then((m) => m.openCalcWith("plc_ladder", { prog: r.program, ins, T: 20 }));
+  }
 
   private toggleSim() {
     if (this.sim) {

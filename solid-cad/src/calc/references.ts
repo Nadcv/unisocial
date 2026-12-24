@@ -1,0 +1,54 @@
+// Casos de referência: resultados conhecidos (fórmulas fechadas da teoria e valores de tabelas
+// normalizadas) com que os cálculos são confrontados. A interface mostra «Verificado com…» quando o
+// cálculo tem um caso de referência e o reproduz; os testes correm todos.
+
+import type { Calc, Vals } from "./types.ts";
+
+export interface RefCase {
+  id: string;
+  title: string;
+  source: string;
+  inputs: Vals;
+  /** onde ler o valor: "main" ou o texto da linha; idx = ordem do número nesse texto */
+  at: string;
+  idx?: number;
+  value: number;
+  tol: number;
+}
+
+export const REF_CASES: RefCase[] = [
+  { id: "frame2d", title: "Viga simplesmente apoiada, 6 m, 10 kN/m", source: "M = w·L²/8 = 45 kN·m (resistência dos materiais)", inputs: { nodes: "A; 0; 0; apoio\nB; 6; 0; rolete", bars: "V; A; B; 100; 10000; 0; 10", loads: "" }, at: "main", value: 45, tol: 0.01 },
+  { id: "frame2d", title: "Consola de 3 m com 10 kN na ponta", source: "flecha = P·L³/(3·E·I) = 4,29 mm (E = 210 GPa, I = 10 000 cm⁴)", inputs: { nodes: "A; 0; 0; encastrado\nB; 3; 0; livre", bars: "V; A; B; 100; 10000; 0; 0", loads: "B; 0; -10; 0" }, at: "Deslocamento máximo", value: 4.29, tol: 0.01 },
+  { id: "iso_fits", title: "Ajustamento Ø40 H7/g6", source: "ISO 286-2: H7 = 0/+25 µm, g6 = −9/−25 µm ⇒ folga 50/9 µm", inputs: { D: 40, hg: "7", sl: "g", sg: "6" }, at: "Folga máxima / mínima", idx: 0, value: 50, tol: 0 },
+  { id: "iso_fits", title: "Ajustamento Ø25 H7/p6", source: "ISO 286-2: p6 = +22/+35 µm ⇒ aperto máximo 35 µm", inputs: { D: 25, hg: "7", sl: "p", sg: "6" }, at: "Aperto máximo / mínimo", idx: 0, value: 35, tol: 0 },
+  { id: "psychro", title: "Ar a 20 °C e 50 %", source: "Tabelas psicrométricas: x = 7,29 g/kg, h = 38,5 kJ/kg", inputs: { t1: 20, r1: 50 }, at: "1 — ar novo", idx: 2, value: 7.29, tol: 0.08 },
+  { id: "hx_design", title: "DTLM com 10 K e 6 K", source: "DTLM = (10 − 6)/ln(10/6) = 7,83 K", inputs: { ts: -8, tin: 2, tout: -2 }, at: "DTLM", value: 7.83, tol: 0.01 },
+  { id: "noise_outdoor", title: "Fonte de 72 dB(A) no pavimento a 10 m", source: "Lp = Lw + 10·log10(2/(4π·10²)) = 44,0 dB(A)", inputs: { Lw: 72, nu: 1, r: 10, Q: "2", hb: 0 }, at: "main", value: 44.0, tol: 0.05 },
+  { id: "pressure_test", title: "Azoto de 18 °C para 15 °C sem fuga", source: "Lei dos gases perfeitos: 19,013 bar abs × 288,15/291,15 = 18,817 bar abs", inputs: { p1: 18, t1: 18, p2: 17.804, t2: 15 }, at: "Pressão final corrigida para a temperatura inicial", value: 18.0, tol: 0.002 },
+  { id: "u_value", title: "Camada única de 200 mm com λ = 0,04", source: "U = 1/(0,13 + 0,2/0,04 + 0,04) = 0,193 W/m²K (EN ISO 6946)", inputs: { el: "wall", layers: "Isolante; 200; 0.04" }, at: "main", value: 0.193, tol: 0.001 },
+  { id: "ec3_member", title: "HEA200 em S275", source: "Tabela de perfis: A = 53,8 cm² ⇒ Npl,Rd = 1480 kN", inputs: { sec: "HEA200", fy: "275" }, at: "Npl,Rd / Mpl,Rd / Vpl,Rd", idx: 0, value: 1480, tol: 5 },
+  { id: "sprinkler", title: "Sprinkler K80 a 60 L/min", source: "q = K·√p ⇒ p = (60/80)² = 0,5625 bar", inputs: { haz: "OH1", A: 12, K: "80" }, at: "Sprinkler mais desfavorável", idx: 1, value: 0.56, tol: 0.006 },
+  { id: "site_gantt", title: "Quatro tarefas A(3) → B(2), C(5) → D(1)", source: "Caminho crítico A–C–D: 3 + 5 + 1 = 9 dias", inputs: { tasks: "A; a; 3; \nB; b; 2; A\nC; c; 5; A\nD; d; 1; B C" }, at: "main", value: 9, tol: 0 },
+  { id: "site_ev", title: "EV 88 000 €, AC 101 000 €", source: "CPI = EV/AC = 0,87", inputs: {}, at: "main", idx: 0, value: 0.87, tol: 0.005 },
+  { id: "seismic_pt", title: "Período de pórticos de betão com 15 m", source: "T1 = 0,075 · 15^0,75 = 0,572 s (EC8 4.3.3.2.2)", inputs: { H: 15, ct: "0.075" }, at: "Período fundamental T1 = Ct·H^0,75", value: 0.572, tol: 0.001 },
+];
+
+/** números de um texto formatado em português (1 234,56 · −3,2) */
+export function numbersIn(t: string): number[] {
+  return [...t.replace(/\u2212/g, "-").matchAll(/-?\d{1,3}(?:[\s\u00a0\u202f]\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?/g)].map((m) => Number(m[0].replace(/[\s\u00a0\u202f]/g, "").replace(",", ".")));
+}
+
+export function checkRef(c: Calc, rc: RefCase): { ok: boolean; got: number | null } {
+  const defs = Object.fromEntries(c.fields.map((x) => [x.key, x.def]));
+  try {
+    const r = c.run({ ...defs, ...rc.inputs });
+    const text = rc.at === "main" ? r.main?.[1] ?? "" : r.rows.find((x) => x[0] === rc.at)?.[1] ?? "";
+    const got = numbersIn(text)[rc.idx ?? 0];
+    if (got === undefined || !Number.isFinite(got)) return { ok: false, got: null };
+    return { ok: Math.abs(got - rc.value) <= rc.tol + 1e-9, got };
+  } catch {
+    return { ok: false, got: null };
+  }
+}
+
+export const refsFor = (id: string) => REF_CASES.filter((r) => r.id === id);

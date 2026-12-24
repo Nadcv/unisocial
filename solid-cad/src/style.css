@@ -2239,3 +2239,85 @@ textarea {
 .pv-fig { display: flex; flex-direction: column; gap: 8px; }
 .pv-fig .pv-scroll { overflow: auto; max-height: 560px; border: 1px solid #eef1f5; border-radius: 4px; }
 .pv-fig .pv-scroll svg { display: block; }
+
+/* 1.147: verificação com casos de referência, comparação de variantes, otimização e fotografias */
+.calc-ref-ok {
+  margin: 6px 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #eef6ff;
+  color: #1f4f8a;
+  font-size: 12px;
+}
+.calc-ref-ok.bad {
+  background: #fdecec;
+  color: #8a1f1f;
+}
+.calc-cmp tr.mark td {
+  background: #fff6d6;
+}
+.calc-opt {
+  margin: 8px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line2, #d5dce4);
+  border-radius: 6px;
+}
+.calc-opt summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.calc-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0;
+}
+.calc-ph {
+  position: relative;
+  display: inline-block;
+}
+.calc-ph img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #ccd;
+}
+.calc-ph button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 0 5px;
+}
+.calc-list select {
+  margin: 4px 0;
+}
+
+/* modo obra no telemóvel: uma coluna, lista curta e campos grandes para o dedo */
+@media (max-width: 900px) {
+  .calc-cols {
+    grid-template-columns: 1fr;
+  }
+  .calc-list {
+    border-right: none;
+    max-height: 32vh;
+    overflow-y: auto;
+  }
+  .calc-form .field {
+    grid-template-columns: 1fr;
+  }
+  .calc-form input,
+  .calc-form select,
+  .calc-form textarea {
+    font-size: 16px;
+    min-height: 38px;
+  }
+  .calc-form .btn {
+    min-height: 40px;
+  }
+  .calc-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
