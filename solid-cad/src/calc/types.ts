@@ -60,7 +60,7 @@ export interface RefTable {
   mark?: number;
 }
 
-export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site";
+export type Area = "elec" | "circ" | "power" | "lines" | "mach" | "gen" | "tele" | "mech" | "elet" | "cana" | "phys" | "chem" | "math" | "comp" | "petro" | "form" | "ref" | "conv" | "pin" | "motor" | "wind" | "quant" | "hvac" | "struct" | "auto" | "site" | "ren" | "pump";
 
 export interface Calc {
   id: string;
@@ -92,6 +92,7 @@ export const AREAS: [Area, string][] = [
   ["lines", "Linhas, postes e fundações"],
   ["mach", "Máquinas elétricas"],
   ["gen", "Centrais e barragens"],
+  ["ren", "Energias renováveis"],
   ["tele", "Telecomunicações"],
   ["elet", "Eletrónica"],
   ["mech", "Mecânica"],
@@ -99,6 +100,7 @@ export const AREAS: [Area, string][] = [
   ["struct", "Estruturas"],
   ["auto", "Automação (autómatos)"],
   ["cana", "Canalização"],
+  ["pump", "Bombas e fluidos"],
   ["phys", "Física"],
   ["quant", "Física quântica"],
   ["chem", "Química"],

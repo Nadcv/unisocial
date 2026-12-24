@@ -60,12 +60,16 @@ import { HVAC_CALCS } from "./hvac.ts";
 import { MISC146_CALCS } from "./misc146.ts";
 import { REFRIG147_CALCS } from "./refrig147.ts";
 import { AUTO147_CALCS } from "./auto147.ts";
+import { SEISMIC148_CALCS } from "./seismic148.ts";
+import { PUMP148_CALCS } from "./pumps148.ts";
+import { AUTO148_CALCS } from "./auto148.ts";
+import { REN148_CALCS, REN_MOVE } from "./ren148.ts";
 import { pvDesign } from "./pvDesign.ts";
 import { candidates, compareRuns, optimize } from "./optimize.ts";
 import { checkRef, refsFor } from "./references.ts";
 import { EE_ADV_CALCS } from "./eeAdv.ts";
 
-export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS, ...REFRIG_ADV_CALCS, ...ELEC146_CALCS, ...PT_DOC_CALCS, ...STRUCT_CALCS, ...PLC_CALCS, ...HVAC_CALCS, ...MISC146_CALCS, ...REFRIG147_CALCS, ...AUTO147_CALCS] as Calc[]).map(stdWrap);
+export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS, ...REFRIG_ADV_CALCS, ...ELEC146_CALCS, ...PT_DOC_CALCS, ...STRUCT_CALCS, ...PLC_CALCS, ...HVAC_CALCS, ...MISC146_CALCS, ...REFRIG147_CALCS, ...AUTO147_CALCS, ...SEISMIC148_CALCS, ...PUMP148_CALCS, ...AUTO148_CALCS, ...REN148_CALCS] as Calc[]).map((c) => (REN_MOVE[c.id] ? { ...c, area: "ren" as Area, group: REN_MOVE[c.id] } : c)).map(stdWrap);
 
 const KEY = "solidcad.calc";
 const load = (): Record<string, Vals> & { _last?: Record<string, string> } => {
@@ -229,7 +233,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     for (const [lvl, t] of r.checks) out.append(h("div", { class: `msg ${lvl === "ok" ? "ok" : lvl === "warn" ? "warn" : "error"}` }, t));
     for (const rc of refsFor(calc.id)) {
       const ck = checkRef(calc, rc);
-      out.append(h("div", { class: "calc-ref-ok" + (ck.ok ? "" : " bad"), title: rc.source }, `${ck.ok ? "✔ Verificado" : "✖ Diferente do"} caso de referência: ${rc.title} — ${rc.source}`));
+      out.append(h("div", { class: "calc-ref-ok" + (ck.ok ? "" : " bad"), title: rc.source }, `${ck.ok ? "✔ Verificado com o" : "✖ Diferente do"} caso de referência: ${rc.title} — ${rc.source}`));
     }
     const va = ((store as any)._variant ?? {})[calc.id] as Vals | undefined;
     if (va) {
@@ -613,7 +617,10 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
       return;
     }
     let g: string | undefined;
-    for (const c of ALL_CALCS.filter((x) => x.area === cur)) {
+    // agrupa pelos subtítulos, pela ordem em que cada um aparece primeiro (sem repetir subtítulos)
+    const inArea = ALL_CALCS.filter((x) => x.area === cur);
+    const order = [...new Set(inArea.map((x) => x.group ?? ""))];
+    for (const c of order.flatMap((gr) => inArea.filter((x) => (x.group ?? "") === gr))) {
       if (c.group && c.group !== g) list.append(h("div", { class: "calc-group" }, c.group));
       g = c.group;
       list.append(h("button", { class: "calc-item" + (c === calc ? " active" : ""), title: c.desc, onclick: () => ((calc = c), render()) }, c.name));

@@ -31,6 +31,11 @@ export const REF_CASES: RefCase[] = [
   { id: "site_gantt", title: "Quatro tarefas A(3) → B(2), C(5) → D(1)", source: "Caminho crítico A–C–D: 3 + 5 + 1 = 9 dias", inputs: { tasks: "A; a; 3; \nB; b; 2; A\nC; c; 5; A\nD; d; 1; B C" }, at: "main", value: 9, tol: 0 },
   { id: "site_ev", title: "EV 88 000 €, AC 101 000 €", source: "CPI = EV/AC = 0,87", inputs: {}, at: "main", idx: 0, value: 0.87, tol: 0.005 },
   { id: "seismic_pt", title: "Período de pórticos de betão com 15 m", source: "T1 = 0,075 · 15^0,75 = 0,572 s (EC8 4.3.3.2.2)", inputs: { H: 15, ct: "0.075" }, at: "Período fundamental T1 = Ct·H^0,75", value: 0.572, tol: 0.001 },
+  { id: "pump_npsh", title: "Água a 20 °C, nível do mar, aspiração de 3 m e 0,5 m de perdas", source: "(101,325 − 2,34) kPa / (998,2 · 9,81) − 3 − 0,5 = 6,61 m", inputs: { alt: 0, pt: 0, T: 20, hs: -3, hf: 0.5, nr: 4 }, at: "main", value: 6.61, tol: 0.02 },
+  { id: "water_hammer", title: "Aço DN100 (e = 4 mm), 2 m/s, fecho instantâneo", source: "a = √[(2,2·10⁹/1000)/(1 + 2,2·100/(210·4))] = 1320 m/s ; Δp = ρ·a·v = 26,4 bar", inputs: { D: 100, e: 4, E: "210", L: 600, v: 2, tc: 0.1 }, at: "main", value: 26.4, tol: 0.1 },
+  { id: "rtd_sensor", title: "Pt100 a 100 °C", source: "IEC 60751: R(100 °C) = 138,51 Ω", inputs: { T: 100, R0: "100", w: "4" }, at: "main", value: 138.505, tol: 0.01 },
+  { id: "pid_tune", title: "Ziegler–Nichols PI com K = 2, τ = 60 s, θ = 10 s", source: "Kp = 0,9·τ/(K·θ) = 2,7 ; Ti = 3,33·θ = 33,3 s", inputs: { K: 2, tau: 60, th: 10, m: "zn", t: "PI" }, at: "main", value: 2.7, tol: 0.001 },
+  { id: "pv_rowspace", title: "Fila de 2 m a 30° em Lisboa (38,7° N)", source: "α = 27,85° ; d = 2·(cos 30° + sen 30°/tan 27,85°) = 3,62 m", inputs: { L: 2, tilt: 30, lat: 38.7 }, at: "main", value: 3.62, tol: 0.01 },
 ];
 
 /** números de um texto formatado em português (1 234,56 · −3,2) */
