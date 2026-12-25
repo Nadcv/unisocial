@@ -7,7 +7,7 @@ import { download, h, modal, toast } from "../ui/dom.ts";
 import { checkField, group, numField, selectField } from "../ui/forms.ts";
 import { fmt } from "../core/math.ts";
 import { flatInput } from "../sheet/SheetPanel.ts";
-import { DEFAULT_CAM, MACHINES, ROUTER_MATERIALS, bounds, contoursFromPaths, contoursToPaths, cutSvg, dxf, gcode, nest, originShift, toolpaths, type CamOptions, type Contour, type Machine, type NestItem, type PocketInput } from "./cam.ts";
+import { DEFAULT_CAM, MACHINES, ROUTER_MATERIALS, bounds, contoursFromPaths, contoursToPaths, cutDwg, cutSvg, dxf, gcode, nest, originShift, toolpaths, type CamOptions, type Contour, type Machine, type NestItem, type PocketInput } from "./cam.ts";
 
 const KEY = "solidcad.cam";
 type DirChoice = "auto" | Exclude<ViewDir, "iso">;
@@ -285,6 +285,7 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
   modal(`${flat ? "Planificação para CNC" : "Enviar para CNC"} — ${part.name}`, body, [
     { label: "Exportar SVG", action: exportIf(() => download(`${name}.svg`, cutSvg(contours, originShift(contours, o.origin)), "image/svg+xml")) },
     { label: "Exportar DXF", action: exportIf(() => download(`${name}.dxf`, dxf(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/dxf")) },
+    { label: "Exportar DWG", action: exportIf(() => download(`${name}.dwg`, cutDwg(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/acad")) },
     {
       label: "Exportar G-code",
       primary: true,

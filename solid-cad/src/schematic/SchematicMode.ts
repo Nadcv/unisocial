@@ -21,6 +21,7 @@ import { bomTableSize, esc, overlaySVG, schematicFile, schematicSVG, shapesSVG }
 import { LOC_DASH, locationBox, type Mat, mul, rotateM, scaleM, shapeDistance, shapeBox, shapesBox, snapPoints, transformShape, translateM } from "./geom2d.ts";
 import { IMPORT_ACCEPT, MAX_SHAPES, importDrawingFile, placeImport, type ImportedDrawing } from "./importDrawing.ts";
 import { writeDxf } from "./dxf.ts";
+import { schematicToDwg } from "./dwgWrite.ts";
 import { cloudPts, measureText, searchSheet, type MeasureMode } from "./tools2d.ts";
 import { panelModel } from "./panel3d.ts";
 import { clickKind, newSim, simClick, simOverlay, simulate, type SimResult, type SimState } from "./sim.ts";
@@ -1106,7 +1107,10 @@ export class SchematicMode implements Mode {
             b("cloud", "Nuvem de revisão", () => this.setTool("cloud"), this.tool === "cloud", "Marca uma alteração com uma nuvem vermelha (camada «Revisões») e uma nota"),
             b("find", "Procurar texto", () => this.findDialog(), false, "Procura identificações, descrições, referências e textos (também dos desenhos importados)"),
           ],
-          [b("export", "Exportar DXF", () => this.exportDxf(), false, "Para abrir no AutoCAD, Revit, SolidWorks, etc. (folha inteira, com camadas)")],
+          [
+            b("export", "Exportar DXF", () => this.exportDxf(), false, "Para abrir no AutoCAD, Revit, SolidWorks, etc. (folha inteira, com camadas)"),
+            b("export", "Exportar DWG", () => this.exportDxf("dwg"), false, "DWG 2000 (abre em todas as versões atuais dos programas de CAD): folha inteira, com camadas, cores, tipos e espessuras de linha"),
+          ],
         ],
       },
       {
@@ -1725,13 +1729,19 @@ export class SchematicMode implements Mode {
   }
 
   /** DXF da folha inteira: moldura, legenda, símbolos, ligações e textos (camada ESQUEMA) mais o desenho livre com as suas camadas. */
-  private exportDxf() {
+  private exportDxf(fmt: "dxf" | "dwg" = "dxf") {
     const d = this.doc;
-    const [, H] = SHEETS[d.sheet];
+    const [W, H] = SHEETS[d.sheet];
     const base = readSvg(schematicFile({ ...d, shapes: [], underlay: null }, this.projectOpts(d.id)));
     const schem = base.shapes.map((q) => ({ ...q, layer: "ESQUEMA" }));
     const layers: SchLayer[] = [{ name: "ESQUEMA", color: "#000000", visible: true }, ...(d.layers ?? [])];
-    download(`${d.name}.dxf`, writeDxf([...schem, ...(d.shapes ?? [])], layers, H), "application/dxf");
+    const all = [...schem, ...(d.shapes ?? [])];
+    if (fmt === "dwg") {
+      download(`${d.name}.dwg`, schematicToDwg(all, layers, H, W), "application/acad");
+      toast("DWG exportado (formato 2000, milímetros, 1:1).");
+      return;
+    }
+    download(`${d.name}.dxf`, writeDxf(all, layers, H), "application/dxf");
     toast("DXF exportado (milímetros, 1:1).");
   }
 

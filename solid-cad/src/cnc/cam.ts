@@ -3,6 +3,7 @@
 // Puro (sem DOM): testado em tests/cnc.test.ts.
 
 import type { Vec2 } from "../core/types.ts";
+import { writeDwg, type DwgEnt, type DwgLayer } from "../schematic/dwgWrite.ts";
 
 // ------------------------------------------------------------ geometria
 
@@ -782,6 +783,31 @@ export function dxf(cs: Contour[], shift: Vec2, extra: { lines: [Vec2, Vec2][]; 
   g(0, "ENDSEC");
   g(0, "EOF");
   return out.join("\n") + "\n";
+}
+
+/** O mesmo desenho do DXF, em DWG 2000 (contornos exatos, camadas de corte, furos, gravação e dobras). */
+export function cutDwg(cs: Contour[], shift: Vec2, extra: { lines: [Vec2, Vec2][]; layer: string } | null = null): Uint8Array<ArrayBuffer> {
+  const P = (p: Vec2): Vec2 => [p[0] + shift[0], p[1] + shift[1]];
+  const layers: DwgLayer[] = [
+    { name: "CORTE_EXTERIOR", color: 7 },
+    { name: "CORTE_FUROS", color: 1 },
+    { name: "GRAVACAO", color: 5 },
+    ...(extra ? [{ name: extra.layer, color: 3, ltype: "DASHED" }] : []),
+  ];
+  const ents: DwgEnt[] = [];
+  for (const c of cs) {
+    const layer = !c.closed ? "GRAVACAO" : c.depth % 2 === 1 ? "CORTE_FUROS" : "CORTE_EXTERIOR";
+    for (const s of c.chain.segs) {
+      if (s.kind === "line") ents.push({ t: "line", layer, a: P(s.a), b: P(s.b) });
+      else {
+        const [from, to] = s.ccw ? [s.a, s.b] : [s.b, s.a];
+        const ang = (p: Vec2) => Math.atan2(p[1] - s.c[1], p[0] - s.c[0]);
+        ents.push({ t: "arc", layer, c: P(s.c), r: s.r, a0: ang(from), a1: ang(to) });
+      }
+    }
+  }
+  for (const [a, b] of extra?.lines ?? []) ents.push({ t: "line", layer: extra!.layer, a: P(a), b: P(b) });
+  return writeDwg({ layers, ents });
 }
 
 /** SVG em milímetros (para software de laser / corte de vinil). */
