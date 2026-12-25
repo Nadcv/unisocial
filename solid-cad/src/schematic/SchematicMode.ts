@@ -1084,7 +1084,7 @@ export class SchematicMode implements Mode {
         id: "draw",
         label: "Desenho e importação",
         groups: [
-          [b("import", "Importar desenho", () => this.importDialog(), false, "DXF, SVG, PDF (editáveis) ou imagem (para decalcar). DWG, Revit e SolidWorks: exporte primeiro para DXF ou PDF")],
+          [b("import", "Importar desenho", () => this.importDialog(), false, "DWG (2000 a 2018, exceto 2007), DXF, SVG, PDF (editáveis) ou imagem (para decalcar). Revit e SolidWorks: exporte primeiro para DXF ou PDF")],
           [
             b("line", "Linha (L)", () => this.setTool("line"), this.tool === "line", "Linha ou polilinha; agarra a pontas, meios e centros; Shift = ortogonal"),
             b("rect", "Retângulo", () => this.setTool("rect"), this.tool === "rect"),

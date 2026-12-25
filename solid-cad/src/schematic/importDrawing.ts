@@ -4,6 +4,7 @@
 
 import type { SchLayer, SchShape, SchUnderlay, Vec2 } from "../core/types.ts";
 import { flipY, readDxf } from "./dxf.ts";
+import { dwgToDxf } from "./dwg.ts";
 import { type Mat, apply, matScale, mul, scaleM, shapesBox, transformShape, translateM } from "./geom2d.ts";
 import { readSvg } from "./svgImport.ts";
 
@@ -26,7 +27,6 @@ export interface ImportedDrawing {
 export const MAX_SHAPES = 60000;
 
 const CLOSED: Record<string, string> = {
-  dwg: "O DWG é o formato fechado do AutoCAD. No AutoCAD (ou no visualizador gratuito DWG TrueView / ODA File Converter) guarde como DXF (Guardar como → DXF) ou imprima para PDF, e importe esse ficheiro.",
   dwf: "O DWF é um formato de publicação da Autodesk. Exporte do programa original para DXF ou PDF.",
   dgn: "O DGN (MicroStation) é fechado. Exporte para DXF ou PDF no MicroStation.",
   rvt: "Os ficheiros do Revit (.rvt) só abrem no Revit. Para o desenho: Ficheiro → Exportar → Formatos CAD → DXF, ou imprima a folha para PDF, e importe esse ficheiro. Para o 3D: Exportar → IFC e traga o IFC em Biblioteca → A minha biblioteca.",
@@ -77,7 +77,7 @@ export async function importDrawingFile(file: File): Promise<ImportedDrawing> {
     if (!headTxt.startsWith("%PDF")) throw new Error("Este ficheiro .ai não tem compatibilidade PDF. No Illustrator, guarde com «Criar ficheiro compatível com PDF» ou exporte SVG/PDF.");
     return readPdf(buf);
   }
-  if (headTxt.startsWith("AC10")) throw new Error(CLOSED.dwg);
+  if (/^AC\d{4}/.test(headTxt)) return fromDwg(new Uint8Array(buf));
   if (CLOSED[ext]) throw new Error(CLOSED[ext]);
   if (IMAGE.includes(ext)) return readImage(file);
   if (ext === "svgz" || (head[0] === 0x1f && head[1] === 0x8b)) {
@@ -91,6 +91,13 @@ export async function importDrawingFile(file: File): Promise<ImportedDrawing> {
   if (ext === "dxf" || /^\s*0\s*\r?\n\s*SECTION/.test(text)) return fromDxf(text);
   if (/^image\/(png|jpe?g|gif|webp|bmp|avif)/.test(file.type)) return readImage(file);
   throw new Error(`Formato .${ext || "?"} não reconhecido. Formatos que se editam: DXF, SVG, PDF; imagens (PNG, JPG…) ficam por baixo para decalcar.`);
+}
+
+/** DWG: lido pelo leitor próprio, convertido em DXF e importado como tal. */
+export function fromDwg(b: Uint8Array): ImportedDrawing {
+  const r = dwgToDxf(b);
+  const imp = fromDxf(r.dxf);
+  return { ...imp, warnings: [...r.warnings, ...imp.warnings], summary: imp.summary.replace(/^DXF/, `DWG ${r.year}`) };
 }
 
 export function fromDxf(text: string): ImportedDrawing {

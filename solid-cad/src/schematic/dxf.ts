@@ -30,6 +30,9 @@ export function aciColor(i: number): string {
   return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * dark).toString(16).padStart(2, "0")).join("");
 }
 
+/** Cor verdadeira (código 420: 0xRRGGBB). */
+const trueColor = (v: number) => "#" + (v & 0xffffff).toString(16).padStart(6, "0");
+
 const DASHES: Record<string, string> = { DASHED: "2 1", HIDDEN: "1 0.6", CENTER: "4 1 1 1", PHANTOM: "5 1 1 1 1 1", DOT: "0.2 0.8", DASHDOT: "2 0.8 0.2 0.8", DIVIDE: "3 1 0.2 1 0.2 1", BORDER: "3 1 3 1 0.2 1" };
 const dashOf = (lt: string | undefined) => {
   if (!lt) return undefined;
@@ -202,7 +205,8 @@ export function readDxf(text: string): DxfResult {
         if (!name) continue;
         const c = num(e, 62, 7);
         const flags = num(e, 70, 0);
-        layers.set(name, { name, color: aciColor(c || 7), visible: c >= 0 && !(flags & 1), locked: flags & 4 ? true : undefined });
+        const tcl = e.g.find((p) => p[0] === 420);
+        layers.set(name, { name, color: tcl ? trueColor(Number(tcl[1])) : aciColor(c || 7), visible: c >= 0 && !(flags & 1), locked: flags & 4 ? true : undefined });
       }
   const layerLt = new Map<string, string>();
   if (tb) for (const e of entities(ps, tb[0], tb[1])) if (e.type === "LAYER") layerLt.set(val(e, 2).trim(), val(e, 6).trim());
@@ -236,7 +240,8 @@ export function readDxf(text: string): DxfResult {
       if (layer === "0" && inhLayer) layer = inhLayer;
       ensureLayer(layer);
       const ci = num(e, 62, 256);
-      const color = ci === 0 ? (inhColor ?? undefined) : ci === 256 ? (inhLayer && val(e, 8, "0").trim() === "0" ? (inhColor ?? undefined) : undefined) : aciColor(ci);
+      const tce = e.g.find((p) => p[0] === 420);
+      const color = tce && ci !== 0 && ci !== 256 ? trueColor(Number(tce[1])) : ci === 0 ? (inhColor ?? undefined) : ci === 256 ? (inhLayer && val(e, 8, "0").trim() === "0" ? (inhColor ?? undefined) : undefined) : aciColor(ci);
       const dash = dashOf(val(e, 6).trim() || (val(e, 6) === "" ? layerLt.get(layer) : undefined));
       const base = { layer, ...(color ? { color } : {}), ...(dash ? { dash } : {}) };
       const P = (x: number, y: number): Vec2 => apply(m, [x, y]);
