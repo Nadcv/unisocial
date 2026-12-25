@@ -1,6 +1,7 @@
 import "./style.css";
 import { tidyPanel } from "./ui/panelTidy.ts";
 import { getOutLang, OUT_LANGS, setOutLang, type OutLang } from "./ui/outLang.ts";
+import { getUiLang, installUiLang, setUiLang, UI_LANGS, type UiLang } from "./ui/uiLang.ts";
 import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
 import { CANCELLED, Kernel } from "./kernel/client.ts";
 import type { BuildReply } from "./kernel/protocol.ts";
@@ -227,7 +228,12 @@ class App implements AppCtx {
       { class: "qlang", title: "Idioma dos PDF e impressões (todos os documentos)", onchange: (e: Event) => (setOutLang((e.target as HTMLSelectElement).value as OutLang), toast(`PDF e impressões em ${OUT_LANGS.find((x) => x[0] === getOutLang())![1]}.`)) },
       ...OUT_LANGS.map(([k, n]) => h("option", { value: k, selected: k === getOutLang(), title: n }, `PDF ${k.toUpperCase()}`)),
     );
-    tb.append(main, tabs, h("div", { class: "tb-end" }, langSel, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18))));
+    const uiSel = h(
+      "select",
+      { class: "qlang", title: "Língua da interface", onchange: (e: Event) => setUiLang((e.target as HTMLSelectElement).value as UiLang) },
+      ...UI_LANGS.map(([k, n]) => h("option", { value: k, selected: k === getUiLang(), title: n }, `🌐 ${n}`)),
+    );
+    tb.append(main, tabs, h("div", { class: "tb-end" }, uiSel, langSel, h("button", { class: "qbtn", title: "Ajuda", onclick: () => this.help() }, icon("help", 18))));
     // no telemóvel, o documento aberto fica à vista na fila dos separadores
     requestAnimationFrame(() => tabs.querySelector(".doctab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }
@@ -951,6 +957,7 @@ class App implements AppCtx {
   }
 }
 
+installUiLang();
 const app = new App();
 
 // largar ficheiros STEP/ZIP em qualquer sítio da janela: vão para "A minha biblioteca"
