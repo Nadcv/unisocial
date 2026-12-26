@@ -7,6 +7,7 @@ import { UI_DICT_2 } from "./uiDict2.ts";
 import { UI_DICT_3 } from "./uiDict3.ts";
 import { UI_DICT_4 } from "./uiDict4.ts";
 import { UI_DICT_5 } from "./uiDict5.ts";
+import { UI_DICT_6 } from "./uiDict6.ts";
 
 export type UiLang = "pt" | "en" | "fr" | "es";
 export const UI_LANGS: [UiLang, string][] = [
@@ -38,7 +39,7 @@ function load() {
   if (exact) return;
   exact = new Map();
   folded = new Map();
-  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5].join("\n").split("\n")) {
+  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5, UI_DICT_6].join("\n").split("\n")) {
     const p = line.split("|");
     if (p.length !== 4 || !p[0].trim()) continue;
     // os espaços finais contam nos prefixos («Erro no kernel: »)
@@ -63,7 +64,7 @@ export function translateUi(s: string, lang: UiLang = getUiLang()): string {
   load();
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s)!;
   const core = m[2];
-  if (!core || core.length > 200 || !/\p{L}/u.test(core)) return s;
+  if (!core || core.length > 500 || !/\p{L}/u.test(core)) return s;
   const hit = exact!.get(core) ?? folded!.get(fold(core));
   if (hit) return m[1] + hit[lang] + m[3];
   // «Nome:» → tradução de «Nome» com os dois pontos de cada língua

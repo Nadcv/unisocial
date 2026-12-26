@@ -1,6 +1,7 @@
 import "./style.css";
 import { tidyPanel } from "./ui/panelTidy.ts";
 import { getOutLang, OUT_LANGS, setOutLang, type OutLang } from "./ui/outLang.ts";
+import { offerFirstTour, tourList, type TourCtx } from "./ui/tour.ts";
 import { getUiLang, installUiLang, setUiLang, UI_LANGS, type UiLang } from "./ui/uiLang.ts";
 import { Store, newAssembly, newDrawing, newPart } from "./core/store.ts";
 import { CANCELLED, Kernel } from "./kernel/client.ts";
@@ -842,11 +843,32 @@ class App implements AppCtx {
     a.click();
   }
 
+  /** O que o tutorial interativo lê do projeto. */
+  tourCtx(): TourCtx {
+    const active = () => this.store.project.docs.find((d) => d.id === this.store.project.activeId);
+    return {
+      activeKind: () => active()?.kind,
+      featureTypes: () => {
+        const d = active();
+        return d?.kind === "part" ? d.features.map((f) => f.type) : [];
+      },
+      schematicCounts: () => {
+        const d = active();
+        return d?.kind === "schematic" ? { symbols: d.symbols.length, wires: d.wires.length } : { symbols: 0, wires: 0 };
+      },
+      docCount: () => this.store.project.docs.length,
+      project: () => this.store.project,
+    };
+  }
+
   private help() {
     const body = h(
       "div",
       { style: "line-height:1.5;max-width:560px" },
-      h("h3", { style: "margin-top:0" }, "Como trabalhar"),
+      h("h3", { style: "margin-top:0" }, "Tutorial interativo"),
+      h("p", { style: "margin:0 0 8px" }, "Percursos guiados: o programa destaca cada botão e avança quando faz a ação."),
+      tourList(this.tourCtx(), () => document.querySelector(".modal-back")?.remove()),
+      h("h3", {}, "Como trabalhar"),
       h("ol", {},
         h("li", {}, "Separador ", h("b", {}, "Esboço"), " → ", h("b", {}, "Esboço"), ": escolha um plano (Frente, Topo, Direita) ou uma face plana."),
         h("li", {}, "Desenhe com Linha, Retângulo, Círculo… As relações horizontais/verticais e coincidentes são criadas sozinhas."),
@@ -978,6 +1000,7 @@ app.store.restore();
 if (!localStorage.getItem("solidcad.visited")) {
   localStorage.setItem("solidcad.visited", "1");
   if (app.store.parts.length === 1 && app.store.parts[0].features.length === 0) app.store.replace(exampleProject());
+  if (!navigator.webdriver) setTimeout(() => offerFirstTour(app.tourCtx()), 1500);
 }
 
 startUpdater();
