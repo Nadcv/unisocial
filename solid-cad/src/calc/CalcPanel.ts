@@ -93,6 +93,7 @@ import { pvDesign } from "./pvDesign.ts";
 import { candidates, compareRuns, optimize } from "./optimize.ts";
 import { checkRef, refsFor } from "./references.ts";
 import { EE_ADV_CALCS } from "./eeAdv.ts";
+import { allLangs } from "../ui/uiLang.ts";
 
 export const ALL_CALCS: Calc[] = ([...ELECTRIC_CALCS, ...RESIDENTIAL_CALCS, ...RESIDENTIAL2_CALCS, ...SERVICE_CALCS, ...REFRIG_TOOL_CALCS, femCalc, fabCost, ...WIRING_CALCS, ...TELECOM_CALCS, ...COVERAGE_CALCS, ...ITED_CALCS, ...MECHANIC_CALCS, oscilloscope, circuitSim, pcbDesign, ...EE_ADV_CALCS, ...ELECTRONIC_CALCS, ...PLUMBING_CALCS, ...CIRCUIT_CALCS, ...POWER_CALCS, ...LINES_CALCS, ...OVERHEAD_CALCS, ...MACHINE_CALCS, pvDesign, ...SOLAR_HOURLY_CALCS, ...SUBPROT_TRAY_CALCS, ...PLANT_CALCS, ...PHYS_CALCS, ...CHEM_CALCS, graphCalc, exercisesCalc, ...QUANT_CALCS, ...MATH_CALCS, ...MECH_ADV_CALCS, ...COMP_CALCS, ...PETRO_CALCS, ...FORMULARY_CALCS, ...RESOURCE_CALCS, ...CONVERSION_CALCS, ...CONNECTOR_CALCS, ...MOTOR_CALCS, ...COMPRESSOR_CALCS, ...WINDING_CALCS, ...TRANSFORMER_CALCS, ...STANDARD_CALCS, ...PT_CALCS, ...REFRIG_ADV_CALCS, ...ELEC146_CALCS, ...PT_DOC_CALCS, ...STRUCT_CALCS, ...PLC_CALCS, ...HVAC_CALCS, ...MISC146_CALCS, ...REFRIG147_CALCS, ...AUTO147_CALCS, ...SEISMIC148_CALCS, ...PUMP148_CALCS, ...AUTO148_CALCS, ...REN148_CALCS, ...LIGHT149_CALCS, ...ACOU149_CALCS, ...GAS149_CALCS, ...OHS149_CALCS, ...FIRE149_CALCS, ...CIVIL150_CALCS, ...GEO150_CALCS, ...TOPO150_CALCS, ...RIVER150_CALCS, ...THERMO152_CALCS, ...MAT152_CALCS, ...QUAL152_CALCS, ...ENV152_CALCS] as Calc[]).map((c) => (REN_MOVE[c.id] ? { ...c, area: "ren" as Area, group: REN_MOVE[c.id] } : MOVE149[c.id] ? { ...c, area: MOVE149[c.id][0], group: MOVE149[c.id][1] } : c)).map(stdWrap);
 
@@ -574,7 +575,7 @@ export function openCalcs(area: Area = "elec", calcId?: string) {
     if (q) {
       const words = q.split(/\s+/);
       const hits = ALL_CALCS.filter((c) => {
-        const t = norm(`${c.name} ${c.desc} ${c.keywords ?? ""} ${c.group ?? ""} ${AREAS.find(([k]) => k === c.area)?.[1]}`);
+        const t = norm(`${allLangs(c.name)} ${c.desc} ${c.keywords ?? ""} ${allLangs(c.group ?? "")} ${allLangs(AREAS.find(([k]) => k === c.area)?.[1] ?? "")}`);
         return words.every((w) => t.includes(w));
       });
       if (!hits.length) list.append(h("p", { class: "muted" }, "Nada encontrado."));

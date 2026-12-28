@@ -43,6 +43,7 @@ import { schematicExamples } from "./examples.ts";
 import { crossRefs, pageOf, projectBom, schematicSheets, terminalList } from "./xref.ts";
 import { bomRows, type DocGetter } from "../piping/assemblyItems.ts";
 import type { AssemblyDoc } from "../core/types.ts";
+import { allLangs } from "../ui/uiLang.ts";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
@@ -1776,7 +1777,7 @@ export class SchematicMode implements Mode {
     const fill = () => {
       list.innerHTML = "";
       const words = fold(this.search).split(/\s+/).filter(Boolean);
-      const items = SYMBOLS.filter((s) => (words.length ? words.every((wd) => fold(`${s.name} ${s.keywords} ${s.group} ${s.prefix}`).includes(wd)) : s.disc === this.disc));
+      const items = SYMBOLS.filter((s) => (words.length ? words.every((wd) => fold(`${allLangs(s.name)} ${s.keywords} ${allLangs(s.group)} ${s.prefix}`).includes(wd)) : s.disc === this.disc));
       const groups = new Map<string, SymbolDef[]>();
       for (const s of items) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
       for (const [g, defs] of groups) {
@@ -2754,7 +2755,7 @@ export class SchematicMode implements Mode {
     const draw = () => {
       list.innerHTML = "";
       const words = fold(q).split(/\s+/).filter(Boolean);
-      const found = SYMBOLS.filter((x) => !x.annot && x.pins.length && (words.length ? words.every((wd) => fold(`${x.name} ${x.keywords} ${x.group} ${x.prefix}`).includes(wd)) : x.disc === this.disc)).slice(0, 120);
+      const found = SYMBOLS.filter((x) => !x.annot && x.pins.length && (words.length ? words.every((wd) => fold(`${allLangs(x.name)} ${x.keywords} ${allLangs(x.group)} ${x.prefix}`).includes(wd)) : x.disc === this.disc)).slice(0, 120);
       for (const x of found)
         list.append(
           h(

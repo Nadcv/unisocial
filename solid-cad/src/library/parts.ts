@@ -10,6 +10,10 @@ export const getLang = (): Lang => {
   try {
     const v = localStorage.getItem(LANG_KEY);
     if (v === "pt" || v === "en" || v === "es") return v;
+    // sem escolha própria: segue a língua da interface (o francês usa os nomes em inglês)
+    const ui = localStorage.getItem("solidcad.uiLang");
+    if (ui === "en" || ui === "fr") return "en";
+    if (ui === "es") return "es";
   } catch {
     /* sem localStorage */
   }

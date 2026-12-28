@@ -8,6 +8,12 @@ import { UI_DICT_3 } from "./uiDict3.ts";
 import { UI_DICT_4 } from "./uiDict4.ts";
 import { UI_DICT_5 } from "./uiDict5.ts";
 import { UI_DICT_6 } from "./uiDict6.ts";
+import { UI_DICT_7 } from "./uiDict7.ts";
+import { UI_DICT_8 } from "./uiDict8.ts";
+import { UI_DICT_9 } from "./uiDict9.ts";
+import { UI_DICT_10 } from "./uiDict10.ts";
+import { UI_DICT_11 } from "./uiDict11.ts";
+import { UI_DICT_12 } from "./uiDict12.ts";
 
 export type UiLang = "pt" | "en" | "fr" | "es";
 export const UI_LANGS: [UiLang, string][] = [
@@ -39,7 +45,7 @@ function load() {
   if (exact) return;
   exact = new Map();
   folded = new Map();
-  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5, UI_DICT_6].join("\n").split("\n")) {
+  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5, UI_DICT_6, UI_DICT_7, UI_DICT_8, UI_DICT_9, UI_DICT_10, UI_DICT_11, UI_DICT_12].join("\n").split("\n")) {
     const p = line.split("|");
     if (p.length !== 4 || !p[0].trim()) continue;
     // os espaços finais contam nos prefixos («Erro no kernel: »)
@@ -174,8 +180,16 @@ export function installUiLang(lang: UiLang = getUiLang()) {
 export function setUiLang(l: UiLang) {
   try {
     globalThis.localStorage?.setItem(KEY, l);
+    // a biblioteca 3D passa a seguir a nova língua da interface
+    globalThis.localStorage?.removeItem("solidcad.libLang");
   } catch {
     /* sem armazenamento */
   }
   installUiLang(l);
+}
+
+/** O texto em português seguido das traduções nas outras línguas (para pesquisar em qualquer língua). */
+export function allLangs(s: string): string {
+  if (!s) return "";
+  return [s, ...UI_LANGS.filter(([l]) => l !== "pt").map(([l]) => translateUi(s, l))].join(" ");
 }
