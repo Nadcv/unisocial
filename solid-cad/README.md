@@ -409,6 +409,19 @@ Nova peça na biblioteca, **Poste / torre de linha elétrica**:
 
 **1.159** — **Línguas, terceira fase: resultados dos cálculos**: os nomes das linhas dos resultados, o resultado principal, os títulos dos passos do cálculo e os títulos e cabeçalhos das tabelas passam a aparecer em inglês, francês e espanhol (cerca de 3000 textos novos). O tradutor da interface ganhou modelos com números: um texto como «Perda de inserção a 100 MHz» é traduzido seja qual for o valor. O texto de exemplo da pesquisa dos cálculos também muda de língua. Ficam em português, por agora, a descrição curta de cada cálculo, as opções das listas, as mensagens das verificações e as notas por baixo dos campos.
 
+**1.160** — **CNC com comandos novos**:
+- **Simulação do corte:** a ferramenta percorre o programa em animação e o material removido aparece com a largura da fresa e cor pela profundidade. Há barra de tempo, velocidade de 1× a 500× e a linha do G-code em curso.
+- **Verificação do G-code**, feita automaticamente e também em qualquer ficheiro .nc aberto com «Simular G-code»: rápidos dentro do material, cortes fora da chapa ou da mesa, colisões com grampos, avanço a zero, fuso parado, arcos inválidos, corte na mesa de sacrifício e falta de M30.
+- **Entradas e saídas em arco ou em reta** do lado do desperdício, descida em rampa ou em hélice, e início de cada contorno num canto vivo.
+- **Bolsos:** desbaste em espiral a partir do contorno e passagens em ziguezague ligadas sem levantar a fresa.
+- **Acabamento:** sobre-espessura com passagem de acabamento em separado e limpeza dos restos com uma fresa mais pequena.
+- **Fresa em V:** gravação com profundidade variável e chanfro nas arestas.
+- **Várias ferramentas num só programa:** troca automática (T… M6) ou manual (pausa M0), uma broca por diâmetro e tabela de ferramentas.
+- **Furação e roscas:** fresagem helicoidal de furos grandes, roscas métricas fresadas nos furos de furação e padrões de furos em grelha e em círculo.
+- **Laser e plasma:** corte por zonas sem passar por cima de peças cortadas, furos pequenos com avanço e entrada próprios, e corte partilhado entre peças encostadas.
+- **Calculadora de corte** (também nos cálculos, em Mecânica): rotação, avanço com adelgaçamento da apara, potência e binário no fuso, com um botão para aplicar à máquina.
+- **Folha de preparação** para o operador, para imprimir ou guardar em PDF, com ferramentas, operações e tempos.
+
 - **Quadro elétrico (vista frontal)** (separador Esquema → Quadro): os aparelhos do esquema aparecem à escala nas **calhas DIN** da placa de montagem — seccionadores, DST, porta-fusíveis, diferenciais, disjuntores, disjuntores-motor, contactores, relés, modulares, instrumentos, fontes, transformadores, variadores e **réguas de bornes** — com **calhas ranhuradas**, cotas e a **porta** com botões, emergência, sinalizadores (com a sua cor), seletores e controlador; armários normalizados (300×300 a 1200×1800) com **Ajustar armário**, ordem e fila de cada aparelho à escolha, aparelhos no campo, avisos de espaço, reserva e profundidade, material do quadro (armário, placa, calha DIN, calha ranhurada, furação da porta) e **nova folha com o desenho** editável (e DXF). Cada aparelho tem largura × altura × profundidade, para a futura vista 3D. **Bornes** de fase L, neutro N, terra PE, **duplo** (dois níveis), **quádruplo** (4 ligações), de **três níveis L/N/PE**, fusível e seccionável, com **cor à escolha** (cinzento, azul, verde-amarelo, vermelho, preto, castanho, laranja…) no painel do símbolo e no esquema.
 - **Instalação elétrica residencial** (Cálculos → Elétrica BT → Instalação residencial):
   - **Tomadas e iluminação por compartimento**: n.º mínimo de tomadas e de pontos de luz, potências (VA) e divisão em circuitos. Regras da NBR 5410 e prática RTIEBT.

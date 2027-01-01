@@ -4,10 +4,14 @@
 import type { PartDoc, Vec2, ViewDir } from "../core/types.ts";
 import type { AppCtx } from "../ui/context.ts";
 import { download, h, modal, toast } from "../ui/dom.ts";
-import { checkField, group, numField, selectField } from "../ui/forms.ts";
+import { checkField, group, numField, selectField, textField } from "../ui/forms.ts";
 import { fmt } from "../core/math.ts";
 import { flatInput } from "../sheet/SheetPanel.ts";
-import { DEFAULT_CAM, MACHINES, ROUTER_MATERIALS, bounds, contoursFromPaths, contoursToPaths, cutDwg, cutSvg, dxf, gcode, nest, originShift, toolpaths, type CamOptions, type Contour, type Machine, type NestItem, type PocketInput } from "./cam.ts";
+import { DEFAULT_CAM, DEFAULT_PATTERN, MACHINES, ROUTER_MATERIALS, THREADS, bounds, contoursFromPaths, contoursToPaths, cutDwg, cutSvg, dxf, gcode, nest, originShift, toolpaths, type CamOptions, type Contour, type HolePattern, type Machine, type NestItem, type PocketInput } from "./cam.ts";
+import { parseGcode, verifyProgram } from "./gsim.ts";
+import { CUT_MATERIALS, cuttingData } from "./cutdata.ts";
+import { issuesList, loadVerify, openGcodeFile, saveVerify, simView, verifyOptsOf } from "./SimView.ts";
+import { esc, htmlTable, kv, printHtml } from "../ui/report.ts";
 
 const KEY = "solidcad.cam";
 type DirChoice = "auto" | Exclude<ViewDir, "iso">;
@@ -47,6 +51,15 @@ export function autoDir(bbox: [number[], number[]] | undefined): Exclude<ViewDir
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "_").trim() || "peca";
 
+function patternFields(p: HolePattern, set: (p: HolePattern) => void): HTMLElement[] {
+  const f = (label: string, k: keyof HolePattern, unit = "mm", step = 1) => numField(label, p[k] as number, (v) => set({ ...p, [k]: v }), { unit, step });
+  const out = [f("Diâmetro dos furos", "d", "mm", 0.5), f(p.kind === "grid" ? "X do primeiro furo" : "X do centro", "x0"), f(p.kind === "grid" ? "Y do primeiro furo" : "Y do centro", "y0")];
+  if (p.kind === "grid") out.push(f("Colunas", "nx", ""), f("Linhas", "ny", ""), f("Entre colunas", "dx"), f("Entre linhas", "dy"));
+  else out.push(f("N.º de furos", "n", ""), f("Raio", "r"), f("Ângulo do primeiro furo", "a0", "°", 5));
+  out.push(h("div", { class: "cnc-note" }, "Coordenadas a partir da origem X0 Y0 escolhida. Furos até ao Ø de furação são furados; maiores, fresados em hélice."));
+  return out;
+}
+
 /** Planificação já conhecida (chapa dobrada): contornos em SVG e linhas de dobra. */
 export interface FlatInput {
   paths: string[];
@@ -69,6 +82,10 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
   let section = false;
   let loading = false;
   let depthTouched = false;
+  let simMode = false;
+  let lastIssues: ReturnType<typeof verifyProgram> = [];
+  const vs = loadVerify();
+  const cutCalc = { mat: "mdf", z: 2, nMax: 24000, aePct: 100 };
 
   const bbox = ctx.cachedBuild(part.id)?.props?.bbox as [number[], number[]] | undefined;
   const save = () => {
@@ -174,9 +191,104 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
           pockets.length > 0 && checkField(`Maquinar ${pockets.length} bolso(s) / rebaixo(s) (${pockets.map((p) => fmt(p.depth, 1) + " mm").join(", ")})`, usePockets, (v) => ((usePockets = v), update())),
           pockets.length > 0 && numField("Passo lateral do desbaste", Math.round(o.stepover * 100), (v) => set("stepover", Math.min(0.9, Math.max(0.1, v / 100))), { unit: "% da fresa", min: 10, step: 5 }),
         ),
+      group(
+        "Entradas e saídas",
+        selectField("Entrada / saída do contorno", o.lead, [["none", "Sem (direta)"], ["arc", "Em arco tangente"], ["line", "Em reta"]], (v) => set("lead", v, true)),
+        o.lead !== "none" && numField("Raio / comprimento da entrada", o.leadR, (v) => set("leadR", v), { unit: "mm", min: 0.1, step: 0.5 }),
+        mill && selectField("Descida a cada passagem", o.entry, [["plunge", "Mergulho a direito"], ["ramp", "Rampa ao longo do percurso"], ["helix", "Hélice (bolsos) / rampa"]], (v) => set("entry", v, true)),
+        mill && o.entry !== "plunge" && numField("Ângulo da rampa / hélice", o.rampAngle, (v) => set("rampAngle", v), { unit: "°", min: 1, step: 0.5 }),
+        checkField("Começar num canto vivo (ou a meio do lado mais comprido)", o.autoStart, (v) => set("autoStart", v)),
+      ),
+      mill &&
+        group(
+          "Estratégias e acabamento",
+          pockets.length > 0 && selectField("Desbaste dos bolsos", o.pocketStyle, [["zigzag", "Ziguezague"], ["offset", "Espiral a partir do contorno"], ["vcarve", "Gravação em V (profundidade variável)"]], (v) => set("pocketStyle", v, true)),
+          pockets.length > 0 && o.pocketStyle === "zigzag" && checkField("Ligar as passagens sem levantar a fresa", o.linkPasses, (v) => set("linkPasses", v)),
+          numField("Sobre-espessura para acabamento", o.finishAllow, (v) => set("finishAllow", Math.max(0, v), true), { unit: "mm", min: 0, step: 0.1 }),
+          o.finishAllow > 0 && numField("Avanço do acabamento", o.finishFeed, (v) => set("finishFeed", v), { unit: "%", min: 5, step: 5 }),
+          o.finishAllow > 0 && checkField("Acabamento numa só passagem à profundidade total", o.finishOnePass, (v) => set("finishOnePass", v)),
+          numField("Fresa para os restos (cantos; 0 = sem)", o.restTool, (v) => set("restTool", Math.max(0, v)), { unit: "mm", min: 0, step: 0.5 }),
+        ),
+      mill &&
+        group(
+          "Fresa em V: chanfro e gravação",
+          numField("Chanfro nas arestas de cima (0 = sem)", o.chamfer, (v) => set("chamfer", Math.max(0, v), true), { unit: "mm", min: 0, step: 0.5 }),
+          (o.chamfer > 0 || o.pocketStyle === "vcarve") && numField("Ângulo da fresa em V", o.vAngle, (v) => set("vAngle", v), { unit: "°", min: 10, step: 5 }),
+          (o.chamfer > 0 || o.pocketStyle === "vcarve") && numField("Diâmetro da fresa em V", o.vTool, (v) => set("vTool", v), { unit: "mm", min: 0.5, step: 0.5 }),
+          o.pocketStyle === "vcarve" && numField("Profundidade máxima da gravação", o.vMaxDepth, (v) => set("vMaxDepth", v), { unit: "mm", min: 0.1, step: 0.5 }),
+          o.pocketStyle === "vcarve" && numField("Passo da gravação", o.vStep, (v) => set("vStep", v), { unit: "mm", min: 0.05, step: 0.05 }),
+        ),
+      mill &&
+        group(
+          "Furos grandes, roscas e brocas",
+          selectField("Furos redondos maiores", o.holeBig, [["contour", "Fresar o contorno"], ["helix", "Fresagem helicoidal (G2/G3 com Z)"]], (v) => set("holeBig", v)),
+          checkField(`Fresar roscas métricas nos furos de furação (${THREADS.slice(2, 8).map((t) => `${t[0]} Ø${String(t[3]).replace(".", ",")}`).join(", ")}…)`, o.thread, (v) => set("thread", v, true)),
+          o.thread && numField("Diâmetro da fresa de roscar", o.threadTool, (v) => set("threadTool", v), { unit: "mm", min: 0.5, step: 0.5 }),
+          checkField("Uma broca por diâmetro (troca de ferramenta)", o.drillBits, (v) => set("drillBits", v)),
+          selectField("Troca de ferramenta", o.toolChange, [["atc", "Automática (T… M6)"], ["manual", "Manual (pausa M0)"]], (v) => set("toolChange", v)),
+        ),
+      group(
+        "Padrão de furos",
+        selectField("Padrão", o.pattern?.kind ?? "none", [["none", "Sem"], ["grid", "Grelha"], ["circle", "Círculo"]], (v) => set("pattern", { ...(o.pattern ?? DEFAULT_PATTERN), kind: v } as HolePattern, true)),
+        ...(o.pattern && o.pattern.kind !== "none" ? patternFields(o.pattern, (pt) => set("pattern", pt)) : []),
+      ),
+      !mill &&
+        group(
+          "Corte térmico",
+          checkField("Cortar por zonas (peça a peça, sem passar por cima do que já foi cortado)", o.thermalOrder, (v) => set("thermalOrder", v)),
+          numField("Furos pequenos até Ø (parâmetros próprios; 0 = sem)", o.smallHole, (v) => set("smallHole", Math.max(0, v), true), { unit: "mm", min: 0, step: 1 }),
+          o.smallHole > 0 && numField("Avanço nos furos pequenos", o.smallHoleFeed, (v) => set("smallHoleFeed", v), { unit: "%", min: 5, step: 5 }),
+          checkField("Corte partilhado entre peças encostadas (afastamento = largura de corte)", o.commonLine, (v) => set("commonLine", v)),
+        ),
+      mill && cutCalcGroup(),
+      group(
+        "Mesa, grampos e verificação",
+        checkField("Verificar a área útil da mesa", vs.useTable, (v) => ((vs.useTable = v), saveVerify(vs), renderOpts(), update())),
+        vs.useTable && numField("Mesa X", vs.tableW, (v) => ((vs.tableW = v), saveVerify(vs), update()), { unit: "mm", min: 10, step: 10 }),
+        vs.useTable && numField("Mesa Y", vs.tableH, (v) => ((vs.tableH = v), saveVerify(vs), update()), { unit: "mm", min: 10, step: 10 }),
+        textField("Grampos: x, y, largura, comprimento (separados por ;)", vs.clamps, (v) => ((vs.clamps = v), saveVerify(vs), update())),
+        numField("Altura dos grampos acima do material", vs.clampH, (v) => ((vs.clampH = v), saveVerify(vs), update()), { unit: "mm", min: 0 }),
+        numField("Avanço máximo da máquina", vs.maxFeed, (v) => ((vs.maxFeed = v), saveVerify(vs), update()), { unit: "mm/min", min: 0, step: 500 }),
+      ),
       group("Outros", checkField("Cortar também linhas abertas (gravação)", o.openPaths, (v) => set("openPaths", v))),
     ];
     optsCol.append(...parts.filter((x): x is HTMLElement => !!x));
+  }
+
+  function cutCalcGroup() {
+    const res = h("div", { class: "cnc-note" });
+    const calc = () => {
+      const ap = Math.min(o.stepdown, o.depth);
+      const r = cuttingData({ mat: cutCalc.mat, D: o.tool, z: cutCalc.z, ap, ae: (o.tool * cutCalc.aePct) / 100, nMax: cutCalc.nMax });
+      res.textContent = `${Math.round(r.n)} rpm · avanço ${Math.round(r.vf)} mm/min · penetração ${Math.round(r.plunge)} mm/min · fz ${fmt(r.fzAdj, 3)} mm · apara ${fmt(r.Q, 1)} cm³/min · potência ${fmt(r.Pc, 2)} kW · binário ${fmt(r.Mc, 2)} N·m${r.limited ? " (rotação limitada pelo fuso)" : ""}`;
+      return r;
+    };
+    const g = group(
+      "Calculadora de corte",
+      selectField("Material", cutCalc.mat, CUT_MATERIALS.map((m) => [m.id, m.name] as [string, string]), (v) => ((cutCalc.mat = v), calc())),
+      numField("N.º de navalhas", cutCalc.z, (v) => ((cutCalc.z = Math.max(1, Math.round(v))), calc()), { min: 1 }),
+      numField("Rotação máxima do fuso", cutCalc.nMax, (v) => ((cutCalc.nMax = v), calc()), { unit: "rpm", min: 1000, step: 1000 }),
+      numField("Largura de passagem", cutCalc.aePct, (v) => ((cutCalc.aePct = Math.min(100, Math.max(1, v))), calc()), { unit: "% da fresa", min: 1, step: 5 }),
+      res,
+      h(
+        "button",
+        {
+          class: "btn",
+          onclick: () => {
+            const r = calc();
+            const m = CUT_MATERIALS.find((x) => x.id === cutCalc.mat)!;
+            Object.assign(o, { rpm: Math.round(r.n / 100) * 100, feed: Math.round(r.vf / 10) * 10, plunge: Math.round(r.plunge / 10) * 10, stepdown: Math.max(0.1, Math.round(o.tool * m.apD * 10) / 10) });
+            save();
+            renderOpts();
+            update();
+            toast("Rotação, avanços e passagem aplicados", "ok");
+          },
+        },
+        "Aplicar à máquina",
+      ),
+    );
+    calc();
+    return g;
   }
 
   function current() {
@@ -194,7 +306,17 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
       preview.append(h("div", { class: "cnc-msg" }, "Sem contorno nesta direção. Experimente outra direção de corte."));
       return;
     }
-    const { tps, g } = current();
+    const { tps, g, shift } = current();
+    const prog = parseGcode(g.code);
+    const toolR: Record<number, number> = {};
+    for (const t of g.tools) toolR[t.t] = t.kind === "vbit" ? Math.max(0.2, t.d / 4) : t.d / 2;
+    if (!g.tools.length) toolR[1] = Math.max(0.05, o.tool / 2);
+    const issues = verifyProgram(prog, verifyOptsOf(vs, { thickness: o.machine === "router" ? o.depth : 0, toolR, mill: o.machine === "router", sheet: flat?.sheet ? [0, 0, flat.sheet[0], flat.sheet[1]] : undefined }));
+    lastIssues = issues;
+    if (simMode) {
+      const outline = closed.map((c) => c.pts.map((p) => [p[0] + shift[0], p[1] + shift[1]] as [number, number]));
+      preview.append(simView(prog, { toolR, thickness: Math.max(o.depth, thickness), outline, sheet: flat?.sheet ? [0, 0, flat.sheet[0], flat.sheet[1]] : undefined, clamps: verifyOptsOf(vs, {}).clamps }));
+    }
     // ---------- pré-visualização
     const all = [...contours, ...tps];
     const [[x0, y0], [x1, y1]] = bounds(all);
@@ -229,14 +351,29 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
         here = t.pts[0];
         return;
       }
+      if (t.kind === "helix" || t.kind === "thread") {
+        const [cx, cy] = sx(t.pts[0]).split(",").map(Number);
+        const r = (t.d ?? 1) / 2;
+        const col = t.kind === "thread" ? "#0b7285" : "#5f3dc4";
+        el("circle", { cx, cy, r, fill: "none", stroke: col, "stroke-width": k * 1.4, "stroke-dasharray": t.kind === "thread" ? `${k * 2} ${k * 2}` : "none" });
+        el("text", { x: cx + r + k * 3, y: cy + k * 12, "font-size": k * 12, fill: col, "font-family": "sans-serif" }, t.kind === "thread" ? String(t.label) : `${i + 1} ⟳`);
+        return;
+      }
+      if (t.kind === "rest" || t.kind === "vcarve" || t.kind === "chamfer") {
+        const col = t.kind === "rest" ? "#e64980" : "#0c8599";
+        for (const poly of t.polys ?? []) el("path", { d: `M${poly.map(sx).join(" L")}`, fill: "none", stroke: col, "stroke-width": k * 1.1 });
+        return;
+      }
       if (t.kind === "pocket") {
+        for (const poly of t.finish ?? []) el("path", { d: `M${poly.map(sx).join(" L")}`, fill: "none", stroke: "#862e9c", "stroke-width": k * 1.6 });
         for (const poly of t.polys ?? []) el("path", { d: `M${poly.map(sx).join(" L")}`, fill: "none", stroke: t.warn ? "#e8590c" : "#ae3ec9", "stroke-width": k * (poly.length > 2 ? 1.4 : 0.8) });
         if (t.polys?.length) here = t.polys[t.polys.length - 1][0];
         return;
       }
       el("line", { x1: sx(here).split(",")[0], y1: sx(here).split(",")[1], x2: sx(t.pts[0]).split(",")[0], y2: sx(t.pts[0]).split(",")[1], stroke: "#9aa6b2", "stroke-width": k * 0.8, "stroke-dasharray": `${k * 3} ${k * 3}` });
       const col = t.warn ? "#e8590c" : t.kind === "outer" ? "#1c6dd0" : t.kind === "hole" ? "#c92a2a" : "#2b8a3e";
-      el("path", { d: `M${t.pts.map(sx).join(" L")}${t.closed ? " Z" : ""}`, fill: "none", stroke: col, "stroke-width": k * 1.6 });
+      el("path", { d: `M${t.pts.map(sx).join(" L")}${t.closed ? " Z" : ""}`, fill: "none", stroke: col, "stroke-width": k * (t.finishPass ? 0.8 : 1.6), "stroke-dasharray": t.shared ? `${k * 6} ${k * 2}` : "none" });
+      for (const lp of [t.leadIn, t.leadOut]) if (lp && lp.length > 1) el("path", { d: `M${lp.map(sx).join(" L")}`, fill: "none", stroke: "#f59f00", "stroke-width": k * 1.4 });
       const [px, py] = sx(t.pts[0]).split(",").map(Number);
       el("circle", { cx: px, cy: py, r: k * 4, fill: col });
       el("text", { x: px + k * 6, y: py - k * 5, "font-size": k * 14, fill: col, "font-family": "sans-serif" }, String(i + 1));
@@ -252,7 +389,7 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
     const [ox, oy] = sx([-sh[0], -sh[1]]).split(",").map(Number);
     el("path", { d: `M${ox - k * 12},${oy} H${ox + k * 12} M${ox},${oy - k * 12} V${oy + k * 12}`, stroke: "#111", "stroke-width": k });
     el("text", { x: ox + k * 4, y: oy + k * 16, "font-size": k * 12, fill: "#111", "font-family": "sans-serif" }, "X0 Y0");
-    preview.append(svg);
+    if (!simMode) preview.append(svg);
     // ---------- estatísticas
     const outer = closed.filter((c) => c.depth % 2 === 0).length;
     const holes = closed.length - outer;
@@ -267,10 +404,47 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
         ...(tps.some((t) => t.kind === "pocket") ? [row("Bolsos", tps.filter((t) => t.kind === "pocket").map((t) => `${fmt(t.depth ?? 0, 1)} mm`).join(", "))] : []),
         row("Comprimento de corte", `${fmt(g.cutLength / 1000, 2)} m`),
         row("Tempo estimado", g.minutes < 1 ? `${Math.ceil(g.minutes * 60)} s` : `${fmt(g.minutes, 1)} min`),
+        ...(g.tools.length > 1 ? [row("Ferramentas", g.tools.map((t) => `T${t.t} ${t.name}`).join(" · "))] : []),
+        row("N.º de operações", String(g.ops.length)),
       ),
-      h("div", { class: "cnc-legend" }, h("span", { style: "color:#1c6dd0" }, "■ exterior"), h("span", { style: "color:#c92a2a" }, "■ furos"), h("span", { style: "color:#2b8a3e" }, "■ abertos"), h("span", { style: "color:#ae3ec9" }, "■ bolsos"), h("span", { style: "color:#7048e8" }, "⊕ furação"), h("span", { style: "color:#9aa6b2" }, "– – deslocação rápida")),
+      h("div", { class: "cnc-legend" }, h("span", { style: "color:#1c6dd0" }, "■ exterior"), h("span", { style: "color:#c92a2a" }, "■ furos"), h("span", { style: "color:#2b8a3e" }, "■ abertos"), h("span", { style: "color:#ae3ec9" }, "■ bolsos"), h("span", { style: "color:#7048e8" }, "⊕ furação"), h("span", { style: "color:#9aa6b2" }, "– – deslocação rápida"), h("span", { style: "color:#f59f00" }, "◜ entradas"), h("span", { style: "color:#5f3dc4" }, "⟳ hélice"), h("span", { style: "color:#0b7285" }, "◌ roscas"), h("span", { style: "color:#e64980" }, "■ restos"), h("span", { style: "color:#0c8599" }, "■ chanfro / V")),
       ...g.warnings.map((w) => h("div", { class: "msg warn" }, "⚠ " + w)),
+      issuesList(issues),
     );
+  }
+
+  function setupSheet() {
+    const { g } = current();
+    const prog = parseGcode(g.code);
+    const mat = CUT_MATERIALS.find((m) => m.id === cutCalc.mat)?.name ?? "";
+    const opTime = g.ops.map((op, i) => (prog.lineTime[g.ops[i + 1]?.line ?? prog.lines.length] ?? prog.minutes) - (prog.lineTime[op.line] ?? 0));
+    const tools = g.tools.length ? g.tools : [{ t: 1, d: o.tool, kind: "flat" as const, name: `${o.machine === "router" ? "Fresa" : "Largura de corte"} Ø${fmt(o.tool, 2)} mm` }];
+    const svg = preview.querySelector("svg")?.outerHTML ?? "";
+    const orig = o.origin === "min" ? "canto inferior esquerdo da peça" : o.origin === "center" ? "centro da peça" : "origem do modelo";
+    const mm = (m: number) => `${Math.floor(m)} min ${String(Math.round((m % 1) * 60)).padStart(2, "0")} s`;
+    const body =
+      `<h1>Folha de preparação CNC — ${esc(part.name)}</h1>` +
+      kv([
+        ["Máquina", MACHINES.find(([k]) => k === o.machine)?.[1] ?? o.machine],
+        ["Material (calculadora)", mat],
+        ["Espessura / profundidade", `${fmt(thickness, 2)} mm / ${fmt(o.depth, 2)} mm`],
+        ["Origem X0 Y0", orig],
+        ["Z0", o.machine === "router" ? "topo do material" : "—"],
+        ["Tempo estimado", mm(prog.minutes)],
+        ["Comprimento de corte", `${fmt(g.cutLength / 1000, 2)} m`],
+        ["Programa", `${safeName(part.name)}.nc · ${prog.lines.length} linhas`],
+        ["Data", new Date().toLocaleString("pt-PT")],
+      ]) +
+      `<h2>Ferramentas</h2>` +
+      htmlTable(["T", "Ferramenta", "Ø (mm)", "Rotação", "Avanço", "Operações"], tools.map((t) => [`T${t.t}`, t.name, fmt(t.d, 2), o.machine === "router" ? `${o.rpm} rpm` : "—", `${o.feed} mm/min`, g.ops.filter((op) => op.tool === t.t).length || (g.tools.length ? 0 : g.ops.length)]), { num: [2, 5] }) +
+      `<h2>Operações</h2>` +
+      htmlTable(["N.º", "Operação", "Ferramenta", "Tempo"], g.ops.map((op, i) => [i + 1, op.label, `T${op.tool}`, mm(Math.max(0, opTime[i]))]), { num: [0] }) +
+      `<h2>Verificação</h2>` +
+      (lastIssues.length ? `<ul>${lastIssues.map((i) => `<li class="${i.level === "error" ? "warn" : ""}">${i.line ? `Linha ${i.line}: ` : ""}${esc(i.text)}</li>`).join("")}</ul>` : "<p>Sem problemas encontrados.</p>") +
+      g.warnings.map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join("") +
+      `<h2>Preparação</h2><ol><li>Fixar o material${vs.clamps ? " nos grampos indicados" : ""} e confirmar a espessura.</li><li>Montar T${tools[0].t} (${esc(tools[0].name)}).</li><li>Acertar X0 Y0 no ${orig} e o Z0 ${o.machine === "router" ? "no topo do material" : "com a altura de corte"}.</li><li>Simular o programa e confirmar a altura de segurança (${fmt(o.safeZ, 1)} mm).</li><li>Ligar a aspiração${o.machine === "router" ? "" : " / extração de fumos"} e cortar.</li></ol>` +
+      (svg ? `<h2>Pré-visualização</h2><div style="max-width:100%">${svg.replace("<svg", '<svg style="width:100%;max-height:120mm"')}</div>` : "");
+    printHtml(`Folha de preparação — ${part.name}`, body);
   }
 
   const exportIf = (fn: () => void) => () => {
@@ -283,6 +457,9 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
   };
   const name = safeName(part.name);
   modal(`${flat ? "Planificação para CNC" : "Enviar para CNC"} — ${part.name}`, body, [
+    { label: "Simular", action: exportIf(() => ((simMode = !simMode), update())) },
+    { label: "Folha de preparação", action: exportIf(() => setupSheet()) },
+    { label: "Abrir G-code", action: () => (openGcodeFile(), false) },
     { label: "Exportar SVG", action: exportIf(() => download(`${name}.svg`, cutSvg(contours, originShift(contours, o.origin)), "image/svg+xml")) },
     { label: "Exportar DXF", action: exportIf(() => download(`${name}.dxf`, dxf(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/dxf")) },
     { label: "Exportar DWG", action: exportIf(() => download(`${name}.dwg`, cutDwg(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/acad")) },
@@ -292,7 +469,8 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
       action: exportIf(() => {
         const { g } = current();
         download(`${name}.nc`, g.code, "text/plain");
-        if (g.warnings.length) toast("G-code exportado com avisos: verifique a pré-visualização", "info");
+        if (lastIssues.some((i) => i.level === "error")) toast("G-code exportado, mas a verificação encontrou erros: veja a lista", "error");
+        else if (g.warnings.length) toast("G-code exportado com avisos: verifique a pré-visualização", "info");
         else toast("G-code exportado", "ok");
       }),
     },

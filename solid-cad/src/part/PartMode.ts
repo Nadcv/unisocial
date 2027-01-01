@@ -35,6 +35,7 @@ import { importedStep, openAsAssembly } from "../library/splitModel.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 import { openCnc, openNesting } from "../cnc/CncPanel.ts";
+import { openGcodeFile } from "../cnc/SimView.ts";
 import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
 import { FeaPanel } from "../fea/FeaPanel.ts";
 
@@ -790,6 +791,7 @@ export class PartMode implements Mode {
           [
             b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte (ou planificação da chapa dobrada), bolsos, furação, trajetórias e exportação de G-code, DXF e SVG" }),
             b("component", "Encaixar numa chapa", () => openNesting(this.ctx), { disabled: busy, title: "Várias peças (e quantidades) numa chapa: um só G-code / DXF" }),
+            b("gsim", "Simular G-code", () => openGcodeFile(), { title: "Abrir um ficheiro .nc / .gcode, simular o corte e verificar o programa (rápidos no material, fora da chapa, grampos, avanço a zero)" }),
           ],
           [
             b("sheet", "Nova chapa dobrada", () => newSheetPart(this.ctx), { disabled: busy, title: "Peça de chapa com abas e dobras (parâmetros: abas, espessura, raio, fator K, furos)" }),
