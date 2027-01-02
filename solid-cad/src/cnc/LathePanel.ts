@@ -2,6 +2,7 @@
 // G76, furação ao centro e sangrar; vista do perfil com animação, custo e pós-processador.
 
 import type { PartDoc } from "../core/types.ts";
+import { rememberProgram } from "./sender.ts";
 import type { AppCtx } from "../ui/context.ts";
 import { download, h, modal, toast } from "../ui/dom.ts";
 import { checkField, group, numField, selectField, textField } from "../ui/forms.ts";
@@ -33,7 +34,7 @@ const OP_COLORS: [RegExp, string][] = [
   [/Sangrar/, "#c92a2a"],
 ];
 const opColor = (op: string) => OP_COLORS.find(([r]) => r.test(op))?.[1] ?? "#495057";
-const mm = (t: number) => `${Math.floor(t)} min ${Math.round((t % 1) * 60)} s`;
+const mm = (t: number) => `${Math.floor(Math.round(t * 60) / 60)} min ${Math.round(t * 60) % 60} s`;
 
 export async function openLathe(ctx: AppCtx, part: PartDoc) {
   const o = load();
@@ -222,7 +223,9 @@ export async function openLathe(ctx: AppCtx, part: PartDoc) {
       action: () => {
         if (!res) return false;
         const post = selectedPost();
-        download(`${name}_torno.${post.ext}`, postProcess(res.code, post, { name: part.name }), "text/plain");
+        const out = postProcess(res.code, post, { name: part.name });
+        rememberProgram({ name: `${part.name} (torno)`, code: out, minutes: res.minutes ?? 0, tools: [] });
+        download(`${name}_torno.${post.ext}`, out, "text/plain");
         toast(res.warnings.length ? "G-code do torno exportado com avisos" : "G-code do torno exportado", res.warnings.length ? "info" : "ok");
         return false;
       },

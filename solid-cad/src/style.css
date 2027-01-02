@@ -2422,3 +2422,22 @@ textarea {
 .cam-cost-table th, .cam-cost-table td { border-bottom: 1px solid var(--border, #e9ecef); padding: 3px 4px; text-align: right; white-space: nowrap; }
 .cam-cost-table th:first-child, .cam-cost-table td:first-child { text-align: left; }
 .cam-cost { overflow-x: auto; }
+
+/* 1.162 — quarto eixo, gravação, envio para a máquina, produção */
+.cnc-depth { display:flex; flex-direction:column; gap:6px; align-items:stretch; }
+.cnc-depth-canvas { width:100%; max-height:52vh; object-fit:contain; image-rendering:pixelated; border:1px solid var(--border, #ccc); border-radius:4px; background:#eed6ae; }
+.cnc-code { width:100%; font-family:ui-monospace, monospace; font-size:12px; }
+.cnc-sender { display:grid; grid-template-columns:minmax(300px, 380px) 1fr; gap:12px; min-width:760px; }
+.cnc-sender-right { display:flex; }
+.cnc-console { flex:1; min-height:420px; max-height:62vh; overflow:auto; background:#15181c; color:#d7dde4; font:12px ui-monospace, monospace; padding:8px; border-radius:6px; }
+.cnc-log-out { color:#8ec5ff; } .cnc-log-in { color:#b7e4a8; } .cnc-log-info { color:#adb5bd; font-style:italic; }
+.cnc-sender-status { font-size:12px; margin:6px 0; }
+.cnc-btnrow { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+.cnc-progress { height:8px; background:#e9ecef; border-radius:4px; overflow:hidden; flex:1; min-width:80px; }
+.cnc-progress-fill { height:100%; width:0; background:#2f9e44; transition:width .2s; }
+.cnc-progress-fill.warn { background:#f08c00; } .cnc-progress-fill.over { background:#e03131; }
+.cnc-jog { display:grid; grid-template-columns:repeat(4, 48px); gap:4px; margin:6px 0; }
+.cnc-jog button { padding:6px 0; }
+.cnc-jog-c { display:flex; align-items:center; justify-content:center; font-size:11px; color:#868e96; }
+.cnc-wear { display:flex; flex-direction:column; gap:6px; margin:6px 0 10px; }
+.cnc-wear-row { display:grid; grid-template-columns:minmax(120px, 1.4fr) 1fr auto auto; gap:8px; align-items:center; font-size:12px; }

@@ -2,6 +2,7 @@
 // numa ou em duas faces, com simulação 3D do bloco, verificação, custo e pós-processador.
 
 import type { PartDoc } from "../core/types.ts";
+import { programTools, rememberProgram } from "./sender.ts";
 import type { AppCtx } from "../ui/context.ts";
 import { download, h, modal, toast } from "../ui/dom.ts";
 import { checkField, group, numField, selectField } from "../ui/forms.ts";
@@ -60,7 +61,7 @@ const fromLib = (t: ToolRec, into: Tool3) => {
   into.name = t.name;
 };
 
-const mm = (t: number) => `${Math.floor(t)} min ${Math.round((t % 1) * 60)} s`;
+const mm = (t: number) => `${Math.floor(Math.round(t * 60) / 60)} min ${Math.round(t * 60) % 60} s`;
 
 export async function openMill3D(ctx: AppCtx, part: PartDoc) {
   const o = load();
@@ -237,6 +238,8 @@ export async function openMill3D(ctx: AppCtx, part: PartDoc) {
     const name = safeName(part.name);
     plan.sides.forEach((s, i) => {
       const code = postProcess(s.code, post, { name: part.name });
+      const pg = parseGcode(s.code);
+      rememberProgram({ name: `${part.name}${plan!.sides.length > 1 ? (i === 0 ? " (face A)" : " (face B)") : ""}`, code, minutes: pg.minutes, tools: programTools(pg, [{ t: 1, name: o.rough.name ?? `Fresa Ø${o.rough.d}`, d: o.rough.d }, { t: 2, name: o.finish.name ?? `Fresa Ø${o.finish.d}`, d: o.finish.d }]) });
       download(plan!.sides.length > 1 ? `${name}_face_${i === 0 ? "A" : "B"}.${post.ext}` : `${name}_3d.${post.ext}`, code, "text/plain");
     });
     toast(plan.sides.length > 1 ? "Exportados os programas das faces A e B" : "G-code 3D exportado", "ok");

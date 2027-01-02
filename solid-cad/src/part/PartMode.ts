@@ -34,10 +34,12 @@ import { saveUserLib } from "../library/userlib.ts";
 import { importedStep, openAsAssembly } from "../library/splitModel.ts";
 import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
-import { openCnc, openNesting } from "../cnc/CncPanel.ts";
+import { openCnc, openNesting, openRemnants } from "../cnc/CncPanel.ts";
 import { openGcodeFile } from "../cnc/SimView.ts";
 import { openMill3D } from "../cnc/Mill3DPanel.ts";
 import { openLathe } from "../cnc/LathePanel.ts";
+import { openEngrave, openRotary } from "../cnc/RotaryEngravePanel.ts";
+import { openProbe, openProduction, openSender } from "../cnc/ShopPanel.ts";
 import { openPosts, openToolLib } from "../cnc/CamShared.ts";
 import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
 import { FeaPanel } from "../fea/FeaPanel.ts";
@@ -793,12 +795,20 @@ export class PartMode implements Mode {
         groups: [
           [
             b("cnc", "Enviar para CNC", () => this.openCnc(), { disabled: busy, title: "Contorno de corte (ou planificação da chapa dobrada), bolsos, furação, trajetórias e exportação de G-code, DXF e SVG" }),
-            b("component", "Encaixar numa chapa", () => openNesting(this.ctx), { disabled: busy, title: "Várias peças (e quantidades) numa chapa: um só G-code / DXF" }),
+            b("component", "Encaixar numa chapa", () => openNesting(this.ctx), { disabled: busy, title: "Várias peças (e quantidades) numa chapa pela forma real: ângulos livres, peças pequenas dentro dos furos das grandes, retalhos" }),
+            b("remnants", "Retalhos", () => openRemnants(), { title: "Inventário de sobras de chapa para usar nos próximos encaixes" }),
             b("gsim", "Simular G-code", () => openGcodeFile(), { title: "Abrir um ficheiro .nc / .gcode, simular o corte e verificar o programa (rápidos no material, fora da chapa, grampos, avanço a zero)" }),
           ],
           [
             b("mill3d", "Fresagem 3D", () => this.withPart((p) => void openMill3D(this.ctx, p)), { disabled: busy, title: "Desbaste por camadas e acabamento sobre a superfície da peça (esferas, boleados, superfícies curvas), numa ou em duas faces, com simulação 3D do bloco" }),
             b("lathe", "Torno CNC", () => this.withPart((p) => void openLathe(this.ctx, p)), { disabled: busy, title: "Facear, cilindrar, perfil a partir da rotação da peça, ranhuras, roscas G76 e furação ao centro" }),
+            b("rotary", "Quarto eixo", () => void openRotary(this.ctx, this.part ?? null), { disabled: busy, title: "Eixo rotativo A: gravar texto ou o contorno enrolado num cilindro e desbaste rotativo de peças de revolução, com vista desenrolada" }),
+            b("engrave", "Gravação", () => void openEngrave(this.part?.name), { title: "Texto em traço (fonte de linha única) e relevo a partir de uma imagem em tons de cinzento, com fresa em V ou esférica" }),
+          ],
+          [
+            b("probe", "Apalpador", () => openProbe(), { title: "Rotinas de apalpador: zero em Z, canto X Y Z, centro de furo e comprimento das ferramentas" }),
+            b("sender", "Enviar para a máquina", () => openSender(), { title: "Ligar à máquina pela porta série, enviar o programa linha a linha, pausa, retoma, comandos manuais" }),
+            b("production", "Produção", () => openProduction(), { title: "Peças feitas, tempo real contra o estimado e desgaste acumulado das ferramentas" }),
           ],
           [
             b("toolLib", "Ferramentas", () => openToolLib(), { title: "Biblioteca de ferramentas guardada: fresas, brocas, fresas em V e pastilhas de torno com os dados de corte" }),

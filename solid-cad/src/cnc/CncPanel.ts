@@ -7,7 +7,7 @@ import { download, h, modal, toast } from "../ui/dom.ts";
 import { checkField, group, numField, selectField, textField } from "../ui/forms.ts";
 import { fmt } from "../core/math.ts";
 import { flatInput } from "../sheet/SheetPanel.ts";
-import { DEFAULT_CAM, DEFAULT_PATTERN, MACHINES, ROUTER_MATERIALS, THREADS, bounds, contoursFromPaths, contoursToPaths, cutDwg, cutSvg, dxf, gcode, nest, originShift, toolpaths, type CamOptions, type Contour, type HolePattern, type Machine, type NestItem, type PocketInput } from "./cam.ts";
+import { DEFAULT_CAM, DEFAULT_PATTERN, MACHINES, ROUTER_MATERIALS, THREADS, bounds, contoursFromPaths, contoursToPaths, cutDwg, cutSvg, dxf, gcode, nest, originShift, toolTable, toolpaths, type CamOptions, type Contour, type HolePattern, type Machine, type NestItem, type PocketInput } from "./cam.ts";
 import { parseGcode, verifyProgram } from "./gsim.ts";
 import { CUT_MATERIALS, cuttingData } from "./cutdata.ts";
 import { issuesList, loadVerify, openGcodeFile, saveVerify, simView, verifyOptsOf } from "./SimView.ts";
@@ -16,6 +16,9 @@ import { costGroup, postField, toolPickField } from "./CamShared.ts";
 import { postProcess, selectedPost } from "./post.ts";
 import { loadTools } from "./toolLib.ts";
 import { stock3dView } from "./Stock3DView.ts";
+import { openSender, } from "./ShopPanel.ts";
+import { programTools, rememberProgram } from "./sender.ts";
+import { leftover, loadRemnants, nestFree, saveRemnants, type Remnant } from "./nest2.ts";
 
 const KEY = "solidcad.cam";
 type DirChoice = "auto" | Exclude<ViewDir, "iso">;
@@ -472,7 +475,7 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
     const tools = g.tools.length ? g.tools : [{ t: 1, d: o.tool, kind: "flat" as const, name: `${o.machine === "router" ? "Fresa" : "Largura de corte"} Ø${fmt(o.tool, 2)} mm` }];
     const svg = preview.querySelector("svg")?.outerHTML ?? "";
     const orig = o.origin === "min" ? "canto inferior esquerdo da peça" : o.origin === "center" ? "centro da peça" : "origem do modelo";
-    const mm = (m: number) => `${Math.floor(m)} min ${String(Math.round((m % 1) * 60)).padStart(2, "0")} s`;
+    const mm = (m: number) => `${Math.floor(Math.round(m * 60) / 60)} min ${String(Math.round(m * 60) % 60).padStart(2, "0")} s`;
     const body =
       `<h1>Folha de preparação CNC — ${esc(part.name)}</h1>` +
       kv([
@@ -512,6 +515,16 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
     { label: "Simulação 3D", action: exportIf(() => ((sim3d = !sim3d), (simMode = false), update())) },
     { label: "Folha de preparação", action: exportIf(() => setupSheet()) },
     { label: "Abrir G-code", action: () => (openGcodeFile(), false) },
+    {
+      label: "Enviar para a máquina",
+      action: exportIf(() => {
+        const { g, tps } = current();
+        const out = postProcess(g.code, selectedPost(), { name: part.name });
+        const pg = parseGcode(g.code);
+        rememberProgram({ name: part.name, code: out, minutes: pg.minutes, tools: programTools(pg, toolTable(tps, o)) });
+        openSender(out, part.name);
+      }),
+    },
     { label: "Exportar SVG", action: exportIf(() => download(`${name}.svg`, cutSvg(contours, originShift(contours, o.origin)), "image/svg+xml")) },
     { label: "Exportar DXF", action: exportIf(() => download(`${name}.dxf`, dxf(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/dxf")) },
     { label: "Exportar DWG", action: exportIf(() => download(`${name}.dwg`, cutDwg(contours, originShift(contours, o.origin), flat ? { lines: flat.bendLines, layer: "DOBRAS" } : null), "application/acad")) },
@@ -519,9 +532,12 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
       label: "Exportar G-code",
       primary: true,
       action: exportIf(() => {
-        const { g } = current();
+        const { g, tps } = current();
         const post = selectedPost();
-        download(`${name}.${post.ext}`, postProcess(g.code, post, { name: part.name }), "text/plain");
+        const out = postProcess(g.code, post, { name: part.name });
+        const pg = parseGcode(g.code);
+        rememberProgram({ name: part.name, code: out, minutes: pg.minutes, tools: programTools(pg, toolTable(tps, o)) });
+        download(`${name}.${post.ext}`, out, "text/plain");
         if (lastIssues.some((i) => i.level === "error")) toast("G-code exportado, mas a verificação encontrou erros: veja a lista", "error");
         else if (g.warnings.length) toast("G-code exportado com avisos: verifique a pré-visualização", "info");
         else toast("G-code exportado", "ok");
@@ -544,10 +560,57 @@ const SHEETS: [string, string, number, number][] = [
   ["600x400", "Mesa pequena 600 × 400", 600, 400],
 ];
 
+/** Pergunta se a sobra da chapa vai para o inventário de retalhos. */
+function offerRemnant(w: number, hgt: number, t: number) {
+  const r: Remnant = { id: "r" + Date.now().toString(36), name: "Sobra", w, h: hgt, t, mat: "", qty: 1, date: new Date().toISOString().slice(0, 10) };
+  modal(
+    "Guardar a sobra?",
+    h("div", {}, h("p", {}, `Sobra aproveitável: ${w} × ${hgt} mm. Guardar no inventário de retalhos para a usar num próximo encaixe?`), textField("Nome", r.name, (v) => (r.name = v)), textField("Material", r.mat, (v) => (r.mat = v))),
+    [{ label: "Não" }, { label: "Guardar sobra", primary: true, action: () => (saveRemnants([r, ...loadRemnants()]), toast("Sobra guardada nos retalhos", "ok")) }],
+  );
+}
+
+/** Inventário de retalhos (sobras de chapa). */
+export function openRemnants() {
+  const list = loadRemnants();
+  const box = h("div", {});
+  const add: Remnant = { id: "", name: "Retalho", w: 600, h: 400, t: 18, mat: "", qty: 1, date: "" };
+  const render = () => {
+    box.innerHTML = "";
+    box.append(
+      h(
+        "table",
+        { class: "datatable" },
+        h("tr", {}, ...["Nome", "Medida (mm)", "Espessura", "Material", "Qtd.", "Data", ""].map((t) => h("th", {}, t))),
+        ...list.map((r) =>
+          h("tr", {}, h("td", {}, r.name), h("td", {}, `${r.w} × ${r.h}`), h("td", {}, r.t ? `${r.t} mm` : "—"), h("td", {}, r.mat || "—"), h("td", {}, String(r.qty)), h("td", {}, r.date), h("td", {}, h("button", { class: "btn small", onclick: () => (list.splice(list.indexOf(r), 1), saveRemnants(list), render()) }, "Apagar"))),
+        ),
+      ),
+      !list.length ? h("div", { class: "muted" }, "Ainda não há retalhos. As sobras aparecem aqui quando as guarda depois de um encaixe.") : "",
+      group(
+        "Acrescentar retalho",
+        textField("Nome", add.name, (v) => (add.name = v)),
+        numField("Comprimento (X)", add.w, (v) => (add.w = v), { unit: "mm", min: 10, step: 10 }),
+        numField("Largura (Y)", add.h, (v) => (add.h = v), { unit: "mm", min: 10, step: 10 }),
+        numField("Espessura", add.t, (v) => (add.t = v), { unit: "mm", min: 0, step: 1 }),
+        textField("Material", add.mat, (v) => (add.mat = v)),
+        numField("Quantidade", add.qty, (v) => (add.qty = Math.max(1, Math.round(v))), { min: 1, step: 1 }),
+        h("button", { class: "btn primary", onclick: () => (list.unshift({ ...add, id: "r" + Date.now().toString(36), date: new Date().toISOString().slice(0, 10) }), saveRemnants(list), render()) }, "Acrescentar"),
+      ),
+    );
+  };
+  render();
+  modal("Retalhos de chapa", h("div", { style: "min-width:560px" }, box), [{ label: "Fechar" }]);
+}
+
 export function openNesting(ctx: AppCtx) {
   const parts = ctx.store.project.docs.filter((d): d is PartDoc => d.kind === "part" && d.features.length > 0 && !d.id.startsWith("tube:"));
   const qty = new Map<string, number>(parts.map((p) => [p.id, ctx.store.project.activeId === p.id ? 1 : 0]));
   let W = 2500, H = 1250, gap = 8;
+  let mode: "box" | "free" = (localStorage.getItem("solidcad.nestMode") as "box" | "free") ?? "free";
+  let angleStep = Number(localStorage.getItem("solidcad.nestAngle") ?? 90);
+  let fillHoles = localStorage.getItem("solidcad.nestHoles") !== "0";
+  let remnant: Remnant | null = null;
   const list = h(
     "div",
     { class: "wide-table", style: "max-height:46vh" },
@@ -572,15 +635,35 @@ export function openNesting(ctx: AppCtx) {
       h(
         "div",
         {},
-        selectField("Chapa", SHEETS.find((x) => x[2] === W && x[3] === H)?.[0] ?? "", [["", "Medida própria"], ...SHEETS.map((x) => [x[0], x[1]] as [string, string])], (v) => {
+        selectField("Chapa", remnant ? "r:" + remnant.id : SHEETS.find((x) => x[2] === W && x[3] === H)?.[0] ?? "", [["", "Medida própria"], ...SHEETS.map((x) => [x[0], x[1]] as [string, string]), ...loadRemnants().map((r) => ["r:" + r.id, `Retalho: ${r.name} ${r.w} × ${r.h}${r.t ? ` × ${r.t}` : ""} mm${r.qty > 1 ? ` (${r.qty})` : ""}`] as [string, string])], (v) => {
           const sh = SHEETS.find((x) => x[0] === v);
+          remnant = v.startsWith("r:") ? loadRemnants().find((r) => "r:" + r.id === v) ?? null : null;
           if (sh) [W, H] = [sh[2], sh[3]];
+          if (remnant) [W, H] = [remnant.w, remnant.h];
           renderDims();
         }),
         numField("Comprimento (X)", W, (v) => (W = v), { unit: "mm", min: 10, step: 10 }),
         numField("Largura (Y)", H, (v) => (H = v), { unit: "mm", min: 10, step: 10 }),
       ),
-      h("div", {}, numField("Afastamento entre peças", gap, (v) => (gap = v), { unit: "mm", min: 0, step: 1 }), h("div", { class: "muted" }, "Inclua o diâmetro da fresa ou o kerf no afastamento. As peças são arrumadas pelas caixas envolventes, com rotação de 90° quando ajuda.")),
+      h(
+        "div",
+        {},
+        numField("Afastamento entre peças", gap, (v) => (gap = v), { unit: "mm", min: 0, step: 1 }),
+        selectField("Método", mode, [["free", "Forma real (peças pequenas nos furos das grandes)"], ["box", "Caixas envolventes (rápido)"]], (v) => {
+          mode = v;
+          localStorage.setItem("solidcad.nestMode", v);
+          renderDims();
+        }),
+        mode === "free" && selectField("Rotação das peças", String(angleStep), [["0", "Sem rodar"], ["180", "0° e 180°"], ["90", "De 90 em 90°"], ["45", "De 45 em 45°"], ["30", "De 30 em 30°"], ["15", "De 15 em 15°"]], (v) => {
+          angleStep = Number(v);
+          localStorage.setItem("solidcad.nestAngle", v);
+        }),
+        mode === "free" && checkField("Pôr peças pequenas dentro dos furos das grandes", fillHoles, (v) => {
+          fillHoles = v;
+          localStorage.setItem("solidcad.nestHoles", v ? "1" : "0");
+        }),
+        h("div", { class: "muted" }, mode === "free" ? "Inclua o diâmetro da fresa ou o kerf no afastamento. A forma real usa uma grelha fina: ângulos mais finos encaixam melhor mas demoram mais." : "Inclua o diâmetro da fresa ou o kerf no afastamento. As peças são arrumadas pelas caixas envolventes, com rotação de 90° quando ajuda."),
+      ),
     );
   };
   renderDims();
@@ -613,11 +696,22 @@ export function openNesting(ctx: AppCtx) {
               toast(`${p.name}: ${(e as Error).message}`, "error");
             }
           }
-          const res = nest(items, W, H, gap);
+          if (mode === "free") toast("A encaixar pela forma real…");
+          await new Promise((r) => setTimeout(r, 30));
+          const res = mode === "free" ? nestFree(items, W, H, gap, { angleStep, fillHoles }) : nest(items, W, H, gap);
           if (!res.placed.length) return toast("Nenhuma peça cabe na chapa.", "error");
           if (res.unplaced.length) toast(`Não couberam ${res.unplaced.length} peça(s): ${[...new Set(res.unplaced)].join(", ")}. Use outra chapa.`, "error");
           if (thick.size > 1) toast(`Atenção: peças com espessuras diferentes (${[...thick].join(", ")} mm).`, "error");
-          const note = `Encaixe: ${res.placed.length} peça(s) numa chapa ${W} × ${H} mm · comprimento usado ${fmt(res.usedHeight, 0)} mm · aproveitamento ${Math.round(res.usage * 100)} %`;
+          const inHoles = "placed" in res ? (res.placed as { inHole?: boolean }[]).filter((p) => p.inHole).length : 0;
+          const note = `Encaixe: ${res.placed.length} peça(s) numa ${remnant ? "sobra" : "chapa"} ${W} × ${H} mm · comprimento usado ${fmt(res.usedHeight, 0)} mm · aproveitamento ${Math.round(res.usage * 100)} %${inHoles ? ` · ${inHoles} dentro de furos` : ""}`;
+          // retalho usado sai do inventário; a sobra útil pode ser guardada
+          if (remnant) {
+            const all = loadRemnants();
+            const r = all.find((x) => x.id === remnant!.id);
+            if (r) (r.qty > 1 ? (r.qty -= 1) : all.splice(all.indexOf(r), 1)), saveRemnants(all);
+          }
+          const lo = leftover(W, H, res.usedHeight);
+          if (lo) offerRemnant(lo[0], lo[1], Math.max(...thick, 0));
           await openCnc(ctx, { id: "nesting", name: `Encaixe ${W}x${H}` }, { paths: contoursToPaths(res.contours), thickness: Math.max(...thick, 0), bendLines: [], sheet: [W, H], note });
         })();
       },

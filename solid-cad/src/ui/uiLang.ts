@@ -23,6 +23,7 @@ import { UI_DICT_18 } from "./uiDict18.ts";
 import { UI_DICT_19 } from "./uiDict19.ts";
 import { UI_DICT_20 } from "./uiDict20.ts";
 import { UI_DICT_21 } from "./uiDict21.ts";
+import { UI_DICT_22 } from "./uiDict22.ts";
 
 export type UiLang = "pt" | "en" | "fr" | "es";
 export const UI_LANGS: [UiLang, string][] = [
@@ -54,7 +55,7 @@ function load() {
   if (exact) return;
   exact = new Map();
   folded = new Map();
-  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5, UI_DICT_6, UI_DICT_7, UI_DICT_8, UI_DICT_9, UI_DICT_10, UI_DICT_11, UI_DICT_12, UI_DICT_13, UI_DICT_14, UI_DICT_15, UI_DICT_16, UI_DICT_17, UI_DICT_18, UI_DICT_19, UI_DICT_20, UI_DICT_21].join("\n").split("\n")) {
+  for (const line of [UI_DICT_1, UI_DICT_2, UI_DICT_3, UI_DICT_4, UI_DICT_5, UI_DICT_6, UI_DICT_7, UI_DICT_8, UI_DICT_9, UI_DICT_10, UI_DICT_11, UI_DICT_12, UI_DICT_13, UI_DICT_14, UI_DICT_15, UI_DICT_16, UI_DICT_17, UI_DICT_18, UI_DICT_19, UI_DICT_20, UI_DICT_21, UI_DICT_22].join("\n").split("\n")) {
     const p = line.split("|");
     if (p.length !== 4 || !p[0].trim()) continue;
     // os espaços finais contam nos prefixos («Erro no kernel: »)

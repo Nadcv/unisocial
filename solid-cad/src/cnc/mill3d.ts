@@ -532,3 +532,20 @@ function code3d(s: Side3D, compR: Float32Array, o: Mill3DOptions, si: number, T:
   L.push("M5", `G0 Z${g3(o.safeZ + 20)}`, "G0 X0 Y0", "M30");
   return L.join("\n") + "\n";
 }
+
+/** Um só lado a partir de um mapa de alturas já feito (relevo de imagem, por exemplo). */
+export function planFromHeightMap(hm: HeightMap, o: Mill3DOptions, label = "Relevo"): Plan3D {
+  const T = hm.thickness;
+  const depth = o.maxDepth > 0 ? Math.min(o.maxDepth, T) : T;
+  const compR = clampDepth(compensate(hm, o.rough.d / 2, o.rough.shape, o.allow, o.rough.vAngle ?? 90), depth);
+  const rough = rough3d(hm, compR, Math.max(0.1, o.stepdown), Math.max(hm.res, (o.rough.d * o.roughStepoverPct) / 100), depth);
+  const compF = clampDepth(compensate(hm, o.finish.d / 2, o.finish.shape, 0, o.finish.vAngle ?? 90), depth);
+  const so = Math.max(hm.res, (o.finish.d * o.finishStepoverPct) / 100);
+  let finish: Path3[] = [];
+  if (o.finishStrategy === "x" || o.finishStrategy === "xy") finish.push(...finishParallel(hm, compF, so, "x", 0.01, false));
+  if (o.finishStrategy === "y" || o.finishStrategy === "xy") finish.push(...finishParallel(hm, compF, so, "y", 0.01, false));
+  if (o.finishStrategy === "waterline") finish = finishWaterline(hm, compF, Math.max(0.05, o.stepdown / 4));
+  const side: Side3D = { label, dir: "top", hm, compF, rough, finish, pins: [], code: "", depth };
+  side.code = code3d(side, compR, o, 0, T, "X");
+  return { sides: [side], stock: [(hm.nx - 1) * hm.res, (hm.ny - 1) * hm.res, T], warnings: [], flipAxis: "X" };
+}
