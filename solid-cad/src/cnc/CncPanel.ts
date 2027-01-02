@@ -12,6 +12,10 @@ import { parseGcode, verifyProgram } from "./gsim.ts";
 import { CUT_MATERIALS, cuttingData } from "./cutdata.ts";
 import { issuesList, loadVerify, openGcodeFile, saveVerify, simView, verifyOptsOf } from "./SimView.ts";
 import { esc, htmlTable, kv, printHtml } from "../ui/report.ts";
+import { costGroup, postField, toolPickField } from "./CamShared.ts";
+import { postProcess, selectedPost } from "./post.ts";
+import { loadTools } from "./toolLib.ts";
+import { stock3dView } from "./Stock3DView.ts";
 
 const KEY = "solidcad.cam";
 type DirChoice = "auto" | Exclude<ViewDir, "iso">;
@@ -83,6 +87,7 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
   let loading = false;
   let depthTouched = false;
   let simMode = false;
+  let sim3d = false;
   let lastIssues: ReturnType<typeof verifyProgram> = [];
   const vs = loadVerify();
   const cutCalc = { mat: "mdf", z: 2, nMax: 24000, aePct: 100 };
@@ -120,6 +125,24 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
     update();
   }
 
+  const costs = costGroup(part.name, () => {
+    if (!contours.some((c) => c.closed)) return null;
+    const { g } = current();
+    const [[bx0, by0], [bx1, by1]] = bounds(contours);
+    const lib = loadTools();
+    const prog = parseGcode(g.code);
+    const mins = (n: number) => prog.moves.filter((m) => m.tool === n && !m.rapid).reduce((a, m) => a + (m.t1 - m.t0), 0);
+    const tl = g.tools.length ? g.tools : [{ t: 1, d: o.tool, name: `Ø${o.tool}` }];
+    return {
+      minutes: g.minutes,
+      stockVolume: (bx1 - bx0 + 20) * (by1 - by0 + 20) * Math.max(thickness, o.machine === "router" ? o.depth : thickness),
+      tools: tl.map((t) => {
+        const rec = lib.find((x) => Math.abs(x.d - t.d) < 1e-6) ?? { life: o.machine === "router" ? 800 : 0, price: o.machine === "router" ? 18 : 0 };
+        return { name: t.name, minutes: mins(t.t), life: rec.life, price: rec.price };
+      }),
+    };
+  });
+
   function renderOpts() {
     optsCol.innerHTML = "";
     const set = <K extends keyof CamOptions>(k: K, v: CamOptions[K], redraw = false) => {
@@ -145,6 +168,13 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
           set("machine", v, true);
         }),
         numField(mill ? "Diâmetro da fresa" : "Largura de corte (kerf)", o.tool, (v) => set("tool", v), { unit: "mm", min: 0, step: mill ? 0.5 : 0.05 }),
+        mill &&
+          toolPickField("Ferramenta da biblioteca", ["flat", "ball", "vbit"], (t) => {
+            Object.assign(o, { tool: t.d, feed: t.feed, plunge: t.plunge, rpm: t.rpm, stepdown: t.stepdown || o.stepdown });
+            save();
+            renderOpts();
+            update();
+          }),
         selectField("Compensação", o.side, [["part", "Exterior por fora, furos por dentro"], ["on", "Sobre a linha"]], (v) => set("side", v)),
         mill &&
           selectField<string>("Material (predefinição)", "", [["", "—"], ...ROUTER_MATERIALS.map((m) => [m.id, m.name] as [string, string])], (id) => {
@@ -251,6 +281,8 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
         numField("Avanço máximo da máquina", vs.maxFeed, (v) => ((vs.maxFeed = v), saveVerify(vs), update()), { unit: "mm/min", min: 0, step: 500 }),
       ),
       group("Outros", checkField("Cortar também linhas abertas (gravação)", o.openPaths, (v) => set("openPaths", v))),
+      group("Programa", postField()),
+      costs.el,
     ];
     optsCol.append(...parts.filter((x): x is HTMLElement => !!x));
   }
@@ -313,6 +345,25 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
     if (!g.tools.length) toolR[1] = Math.max(0.05, o.tool / 2);
     const issues = verifyProgram(prog, verifyOptsOf(vs, { thickness: o.machine === "router" ? o.depth : 0, toolR, mill: o.machine === "router", sheet: flat?.sheet ? [0, 0, flat.sheet[0], flat.sheet[1]] : undefined }));
     lastIssues = issues;
+    costs.redraw();
+    if (sim3d && prog.bounds) {
+      const bb = prog.bounds;
+      const pad = Math.max(...Object.values(toolR)) + 3;
+      preview.append(
+        stock3dView({
+          x0: bb.min[0] - pad,
+          y0: bb.min[1] - pad,
+          w: bb.max[0] - bb.min[0] + 2 * pad,
+          l: bb.max[1] - bb.min[1] + 2 * pad,
+          thickness: Math.max(o.depth, thickness, 1),
+          moves: prog.moves,
+          tool: (t) => {
+            const d = g.tools.find((x) => x.t === t);
+            return { R: toolR[t] ?? o.tool / 2, shape: d?.kind === "vbit" ? "vbit" : "flat", vAngle: o.vAngle };
+          },
+        }),
+      );
+    }
     if (simMode) {
       const outline = closed.map((c) => c.pts.map((p) => [p[0] + shift[0], p[1] + shift[1]] as [number, number]));
       preview.append(simView(prog, { toolR, thickness: Math.max(o.depth, thickness), outline, sheet: flat?.sheet ? [0, 0, flat.sheet[0], flat.sheet[1]] : undefined, clamps: verifyOptsOf(vs, {}).clamps }));
@@ -457,7 +508,8 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
   };
   const name = safeName(part.name);
   modal(`${flat ? "Planificação para CNC" : "Enviar para CNC"} — ${part.name}`, body, [
-    { label: "Simular", action: exportIf(() => ((simMode = !simMode), update())) },
+    { label: "Simular", action: exportIf(() => ((simMode = !simMode), (sim3d = false), update())) },
+    { label: "Simulação 3D", action: exportIf(() => ((sim3d = !sim3d), (simMode = false), update())) },
     { label: "Folha de preparação", action: exportIf(() => setupSheet()) },
     { label: "Abrir G-code", action: () => (openGcodeFile(), false) },
     { label: "Exportar SVG", action: exportIf(() => download(`${name}.svg`, cutSvg(contours, originShift(contours, o.origin)), "image/svg+xml")) },
@@ -468,7 +520,8 @@ export async function openCnc(ctx: AppCtx, part: PartDoc | { id: string; name: s
       primary: true,
       action: exportIf(() => {
         const { g } = current();
-        download(`${name}.nc`, g.code, "text/plain");
+        const post = selectedPost();
+        download(`${name}.${post.ext}`, postProcess(g.code, post, { name: part.name }), "text/plain");
         if (lastIssues.some((i) => i.level === "error")) toast("G-code exportado, mas a verificação encontrou erros: veja a lista", "error");
         else if (g.warnings.length) toast("G-code exportado com avisos: verifique a pré-visualização", "info");
         else toast("G-code exportado", "ok");

@@ -36,6 +36,9 @@ import { TUBE_SIZES, sizeForOd } from "../piping/catalog.ts";
 import { clearPortMarkers, setPortMarkers } from "../ui/portMarkers.ts";
 import { openCnc, openNesting } from "../cnc/CncPanel.ts";
 import { openGcodeFile } from "../cnc/SimView.ts";
+import { openMill3D } from "../cnc/Mill3DPanel.ts";
+import { openLathe } from "../cnc/LathePanel.ts";
+import { openPosts, openToolLib } from "../cnc/CamShared.ts";
 import { bendTable, flatInput, newSheetPart, sheetOf } from "../sheet/SheetPanel.ts";
 import { FeaPanel } from "../fea/FeaPanel.ts";
 
@@ -794,6 +797,14 @@ export class PartMode implements Mode {
             b("gsim", "Simular G-code", () => openGcodeFile(), { title: "Abrir um ficheiro .nc / .gcode, simular o corte e verificar o programa (rápidos no material, fora da chapa, grampos, avanço a zero)" }),
           ],
           [
+            b("mill3d", "Fresagem 3D", () => this.withPart((p) => void openMill3D(this.ctx, p)), { disabled: busy, title: "Desbaste por camadas e acabamento sobre a superfície da peça (esferas, boleados, superfícies curvas), numa ou em duas faces, com simulação 3D do bloco" }),
+            b("lathe", "Torno CNC", () => this.withPart((p) => void openLathe(this.ctx, p)), { disabled: busy, title: "Facear, cilindrar, perfil a partir da rotação da peça, ranhuras, roscas G76 e furação ao centro" }),
+          ],
+          [
+            b("toolLib", "Ferramentas", () => openToolLib(), { title: "Biblioteca de ferramentas guardada: fresas, brocas, fresas em V e pastilhas de torno com os dados de corte" }),
+            b("post", "Pós-processadores", () => openPosts(), { title: "Modelos de pós-processador: comentários, numeração, arcos I/J ou R, troca de ferramenta, início e fim do programa" }),
+          ],
+          [
             b("sheet", "Nova chapa dobrada", () => newSheetPart(this.ctx), { disabled: busy, title: "Peça de chapa com abas e dobras (parâmetros: abas, espessura, raio, fator K, furos)" }),
             b("bendTable", "Tabela de dobras", () => bendTable(this.part), { disabled: busy || !sheetOf(this.part), title: "Cotas para a quinadeira e desenvolvimento" }),
           ],
@@ -806,6 +817,14 @@ export class PartMode implements Mode {
       },
       this.evaluateTab(),
     ];
+  }
+
+  private withPart(fn: (p: PartDoc) => void) {
+    if (!this.part.features.length) {
+      toast("A peça está vazia: desenhe um esboço e extrude-o primeiro", "error");
+      return;
+    }
+    fn(this.part);
   }
 
   private openCnc() {

@@ -2398,3 +2398,27 @@ textarea {
 .cnc-issues li.warn { color: #b35c00; }
 .cnc-gfile { min-width: 760px; display: flex; flex-direction: column; gap: 8px; }
 .cnc-gfile-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
+
+/* 1.161 — fresagem 3D, torno, biblioteca de ferramentas, pós-processadores e custo */
+.cnc-3d { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.cnc-3d-canvas { width: 100%; height: 420px; border: 1px solid var(--border, #dee2e6); border-radius: 6px; overflow: hidden; background: #f4f6f8; }
+.cnc-3d-canvas canvas { display: block; }
+.cnc-sec-range { width: 90px; }
+.cnc-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.cnc-preview-3d { display: block; }
+.cam-pick { display: flex; align-items: flex-end; gap: 4px; }
+.cam-pick > .field { flex: 1; margin: 0; }
+.btn.small { padding: 2px 8px; min-width: 0; }
+.cam-lib { display: grid; grid-template-columns: 280px 1fr; gap: 12px; min-height: 420px; }
+.cam-lib-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 60vh; border-right: 1px solid var(--border, #dee2e6); padding-right: 8px; }
+.cam-lib-kind { font-weight: 600; font-size: 12px; color: #868e96; margin: 8px 0 2px; text-transform: uppercase; letter-spacing: .03em; }
+.cam-lib-item { text-align: left; background: none; border: 1px solid transparent; border-radius: 4px; padding: 5px 8px; cursor: pointer; font: inherit; color: inherit; }
+.cam-lib-item:hover { background: rgba(28, 126, 214, .08); }
+.cam-lib-item.active { border-color: #1c7ed6; background: rgba(28, 126, 214, .12); }
+.cam-lib-item small { color: #868e96; }
+.cam-lib-form { overflow: auto; max-height: 60vh; }
+.cam-lib-form textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+.cam-cost-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.cam-cost-table th, .cam-cost-table td { border-bottom: 1px solid var(--border, #e9ecef); padding: 3px 4px; text-align: right; white-space: nowrap; }
+.cam-cost-table th:first-child, .cam-cost-table td:first-child { text-align: left; }
+.cam-cost { overflow-x: auto; }
