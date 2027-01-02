@@ -153,6 +153,7 @@ class App implements AppCtx {
       q("export", "Exportar…", (/* */) => this.exportMenu()),
       h("button", { class: "qbtn lib-btn", title: "Biblioteca de componentes (frigoríficos, mecânicos e elétricos) e modelos 3D da internet", onclick: () => this.library() }, icon("library", 18), h("span", {}, "Biblioteca")),
       h("button", { class: "qbtn lib-btn", title: "Cálculos de elétrica, telecomunicações, mecânica e eletrónica", onclick: () => void import("./calc/CalcPanel.ts").then((m) => m.openCalcs()) }, icon("calc", 18), h("span", {}, "Cálculos")),
+      h("button", { class: "qbtn lib-btn", title: "Resolver qualquer fórmula ou conta de matemática, física, química, biologia e engenharia, com todos os passos", onclick: () => void import("./solver/SolverPanel.ts").then((m) => m.openSolver()) }, icon("solver", 18), h("span", {}, "Resolver")),
       h(
         "button",
         {

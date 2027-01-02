@@ -45,6 +45,7 @@ export const ICONS = {
   engrave: `<rect x="3" y="13" width="18" height="7" fill="#f3e6d3"/><path d="M6 17l2-3 2 3M12 14v3h2"/><path d="M15 3l-2 7 3-2z" fill="#eef4fb"/>`,
   probe: `<path d="M12 2v10" stroke-width="2"/><circle cx="12" cy="14" r="2" fill="#eef4fb"/><path d="M3 20h18"/><rect x="5" y="18" width="14" height="2" fill="#f3e6d3"/>`,
   sender: `<rect x="2" y="5" width="9" height="7" rx="1" fill="#eef4fb"/><path d="M6.5 12v3h9"/><rect x="14" y="12" width="8" height="8" rx="1" fill="#f3e6d3"/><path d="M17 15h2M17 17h2"/>`,
+  solver: `<rect x="3" y="3" width="18" height="18" rx="3" fill="#eef4fb"/><path d="M6.5 9.5h4M8.5 7.5v4M13.5 9.5h4M6.5 15.5l3 3M9.5 15.5l-3 3M13.5 15.5h4M13.5 17.5h4"/>`,
   production: `<path d="M3 20V9l5 3V9l5 3V5h8v15z" fill="#eef4fb"/><path d="M15 9h2M15 13h2M7 16h2M11 16h2"/>`,
   gsim: `<rect x="3" y="4" width="18" height="14" rx="1.5" fill="#eef4fb"/><path d="M6 14l3-4 3 2 4-5"/><path d="M10 20l5-3-5-3z" fill="#1c7ed6" stroke="none"/>`,
   cnc: `<rect x="3" y="15" width="18" height="5" rx="1" fill="#cfe0f3"/><path d="M8 3h8v4l-2 2h-4l-2-2zM12 9v4M10 13h4l-2 2z"/><path d="M5 17.5h3M16 17.5h3" stroke-dasharray="1 1"/>`,
